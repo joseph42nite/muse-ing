@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { use, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { ArrowLeft, ArrowRight, Lock, Minus, Plus } from "lucide-react"
 
 interface EventSummary {
   id: string
@@ -11,13 +12,44 @@ interface EventSummary {
   date: string
   ticket_price: number
   venue_name: string | null
+  location_name: string | null
+  artist_name: string | null
 }
+
+const MAX_PEOPLE = 20
+const IST = "Asia/Kolkata"
 
 const rupees = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`
 
-const inputCls =
-  "w-full px-4 py-3 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/40 focus:outline-none focus:border-white/50 transition-colors"
+/** Font size that fits the longest word across its column (cqw: the section is a size container),
+ *  so a name never breaks mid-word whether the column is the full phone width or half a desktop. */
+function fitTitle(s: string, maxPx: number) {
+  const longest = Math.max(1, ...s.split(/\s+/).map((w) => w.length))
+  return `clamp(30px, ${(96 / (longest * 0.95)).toFixed(2)}cqw, ${maxPx}px)`
+}
+
+function Shell({ children, backHref }: { children: React.ReactNode; backHref: string }) {
+  return (
+    <main className="relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6] selection:bg-[#F4EFE6] selection:text-[#070709]">
+      {/* The landing's red studio, fading into the page black */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[100svh] bg-[radial-gradient(90%_75%_at_30%_45%,#9e0a14_0%,#6b0510_40%,#170306_80%,#070709_100%)] lg:h-full lg:bg-[radial-gradient(70%_80%_at_25%_50%,#9e0a14_0%,#6b0510_40%,#170306_80%,#070709_100%)]"
+      />
+      <header className="relative z-10 flex items-center justify-between px-5 pt-7 sm:px-8 sm:pt-10">
+        <Link href="/" aria-label="Muse-ing home" className="title-x text-[30px] sm:text-[36px]">
+          M-
+        </Link>
+        <p className="micro absolute left-1/2 -translate-x-1/2 text-[#F4EFE6]/60 max-md:hidden">Checkout</p>
+        <Link href={backHref} className="pill-dark micro">
+          <ArrowLeft className="h-3 w-3" /> Back to the gig
+        </Link>
+      </header>
+      {children}
+    </main>
+  )
+}
 
 export default function BookEventPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = use(params)
@@ -100,152 +132,217 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
     }
   }
 
+  const backHref = `/events/${encodeURIComponent(eventId)}`
+
+  if (loadError || !event) {
+    return (
+      <Shell backHref={loadError ? "/events" : backHref}>
+        <div className="relative z-10 flex min-h-[70svh] items-center justify-center px-5">
+          {loadError ? (
+            <div className="card-noir w-full max-w-md p-8 text-center">
+              <p className="micro text-[#F4EFE6]/55">Checkout</p>
+              <h1 className="title-x mt-3 text-[30px]">Gig unavailable</h1>
+              <p className="fine mt-3 text-[13px]!">{loadError}</p>
+              <Link href="/events" className="btn-light mt-7">
+                See other gigs <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          ) : (
+            <p className="micro text-[#F4EFE6]/60">Loading the gig…</p>
+          )}
+        </div>
+      </Shell>
+    )
+  }
+
+  const when = new Date(event.date)
+  const valid = !isNaN(when.getTime())
+  const fmt = (o: Intl.DateTimeFormatOptions) => when.toLocaleString("en-IN", { timeZone: IST, ...o })
+  const [venue, city] = (event.location_name || event.venue_name || "Venue to be announced").split("•").map((s) => s.trim())
+  const headline = event.artist_name?.trim() || event.title
+  const showTitle = !!event.artist_name && !event.title.toLowerCase().startsWith(event.artist_name.trim().toLowerCase())
+  const facts = [
+    { k: valid ? fmt({ weekday: "long" }) : "Date", v: valid ? fmt({ day: "numeric", month: "long", year: "numeric" }) : "To be announced" },
+    { k: "Starts", v: valid ? `${fmt({ hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()} IST` : "To be announced" },
+    { k: venue, v: city || "Venue" },
+    { k: "Entry", v: `${rupees(event.ticket_price)} per person` },
+  ]
+
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {loadError ? (
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-white">
-            <h1 className="text-2xl font-light mb-2">Event unavailable</h1>
-            <p className="text-white/60 text-sm">{loadError}</p>
+    <Shell backHref={backHref}>
+      <div className="relative z-10 grid gap-10 px-5 pb-20 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-16 lg:pb-24">
+        {/* The gig, in the event page's fold style */}
+        <section aria-label="Gig" className="@container">
+          <div className="dots">
+            <i />
           </div>
-        ) : !event ? (
-          <p className="text-center text-white/60">Loading event…</p>
-        ) : (
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-6 sm:p-8 text-white">
-            <p className="text-xs uppercase tracking-widest text-white/50 mb-2">Book tickets</p>
-            <h1 className="text-3xl font-light mb-1">{event.title}</h1>
-            <p className="text-white/60 text-sm">
-              {new Date(event.date).toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short" })}
-              {event.venue_name ? ` · ${event.venue_name}` : ""}
-            </p>
-            {event.description && <p className="text-white/70 text-sm mt-4">{event.description}</p>}
-
-            <form onSubmit={submit} className="space-y-4 mt-6">
-              <div>
-                <label htmlFor="name" className="block text-white/80 text-sm mb-1.5">Full name</label>
-                <input id="name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required />
-              </div>
-              <div>
-                <label htmlFor="phone" className="block text-white/80 text-sm mb-1.5">Phone (used for entry)</label>
-                <input
-                  id="phone"
-                  type="tel"
-                  inputMode="tel"
-                  className={inputCls}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  required
-                />
-              </div>
-              <div>
-                <label htmlFor="email" className="block text-white/80 text-sm mb-1.5">Email (optional)</label>
-                <input id="email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div>
-                <label className="block text-white/80 text-sm mb-1.5">Tickets</label>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => changePeople(Math.max(1, numPeople - 1))}
-                    className="h-11 w-11 rounded-lg bg-white/10 text-xl hover:bg-white/20"
-                    aria-label="Fewer tickets"
-                  >
-                    −
-                  </button>
-                  <span className="w-10 text-center text-lg">{numPeople}</span>
-                  <button
-                    type="button"
-                    onClick={() => changePeople(Math.min(20, numPeople + 1))}
-                    className="h-11 w-11 rounded-lg bg-white/10 text-xl hover:bg-white/20"
-                    aria-label="More tickets"
-                  >
-                    +
-                  </button>
-                  <span className="ml-auto text-white/60 text-sm">₹{event.ticket_price.toLocaleString("en-IN")} each</span>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="coupon" className="block text-white/80 text-sm mb-1.5">Coupon code (optional)</label>
-                <div className="flex gap-2">
-                  <input
-                    id="coupon"
-                    className={`${inputCls} font-mono uppercase tracking-wider`}
-                    value={couponInput}
-                    onChange={(e) => {
-                      setCouponInput(e.target.value.toUpperCase().replace(/\s+/g, ""))
-                      setCoupon(null)
-                      setCouponError(null)
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault()
-                        applyCoupon()
-                      }
-                    }}
-                    placeholder="e.g. ARJUN10"
-                  />
-                  {coupon ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCoupon(null)
-                        setCouponInput("")
-                      }}
-                      className="shrink-0 rounded-lg bg-white/10 px-4 text-sm hover:bg-white/20"
-                    >
-                      Remove
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => applyCoupon()}
-                      disabled={checkingCoupon || !couponInput.trim()}
-                      className="shrink-0 rounded-lg bg-white/10 px-4 text-sm hover:bg-white/20 disabled:opacity-50"
-                    >
-                      {checkingCoupon ? "Checking…" : "Apply"}
-                    </button>
-                  )}
-                </div>
-                {couponError && <p className="mt-1.5 text-sm text-red-400">{couponError}</p>}
-                {coupon && (
-                  <p className="mt-1.5 text-sm text-emerald-300">
-                    {coupon.code}: {coupon.discount_percent}% off · you save {rupees(coupon.discount_amount)}
-                  </p>
-                )}
-              </div>
-
-              {coupon && (
-                <div className="flex justify-between text-sm text-white/60">
-                  <span>
-                    <s>{rupees(listTotal)}</s> → {rupees(total)}
-                  </span>
-                  <span>
-                    {coupon.seats_left} discounted {coupon.seats_left === 1 ? "ticket" : "tickets"} left
-                  </span>
-                </div>
-              )}
-
-              {error && <p className="text-sm text-red-400">{error}</p>}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 rounded-lg bg-white text-black font-medium transition hover:bg-white/90 disabled:opacity-60"
-              >
-                {submitting ? "Redirecting to payment…" : total > 0 ? `Pay ${rupees(total)}` : "Confirm free booking"}
-              </button>
-              <p className="text-center text-xs text-white/40">Secure payment via Cashfree. Show your phone number at the venue.</p>
-              <p className="text-center text-[11px] text-white/40">
-                By paying you agree to the{" "}
-                <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-white/70">Terms</Link> and{" "}
-                <Link href="/refunds" target="_blank" className="underline underline-offset-2 hover:text-white/70">Refund Policy</Link>.
+          <p className="micro mt-5 text-[#F4EFE6]/70">{showTitle ? event.title : "Book a table"}</p>
+          <h1
+            className="title-x mt-3 leading-[0.86] [hyphens:none] [overflow-wrap:normal]"
+            style={{ fontSize: fitTitle(headline, 120) }}
+          >
+            {headline}
+          </h1>
+          <p
+            className="title-x mt-3 text-[#0b0a0e]! leading-[1.2]! tracking-[0.18em]! [text-shadow:none]! [hyphens:none]"
+            style={{ fontSize: "clamp(14px, 3vw, 24px)" }}
+          >
+            Live at {venue}
+          </p>
+          <div className="mt-8 h-px w-full bg-[#F4EFE6]/70" />
+          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:mt-4 sm:grid-cols-4 lg:grid-cols-2">
+            {facts.map((f) => (
+              <p key={f.k} className="micro leading-[1.5]">
+                {f.k} <span className="block text-[#F4EFE6]/60">{f.v}</span>
               </p>
-            </form>
+            ))}
           </div>
-        )}
+          {event.description && (
+            <p className="mt-8 max-w-lg whitespace-pre-line text-[14px] leading-relaxed text-[#F4EFE6]/70 max-lg:hidden">
+              {event.description}
+            </p>
+          )}
+        </section>
+
+        {/* The form */}
+        <form onSubmit={submit} className="card-noir p-6 sm:p-8" aria-label="Your booking">
+          <p className="micro text-[#F4EFE6]/55">Your booking</p>
+
+          <div className="mt-6 space-y-5">
+            <div>
+              <label htmlFor="name" className="micro block text-[#F4EFE6]/55">Full name</label>
+              <input id="name" className="field-noir" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+            </div>
+            <div>
+              <label htmlFor="phone" className="micro block text-[#F4EFE6]/55">Phone · used for entry</label>
+              <input
+                id="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                className="field-noir"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="email" className="micro block text-[#F4EFE6]/55">Email · optional</label>
+              <input id="email" type="email" autoComplete="email" className="field-noir" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+          </div>
+
+          {/* Tickets */}
+          <div className="mt-8 flex items-center justify-between gap-4 border-y border-[#F4EFE6]/10 py-5">
+            <div>
+              <p className="micro text-[#F4EFE6]/55">Tickets</p>
+              <p className="mt-1 text-[13px] text-[#F4EFE6]/60">{rupees(event.ticket_price)} each</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => changePeople(Math.max(1, numPeople - 1))}
+                disabled={numPeople <= 1}
+                className="pill-dark h-10 w-10 justify-center p-0! disabled:opacity-40"
+                aria-label="Fewer tickets"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="title-x w-12 text-center text-[28px]" aria-live="polite">
+                {numPeople}
+              </span>
+              <button
+                type="button"
+                onClick={() => changePeople(Math.min(MAX_PEOPLE, numPeople + 1))}
+                disabled={numPeople >= MAX_PEOPLE}
+                className="pill-dark h-10 w-10 justify-center p-0! disabled:opacity-40"
+                aria-label="More tickets"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Coupon */}
+          <div className="mt-5">
+            <label htmlFor="coupon" className="micro block text-[#F4EFE6]/55">Coupon · optional</label>
+            <div className="flex items-end gap-3">
+              <input
+                id="coupon"
+                className="field-noir font-mono uppercase tracking-wider"
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value.toUpperCase().replace(/\s+/g, ""))
+                  setCoupon(null)
+                  setCouponError(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    applyCoupon()
+                  }
+                }}
+                placeholder="e.g. ARJUN10"
+              />
+              {coupon ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCoupon(null)
+                    setCouponInput("")
+                  }}
+                  className="btn-ghost micro mb-1 h-9 shrink-0 rounded-full px-4"
+                >
+                  Remove
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => applyCoupon()}
+                  disabled={checkingCoupon || !couponInput.trim()}
+                  className="btn-ghost micro mb-1 h-9 shrink-0 rounded-full px-4 disabled:opacity-40"
+                >
+                  {checkingCoupon ? "Checking…" : "Apply"}
+                </button>
+              )}
+            </div>
+            {couponError && <p className="mt-2 text-[13px] text-[#ff9a9a]">{couponError}</p>}
+            {coupon && (
+              <p className="mt-2 text-[13px] text-[#F4EFE6]/80">
+                {coupon.code}: {coupon.discount_percent}% off · you save {rupees(coupon.discount_amount)} ·{" "}
+                {coupon.seats_left} discounted {coupon.seats_left === 1 ? "ticket" : "tickets"} left
+              </p>
+            )}
+          </div>
+
+          {/* Total */}
+          <div className="mt-8 flex items-end justify-between gap-4">
+            <p className="micro text-[#F4EFE6]/55">
+              Total · {numPeople} {numPeople === 1 ? "ticket" : "tickets"}
+            </p>
+            <p className="text-right">
+              {coupon && <s className="mr-2 text-[14px] text-[#F4EFE6]/45">{rupees(listTotal)}</s>}
+              <span className="title-x text-[36px] sm:text-[44px]">{rupees(total)}</span>
+            </p>
+          </div>
+
+          {error && <p className="mt-4 text-[13px] text-[#ff9a9a]">{error}</p>}
+
+          <button type="submit" disabled={submitting} className="btn-light mt-6 w-full justify-center disabled:opacity-60">
+            {submitting ? "Taking you to payment…" : total > 0 ? `Pay ${rupees(total)}` : "Confirm free booking"}
+            {!submitting && <ArrowRight className="h-4 w-4" />}
+          </button>
+          <p className="fine mt-4 flex items-center justify-center gap-1.5 text-center">
+            <Lock className="h-3 w-3" /> Secure payment via Cashfree. Give your phone number at the venue.
+          </p>
+          <p className="fine mt-1 text-center">
+            By paying you agree to the{" "}
+            <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Terms</Link> and{" "}
+            <Link href="/refunds" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Refund Policy</Link>.
+          </p>
+        </form>
       </div>
-    </div>
+    </Shell>
   )
 }

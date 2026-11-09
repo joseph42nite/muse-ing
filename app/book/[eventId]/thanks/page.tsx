@@ -1,12 +1,15 @@
 "use client"
 
+import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
-import { useSearchParams } from "next/navigation"
+import { useParams, useSearchParams } from "next/navigation"
+import { ArrowRight, Check, Clock, Music, X } from "lucide-react"
 
 type State = "checking" | "paid" | "pending" | "failed"
 
 function Status() {
   const booking = useSearchParams().get("booking")
+  const { eventId } = useParams<{ eventId: string }>()
   const [state, setState] = useState<State>("checking")
 
   useEffect(() => {
@@ -28,42 +31,81 @@ function Status() {
   }, [booking])
 
   const copy = {
-    checking: { icon: "…", tone: "bg-white/10 text-white/70", title: "Confirming your payment", body: "Hang on a moment." },
+    checking: { Icon: Clock, ring: "border-[#F4EFE6]/30 text-[#F4EFE6]/70", label: "One moment", title: "Confirming your payment", body: "Hang on while we hear back from the bank." },
     paid: {
-      icon: "✓",
-      tone: "bg-emerald-500/20 text-emerald-400",
-      title: "You're all set",
+      Icon: Check,
+      ring: "border-[#F4EFE6] bg-[#F4EFE6] text-[#14100a]",
+      label: "Booked",
+      title: "You're on the list",
       body: "Payment received. At the venue, just give the phone number you booked with. No ticket needed.",
     },
     pending: {
-      icon: "•",
-      tone: "bg-amber-500/20 text-amber-300",
-      title: "Payment not confirmed yet",
+      Icon: Clock,
+      ring: "border-[#F4EFE6]/30 text-[#F4EFE6]/70",
+      label: "Pending",
+      title: "Not confirmed yet",
       body: "If you've paid, this can take a minute to update. Your booking will be ready at the venue once it clears.",
     },
     failed: {
-      icon: "!",
-      tone: "bg-red-500/20 text-red-400",
+      Icon: X,
+      ring: "border-[#ff7a7a]/60 text-[#ff9a9a]",
+      label: "Not paid",
       title: "Payment didn't go through",
-      body: "No money was taken for this booking. Please use your booking link to try again.",
+      body: "No money was taken for this booking. You can try again from the gig page.",
     },
   }[state]
+  const { Icon } = copy
+  const gig = `/events/${encodeURIComponent(eventId)}`
 
   return (
-    <div className="max-w-md w-full rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-white">
-      <div className={`mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-2xl ${copy.tone}`}>{copy.icon}</div>
-      <h1 className="text-2xl font-light mb-2">{copy.title}</h1>
-      <p className="text-white/60 text-sm">{copy.body}</p>
+    <div className="card-noir w-full max-w-md p-8 text-center sm:p-10">
+      <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full border ${copy.ring}`}>
+        <Icon className={`h-6 w-6 ${state === "checking" ? "animate-pulse" : ""}`} />
+      </div>
+      <p className="micro mt-6 text-[#F4EFE6]/55">{copy.label}</p>
+      <h1 className="title-x mt-3 text-[28px] leading-[0.95] sm:text-[34px]">{copy.title}</h1>
+      <p className="fine mx-auto mt-4 max-w-xs text-[13px]!">{copy.body}</p>
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        {state === "paid" ? (
+          <>
+            <Link href={`/live/${encodeURIComponent(eventId)}`} className="btn-light">
+              <Music className="h-4 w-4" /> Open the live room
+            </Link>
+            <Link href={gig} className="btn-ghost">
+              Gig details
+            </Link>
+          </>
+        ) : state === "failed" ? (
+          <Link href={`/book/${encodeURIComponent(eventId)}`} className="btn-light">
+            Try again <ArrowRight className="h-4 w-4" />
+          </Link>
+        ) : (
+          <Link href={gig} className="btn-ghost">
+            Back to the gig
+          </Link>
+        )}
+      </div>
     </div>
   )
 }
 
 export default function ThanksPage() {
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center p-4">
-      <Suspense fallback={null}>
-        <Status />
-      </Suspense>
-    </div>
+    <main className="relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6]">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_70%_at_50%_45%,#9e0a14_0%,#6b0510_40%,#170306_80%,#070709_100%)]"
+      />
+      <header className="relative z-10 px-5 pt-7 sm:px-8 sm:pt-10">
+        <Link href="/" aria-label="Muse-ing home" className="title-x text-[30px] sm:text-[36px]">
+          M-
+        </Link>
+      </header>
+      <div className="relative z-10 flex min-h-[80svh] items-center justify-center px-5 py-10">
+        <Suspense fallback={null}>
+          <Status />
+        </Suspense>
+      </div>
+    </main>
   )
 }
