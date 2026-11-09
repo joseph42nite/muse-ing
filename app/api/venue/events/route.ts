@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { all } from "@/lib/server/db"
 import { requireRole, forbidden } from "@/lib/server/auth"
+import { istToday, venueSubscription } from "@/lib/server/subscriptions"
 
 interface EventRow {
   id: string
@@ -24,10 +25,15 @@ interface SongRow {
   status: string
 }
 
-// The venue's events with the artist booked and the playlist they'll sing.
+// The venue's events with the artist booked and the playlist they'll sing. While the portal is locked
+// for an unpaid subscription, only tonight's gigs come back, so the door list still works.
 export async function GET() {
   const user = await requireRole("venue", "admin")
   if (!user) return forbidden()
+  const subscription = user.role === "venue" ? venueSubscription(user.id) : null
+  const locked = !!subscription && !subscription.open
+  const today = istToday()
+  const istDay = (iso: string) => istToday(Date.parse(iso))
   const events = all<EventRow>(
     `SELECT e.id, e.title, e.date, e.description, e.location_name, e.ticket_price,
             e.artist_id, e.fee_status = 'Cancelled' AS cancelled, a.name AS artist_name, a.category AS artist_category, a.instagram_handle AS artist_instagram
@@ -36,7 +42,7 @@ export async function GET() {
       ORDER BY e.date DESC`,
     user.role,
     user.id,
-  )
+  ).filter((e) => !locked || istDay(e.date) === today)
   const songs = events.length
     ? all<SongRow>(
         `SELECT id, event_id, song_title, original_artist, status FROM song_requests
@@ -48,6 +54,8 @@ export async function GET() {
     : []
   return NextResponse.json({
     venue: { name: user.name, role: user.role },
+    subscription,
+    locked,
     events: events.map((e) => ({
       ...e,
       playlist: songs

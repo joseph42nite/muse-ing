@@ -19,8 +19,10 @@ const ROUTE: Record<AccountKind, string> = { artist: "artists", venue: "venues",
 interface Extra {
   key: string
   label: string
-  type?: "text" | "number" | "url" | "textarea"
+  type?: "text" | "number" | "url" | "textarea" | "date" | "select"
+  options?: { value: string; label: string }[]
   placeholder?: string
+  hint?: string
   wide?: boolean
 }
 /** Extra fields per kind, grouped into titled sections. Keys match PROFILE_FIELDS on the server. */
@@ -73,6 +75,29 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
         { key: "poc_name", label: "Contact person" },
         { key: "poc_phone", label: "Contact phone" },
         { key: "social_links", label: "Social links", wide: true },
+      ],
+    },
+    {
+      title: "Portal subscription",
+      fields: [
+        { key: "subscription_amount", label: "Price (₹, before GST)", type: "number", placeholder: "0", hint: "0 or empty = free" },
+        {
+          key: "subscription_period",
+          label: "Billed every",
+          type: "select",
+          options: [
+            { value: "monthly", label: "Month" },
+            { value: "quarterly", label: "Quarter" },
+            { value: "yearly", label: "Year" },
+          ],
+        },
+        {
+          key: "subscription_paid_until",
+          label: "Paid until",
+          type: "date",
+          hint: "The day paid time runs out. Empty: a 7-day grace starts today. Extend it for payments made outside the portal.",
+          wide: true,
+        },
       ],
     },
   ],
@@ -151,8 +176,16 @@ export function AccountDialog({
           <div className="grid gap-5 sm:grid-cols-2">
             {section.fields.map((x) => (
               <div key={x.key} className={x.wide ? "sm:col-span-2" : undefined}>
-                <Field label={x.label}>
-                  {x.type === "textarea" ? (
+                <Field label={x.label} hint={x.hint}>
+                  {x.type === "select" ? (
+                    <select className="admin-field" value={f[x.key] || x.options?.[0]?.value} onChange={set(x.key)}>
+                      {x.options?.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : x.type === "textarea" ? (
                     <textarea
                       className="admin-field min-h-[70px] resize-y"
                       value={f[x.key] ?? ""}

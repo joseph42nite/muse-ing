@@ -2,6 +2,7 @@ import crypto from "node:crypto"
 import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
 import { FEE_STATUSES, paymentGigs, paymentSummary } from "./payments"
+import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 
 // Read models for the admin panel. Every function here is reached only through
 // app/api/admin/*, which checks requireRole("admin") first.
@@ -100,7 +101,7 @@ export function listPromoters() {
 }
 
 export function listVenues() {
-  return all(
+  return all<any>(
     `SELECT u.id, u.name, u.email, u.phone, u.created_at,
             ${Object.keys(PROFILE_FIELDS.venue).map((k) => "u." + k).join(", ")},
             (SELECT COUNT(*) FROM events e WHERE e.venue_id = u.id) AS events_hosted,
@@ -109,7 +110,7 @@ export function listVenues() {
        FROM users u
       WHERE u.role = 'venue'
       ORDER BY u.created_at DESC`,
-  )
+  ).map((v) => ({ ...v, subscription: statusFrom(v) }))
 }
 
 /** Ticket bookings and artist dedications/tips in one feed, newest first. */
@@ -332,7 +333,7 @@ export interface AccountInput {
   [field: string]: unknown
 }
 
-type FieldKind = ["text", number] | ["num"] | ["int"]
+type FieldKind = ["text", number] | ["num"] | ["int"] | ["period"] | ["day"]
 /** Extra profile columns each role can edit, beyond name/email/phone. */
 export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
   artist: {
@@ -363,12 +364,21 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     poc_name: ["text", 120],
     poc_phone: ["text", 30],
     social_links: ["text", 500],
+    // Portal subscription (lib/server/subscriptions.ts): price per period before GST, 0 = free.
+    subscription_amount: ["num"],
+    subscription_period: ["period"],
+    subscription_paid_until: ["day"],
   },
   promoter: {},
 }
 
 function profileValue(kind: FieldKind, v: unknown): string | number | null {
   if (kind[0] === "text") return text(v, kind[1])
+  if (kind[0] === "period") return isPeriod(v) ? v : "monthly"
+  if (kind[0] === "day") {
+    const d = String(v ?? "").trim()
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)) ? d : null
+  }
   const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/[^0-9.\-]/g, ""))
   if (!Number.isFinite(n)) return null
   return kind[0] === "int" ? Math.round(n) : n
@@ -415,6 +425,7 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
   )
   const extra = profileFields(role, b)
   if (extra.length) run(`UPDATE users SET ${extra.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`, ...extra.map(([, v]) => v), id)
+  if (role === "venue") startChargingIfNeeded(id)
   return { ok: true, id, promoter_code: code }
 }
 
@@ -451,6 +462,7 @@ export function updateAccount(id: string, b: AccountInput): WriteResult {
   transaction(() => {
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...vals, id)
     if (password) run("DELETE FROM sessions WHERE user_id = ?", id)
+    if (user.role === "venue") startChargingIfNeeded(id)
   })
   return { ok: true, id }
 }

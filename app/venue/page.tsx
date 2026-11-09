@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { CalendarDays, ListMusic, LogOut, MapPin, Mic2 } from "lucide-react"
+import { ArrowRight, CalendarDays, ListMusic, Lock, LogOut, MapPin, Mic2, Receipt } from "lucide-react"
 import { GuestList } from "@/components/guest-list"
 
 interface Song {
@@ -26,6 +26,47 @@ interface VenueEvent {
   playlist: Song[]
 }
 
+interface Subscription {
+  state: "free" | "active" | "due_soon" | "grace" | "locked"
+  total: number
+  paid_until: string | null
+  grace_ends: string | null
+  days_left: number | null
+}
+
+const longDay = (d: string | null) =>
+  d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" }) : ""
+/** paid_until is the first unpaid day; people read the last day covered. */
+const lastPaidDay = (d: string | null) => {
+  if (!d) return null
+  const x = new Date(`${d}T00:00:00Z`)
+  x.setUTCDate(x.getUTCDate() - 1)
+  return x.toISOString().slice(0, 10)
+}
+
+/** Reminds the venue to renew, or explains the lock. Nothing while the plan is free or comfortably paid. */
+function RenewBanner({ s }: { s: Subscription | null }) {
+  if (!s || s.state === "free" || s.state === "active") return null
+  const locked = s.state === "locked"
+  const text =
+    s.state === "due_soon"
+      ? `Your portal is paid until ${longDay(lastPaidDay(s.paid_until))}. Renew now and the new period carries on from there.`
+      : s.state === "grace"
+        ? `Your paid time ended on ${longDay(lastPaidDay(s.paid_until))}. Renew by ${longDay(s.grace_ends)} to keep the portal open.`
+        : "Your subscription has run out, so the portal is locked. Tonight's door list still works. Renew to open everything again."
+  return (
+    <div className={`card-noir mb-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between ${locked ? "border-[#ff7a7a]/40!" : ""}`}>
+      <p className="flex items-start gap-3 text-[14px] text-[#F4EFE6]/85">
+        {locked ? <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#ff9a9a]" /> : <Receipt className="mt-0.5 h-4 w-4 shrink-0" />}
+        {text}
+      </p>
+      <Link href="/venue/billing" className="btn-light shrink-0 justify-center">
+        Renew · ₹{s.total.toLocaleString("en-IN")} <ArrowRight className="h-4 w-4" />
+      </Link>
+    </div>
+  )
+}
+
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -40,6 +81,8 @@ const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { time
 export default function VenuePage() {
   const router = useRouter()
   const [venue, setVenue] = useState<string>("")
+  const [subscription, setSubscription] = useState<Subscription | null>(null)
+  const [locked, setLocked] = useState(false)
   const [events, setEvents] = useState<VenueEvent[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming")
@@ -53,6 +96,8 @@ export default function VenuePage() {
       if (!res.ok) return setError("Couldn't load your events. Refresh to try again.")
       const body = await res.json()
       setVenue(body.venue?.name ?? "")
+      setSubscription(body.subscription ?? null)
+      setLocked(!!body.locked)
       setEvents(body.events)
     })()
   }, [router])
@@ -78,7 +123,7 @@ export default function VenuePage() {
 
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" })
-    router.replace("/login")
+    window.location.href = "/login"
   }
 
   return (
@@ -87,9 +132,16 @@ export default function VenuePage() {
         <Link href="/" aria-label="Muse-ing home" className="title-x text-[26px] sm:text-[30px]">
           M-
         </Link>
-        <button onClick={signOut} className="btn-ghost btn-sm">
-          <LogOut className="h-3.5 w-3.5" /> Sign out
-        </button>
+        <nav className="flex items-center gap-2">
+          {subscription && subscription.state !== "free" && (
+            <Link href="/venue/billing" className="btn-ghost btn-sm">
+              <Receipt className="h-3.5 w-3.5" /> Billing
+            </Link>
+          )}
+          <button onClick={signOut} className="btn-ghost btn-sm">
+            <LogOut className="h-3.5 w-3.5" /> Sign out
+          </button>
+        </nav>
       </header>
 
       <section className="relative overflow-hidden bg-[radial-gradient(120%_90%_at_50%_0%,#5a0910_0%,#1a0507_60%,#0b0a0e_100%)] px-5 pb-12 pt-10 sm:px-10">
@@ -106,7 +158,9 @@ export default function VenuePage() {
       </section>
 
       <main className="mx-auto -mt-5 max-w-4xl rounded-t-[28px] bg-[#0b0a0e] px-5 pb-16 pt-6 sm:px-10">
-        <div className="mb-6 flex gap-2">
+        <RenewBanner s={subscription} />
+        {locked && <p className="micro mb-4 text-[#F4EFE6]/55">Tonight only, while the portal is locked</p>}
+        <div className={`mb-6 flex gap-2 ${locked ? "hidden" : ""}`}>
           {(["upcoming", "past"] as const).map((t) => (
             <button
               key={t}

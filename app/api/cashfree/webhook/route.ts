@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { get, run } from "@/lib/server/db"
 import { bookingStatusFor, verifyWebhook, CashfreeConfigError } from "@/lib/server/cashfree"
 import { settleGatewayPayment } from "@/lib/server/gateway-payments"
+import { settleSubscriptionPayment } from "@/lib/server/subscriptions"
 
 // Cashfree webhook: flips bookings to paid/failed/cancelled and logs the raw event, and settles
 // tips and dedications (lib/server/gateway-payments.ts).
@@ -32,6 +33,14 @@ export async function POST(req: Request) {
   const linkId: string | undefined = data.link_id ?? data.order?.order_tags?.link_id
   if (!linkId) return NextResponse.json({ ok: true })
   const next = bookingStatusFor(String(data.link_status ?? ""))
+
+  // Venue portal subscriptions
+  if (get("SELECT 1 FROM venue_subscription_payments WHERE id = ?", linkId)) {
+    run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
+      crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
+    settleSubscriptionPayment(linkId, String(data.link_status ?? ""))
+    return NextResponse.json({ ok: true })
+  }
 
   const booking = get<{ id: string }>("SELECT id FROM audience_bookings WHERE payment_link_id = ?", linkId)
   if (booking) {

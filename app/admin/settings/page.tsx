@@ -8,17 +8,23 @@ import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
 
 interface Settings {
   platform_fee_percent: number
+  gstin: string | null
+  gst_percent: number
 }
 
 export default function SettingsPage() {
   const { data, error, loading, reload } = useAdminData<Settings>("/api/admin/settings")
   const [fee, setFee] = useState("")
+  const [gstin, setGstin] = useState("")
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    if (data) setFee(String(data.platform_fee_percent))
+    if (data) {
+      setFee(String(data.platform_fee_percent))
+      setGstin(data.gstin ?? "")
+    }
   }, [data])
 
   const save = async (e: React.FormEvent) => {
@@ -26,8 +32,11 @@ export default function SettingsPage() {
     setSaving(true)
     setSaveError(null)
     try {
-      const r = await adminWrite<Settings>("/api/admin/settings", "PATCH", { platform_fee_percent: fee.trim() })
-      setNotice(`Platform fee set to ${r.platform_fee_percent}%. It applies to payments from now on.`)
+      const r = await adminWrite<Settings>("/api/admin/settings", "PATCH", { platform_fee_percent: fee.trim(), gstin: gstin.trim() })
+      setNotice(
+        `Saved. Platform fee ${r.platform_fee_percent}%. ` +
+          (r.gstin ? `GST at ${r.gst_percent}% is added to what Muse-ing charges from now on.` : "No GSTIN, so no GST is added."),
+      )
       reload()
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Couldn't save.")
@@ -41,7 +50,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Settings" subtitle="How Muse-ing earns from the money that passes through it." />
+      <PageHeader title="Settings" subtitle="How Muse-ing earns from the money that passes through it, and the GST on it." />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
       {error && <p className="text-[#ff7a7a]">Couldn&apos;t load settings: {error}</p>}
       {loading && !data ? (
@@ -70,6 +79,18 @@ export default function SettingsPage() {
               {(500 - example).toLocaleString("en-IN")}.
             </p>
           )}
+          <Field
+            label="Muse-ing GSTIN"
+            hint={`Once set, ${data?.gst_percent ?? 18}% GST is added on top of what Muse-ing charges: venue portal subscriptions now, and commission on artist payments later. Leave empty while Muse-ing isn't GST-registered.`}
+          >
+            <input
+              className="admin-field font-mono uppercase tracking-wider"
+              value={gstin}
+              onChange={(e) => setGstin(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+              placeholder="29ABCDE1234F1Z5"
+              maxLength={15}
+            />
+          </Field>
           {saveError && <ErrorNote>{saveError}</ErrorNote>}
           <button type="submit" disabled={saving} className="btn-light btn-sm disabled:opacity-60">
             {saving ? "Saving…" : "Save"}

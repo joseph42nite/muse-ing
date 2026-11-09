@@ -213,6 +213,25 @@ CREATE TABLE IF NOT EXISTS directions_clicks (
 );
 CREATE INDEX IF NOT EXISTS directions_clicks_event_idx ON directions_clicks (event_id);
 
+-- Venue portal subscriptions, paid in advance through Cashfree. Each paid row covers
+-- [period_start, period_end) in India calendar days; users.subscription_paid_until is the latest end.
+CREATE TABLE IF NOT EXISTS venue_subscription_payments (
+  id TEXT PRIMARY KEY,
+  venue_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period TEXT NOT NULL CHECK (period IN ('monthly', 'quarterly', 'yearly')),
+  amount REAL NOT NULL,
+  gst_amount REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL,
+  gstin TEXT,
+  period_start TEXT,
+  period_end TEXT,
+  link_url TEXT,
+  status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'cancelled')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  settled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS venue_sub_payments_venue_idx ON venue_subscription_payments (venue_id, status);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -288,10 +307,15 @@ const ADDED_COLUMNS = [
   // Door list: when the guest arrived, and when an unpaid booking was paid at the door.
   "ALTER TABLE audience_bookings ADD COLUMN arrived_at TEXT",
   "ALTER TABLE audience_bookings ADD COLUMN door_paid_at TEXT",
+  // Venue portal subscription: the price per period before GST (0 or NULL = free, set in Admin → Venues),
+  // the period, and the India day the paid time runs out (exclusive).
+  "ALTER TABLE users ADD COLUMN subscription_amount REAL",
+  "ALTER TABLE users ADD COLUMN subscription_period TEXT",
+  "ALTER TABLE users ADD COLUMN subscription_paid_until TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 12
+const SCHEMA_VERSION = 14
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
@@ -344,6 +368,27 @@ function shouldSeedDemoData() {
 }
 
 type Row = SQLInputValue[]
+
+/**
+ * A demo venue login (venue@museing.com, the demo password) that hosts the Bengaluru demo gigs, for
+ * trying the venue portal locally. Separate from seedDemoData so databases seeded before it get it too.
+ */
+function seedDemoVenue(conn: DatabaseSync) {
+  if (conn.prepare("SELECT 1 FROM users WHERE email = ?").get("venue@museing.com")) return
+  const id = "venue-demo-01"
+  conn
+    .prepare(
+      `INSERT OR IGNORE INTO users (id, name, email, phone, role, city, poc_name, poc_phone, password_hash)
+       VALUES (?, 'Toit Brewhouse', 'venue@museing.com', '9876543220', 'venue', 'Bengaluru', 'Demo Manager', '9876543220', ?)`,
+    )
+    .run(id, hashPassword("artist123"))
+  conn
+    .prepare(
+      `UPDATE events SET venue_id = ?
+        WHERE venue_id IS NULL AND id IN ('gig-koramangala-tonight', 'gig-arjun-saturday', 'gig-arjun-friday-next')`,
+    )
+    .run(id)
+}
 
 function seedDemoData(conn: DatabaseSync) {
   if (conn.prepare("SELECT 1 FROM users WHERE email = ?").get("artist@museing.com")) return
@@ -493,7 +538,10 @@ export function db(): DatabaseSync {
   }
   if (g.__museDbVersion !== SCHEMA_VERSION) {
     migrate(g.__museDb)
-    if (shouldSeedDemoData()) seedDemoData(g.__museDb)
+    if (shouldSeedDemoData()) {
+      seedDemoData(g.__museDb)
+      seedDemoVenue(g.__museDb)
+    }
     g.__museDbVersion = SCHEMA_VERSION
   }
   return g.__museDb

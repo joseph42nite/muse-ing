@@ -76,6 +76,17 @@ The same app serves the admin panel on its own host. `proxy.ts` maps `/` to `/ad
 
 Sessions are per host, so admins sign in on the admin host separately. Create admin logins with the command under Common tasks.
 
+## Venue portal (venue.muse-ing.in)
+
+Works like the admin host: `proxy.ts` maps `/` to `/venue` and `/login` to the venue sign-in (`/venue-login`) when the host is in `VENUE_HOSTS` (default `venue.muse-ing.in,venue.localhost`); other public pages redirect to `/`. Locally, open http://venue.localhost:3000 (demo login `venue@museing.com`, the demo password).
+
+- DNS: an `A` record `venue` → `150.241.246.95` at GoDaddy.
+- Nginx: copy `/etc/nginx/sites-available/muse-admin` to `muse-venue` with `server_name venue.muse-ing.in`, link it in `sites-enabled`, `nginx -t && systemctl reload nginx`.
+- SSL, once DNS resolves: `ssh root@150.241.246.95 certbot --nginx -d venue.muse-ing.in --redirect`
+- Then set `VENUE_ORIGIN=https://venue.muse-ing.in` in `muse.env` and run `/srv/muse/deploy.sh`, so `muse-ing.in/venue` redirects there.
+
+Subscriptions: Admin → Venues sets each venue's price per month, quarter or year (before GST; 0 = free) and the paid-until day. Venues pay in advance from Billing through Cashfree. After the paid time runs out there are 7 days of warnings, then the portal locks to Billing and tonight's door list. GST (18%) is added only once Muse-ing's GSTIN is set in Admin → Settings.
+
 ## Gotchas
 
 - `npm ci` must use `--include=dev`: with `NODE_ENV=production` it otherwise skips TypeScript and PostCSS, and the build fails with "Can't resolve '@/components/…'".
