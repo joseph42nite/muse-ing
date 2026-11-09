@@ -108,7 +108,7 @@ export async function GET(req: Request) {
     })
   }
 
-  // Section 1: Priority Song Dedications (₹50 Paid Shoutouts)
+  // Section 1: Priority Song Dedications (Paid Shoutouts)
   const priorityDedications = all<any>(
     `SELECT *
        FROM song_requests

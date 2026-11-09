@@ -9,7 +9,6 @@ import { get, run, transaction } from "./db"
 import { bookingStatusFor, CashfreeConfigError, createPaymentLink, fetchPaymentLink } from "./cashfree"
 import { platformFeeFor, platformFeePercent, round2 } from "./settings"
 
-export const DEDICATION_PRICE = 50
 export const MIN_TIP = 10
 export const MAX_TIP = 100000
 const LINK_MINUTES = 60
@@ -58,14 +57,15 @@ export type StartResult = { ok: true; id: string; payment_url: string } | { ok: 
 const devSimulation = () => process.env.NODE_ENV !== "production"
 
 export async function startGatewayPayment(i: StartInput): Promise<StartResult> {
-  // A dedication that already has an unexpired link reuses it, so a double tap can't charge twice.
+  // A dedication that already has an unexpired link for the same amount reuses it, so a double tap can't charge twice.
   if (i.kind === "dedication" && i.requestId) {
     const open = get<{ id: string; link_url: string | null; created_at: string }>(
       `SELECT id, link_url, created_at FROM gateway_payments
-        WHERE request_id = ? AND kind = 'dedication' AND status = 'created' AND payer_phone = ?
+        WHERE request_id = ? AND kind = 'dedication' AND status = 'created' AND payer_phone = ? AND amount = ?
         ORDER BY created_at DESC LIMIT 1`,
       i.requestId,
       i.payerPhone,
+      round2(i.amount),
     )
     if (open?.link_url && Date.now() - Date.parse(open.created_at) < (LINK_MINUTES - 5) * 60e3) {
       return { ok: true, id: open.id, payment_url: open.link_url }

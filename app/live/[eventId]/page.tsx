@@ -13,6 +13,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "
 import MuseLoadingScreen from "@/components/muse-loading-screen"
 import { extractYouTubeId } from "@/lib/youtube"
 import {
+  ArrowRight,
   Search,
   Heart,
   Sparkles,
@@ -91,7 +92,7 @@ export default function AudienceLiveGigPage({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
 
-  // 3-Song Dedication Modal State (Mention 3 songs -> Artist selects 1 -> Pay directly to artist)
+  // 3-Song Dedication Modal State (Mention 3 songs -> Artist selects 1 -> optionally pay the artist what you like)
   const [showDedicationModal, setShowDedicationModal] = useState(false)
   const [dedSong1, setDedSong1] = useState("")
   const [dedSong2, setDedSong2] = useState("")
@@ -102,6 +103,8 @@ export default function AudienceLiveGigPage({
   const [submittingDedicationBatch, setSubmittingDedicationBatch] = useState(false)
   const [payingSongId, setPayingSongId] = useState<string | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
+  const [dedAmount, setDedAmount] = useState("")
+  const [dedSubmitError, setDedSubmitError] = useState<string | null>(null)
 
   // Tip Artist Directly Modal State
   const [showTipModal, setShowTipModal] = useState(false)
@@ -487,7 +490,7 @@ export default function AudienceLiveGigPage({
   // Step 1 of Dedication: Submit 3 Song Names + Dedication Info so Artist can select 1
   const handleSubmitDedication3Songs = async (e: React.FormEvent) => {
     e.preventDefault()
-    setPayError(null)
+    setDedSubmitError(null)
     setSubmittingDedicationBatch(true)
 
     try {
@@ -521,16 +524,21 @@ export default function AudienceLiveGigPage({
       setDedSong3("")
       await fetchGigData(voterToken)
     } catch (err: any) {
-      setPayError(err.message)
+      setDedSubmitError(err.message)
     } finally {
       setSubmittingDedicationBatch(false)
     }
   }
 
-  // Step 2 of Dedication: Pay Directly to the Artist for the selected song
+  // Step 2 of Dedication (optional): pay the artist whatever the listener likes for the selected song
   const handlePayDirectForSelectedSong = async (song: any, batch?: any) => {
     if (!song) return
     setPayError(null)
+    const amount = Number(dedAmount)
+    if (!dedAmount.trim() || !Number.isFinite(amount) || amount < 10) {
+      setPayError("Enter how much you'd like to pay (₹10 or more).")
+      return
+    }
     if (phoneDigits.length !== 10) {
       setPayError("Enter your 10-digit phone number to pay.")
       return
@@ -558,8 +566,9 @@ export default function AudienceLiveGigPage({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "pay_dedication_50",
+          action: "pay_dedication",
           request_id: song.id,
+          amount,
           dedicated_to: finalDedicatedTo,
           dedication_message: finalMsg,
           requester_name: finalFrom,
@@ -639,6 +648,11 @@ export default function AudienceLiveGigPage({
 
   const { event } = data
   const myBatches: any[] = data.myBatches || []
+  const isAccepted = (b: any) => (b.songs || []).some((s: any) => ["confirmed", "playing", "played"].includes(s.status))
+  // The artist accepted one of your dedications and it isn't paid yet: dot the Dedicate button.
+  const dedicationAccepted = myBatches.some((b: any) =>
+    (b.songs || []).some((s: any) => ["confirmed", "playing"].includes(s.status) && s.dedication_payment_status !== "paid")
+  )
   const instagramRaw: string = event.artist_instagram || ""
   const instagramHandle = instagramRaw.replace(/^@/, "")
   const instagramUrl = instagramRaw.startsWith("http")
@@ -669,6 +683,7 @@ export default function AudienceLiveGigPage({
   }
   const openDedicate = () => {
     setPayError(null)
+    setDedSubmitError(null)
     if (playerSong && !dedSong1) setDedSong1(playerSong.song_title || "")
     setShowDedicationModal(true)
   }
@@ -703,7 +718,7 @@ export default function AudienceLiveGigPage({
     const circle = "flex h-[max(44px,11.5cqw)] w-[max(44px,11.5cqw)] items-center justify-center rounded-full transition active:scale-90"
     const icon = "h-[max(18px,4.8cqw)] w-[max(18px,4.8cqw)]"
     const label = `text-[max(11px,2.7cqw)] leading-none tracking-wide ${sub}`
-    const Item = ({ onClick, aria, children, text, disabled, filled }: any) => (
+    const Item = ({ onClick, aria, children, text, disabled, filled, badge }: any) => (
       <button
         type="button"
         onClick={onClick}
@@ -711,7 +726,10 @@ export default function AudienceLiveGigPage({
         aria-label={aria}
         className="flex flex-1 flex-col items-center gap-[max(8px,2.2cqw)] disabled:opacity-40"
       >
-        <span className={`${circle} ${filled || ring} ${ink}`}>{children}</span>
+        <span className={`relative ${circle} ${filled || ring} ${ink}`}>
+          {children}
+          {badge && <span aria-hidden className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#F4EFE6] ring-2 ring-[#8f0d16]" />}
+        </span>
         <span className={label}>{text}</span>
       </button>
     )
@@ -732,7 +750,12 @@ export default function AudienceLiveGigPage({
         >
           <Heart className={`${icon} fill-current`} strokeWidth={0} />
         </Item>
-        <Item onClick={openDedicate} aria="Dedicate a song to someone special" text="Dedicate">
+        <Item
+          onClick={openDedicate}
+          aria={dedicationAccepted ? "Dedicate: the artist accepted your dedication" : "Dedicate a song to someone special"}
+          text="Dedicate"
+          badge={dedicationAccepted}
+        >
           <Sparkles className={icon} strokeWidth={1.5} />
         </Item>
       </div>
@@ -1410,228 +1433,269 @@ export default function AudienceLiveGigPage({
         </div>
       )}
 
-      {/* C. 3-SONG DEDICATION MODAL:
-          1. Mention 3 Song Names + Dedication Details
-          2. Artist selects 1 of the 3 songs -> Pay Directly to the Artist for that song
+      {/* C. 3-SONG DEDICATION SHEET, in the landing's style:
+          1. Name 3 songs + who it's for
+          2. The artist picks 1 of the 3
+          3. Optionally, pay the artist whatever you like
       */}
       {showDedicationModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-md bg-[#121014] border-t sm:border border-white/15 rounded-t-3xl sm:rounded-3xl p-6 text-[#F4EFE6] shadow-[0_30px_70px_-15px_rgba(0,0,0,0.7)] max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="micro text-[#F4EFE6]/60 block">
-                  Song Dedication
-                </span>
-                <h3
-                  className="title-x text-[19px] leading-[1]!"
-                >
-                  Mention 3 Songs for Artist to Select
-                </h3>
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => e.target === e.currentTarget && setShowDedicationModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dedication-title"
+            className="relative w-full max-w-md overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[28px] sm:rounded-[28px] border border-[#F4EFE6]/10 bg-[#0b0a0e] text-[#F4EFE6] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)] max-h-[85vh] max-h-[85dvh]"
+          >
+            {/* The studio red, glowing down from the top of the sheet */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(90%_100%_at_50%_0%,rgba(158,10,20,0.55)_0%,rgba(107,5,16,0.25)_45%,transparent_80%)]"
+            />
+
+            {/* Pinned, so Close stays in reach however far the sheet is scrolled */}
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-4 bg-[#0b0a0e]/70 px-6 pt-4 pb-3 backdrop-blur-md sm:px-7">
+              <div className="dots">
+                <i />
               </div>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => setShowDedicationModal(false)}
-                className="w-8 h-8 rounded-full bg-white/5 hover:bg-[#F4EFE6] flex items-center justify-center text-[#F4EFE6] hover:text-[#0b0a0e] transition-all cursor-pointer"
+                className="pill-dark h-9 w-9 justify-center p-0! cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-[#F4EFE6]/60 leading-relaxed">
-              Enter <strong>3 song names</strong> below.{" "}
-              <strong>{event.artist_name}</strong> will select the song they can
-              perform best, then you pay ₹50 to put that song in the priority
-              queue with your shoutout.
-            </p>
+            <div className="relative px-6 pt-1 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:px-7">
+              <p className="micro text-[#F4EFE6]/60">Song dedication</p>
+              <h3 id="dedication-title" className="title-x mt-2 text-[24px] sm:text-[30px] leading-[0.95]!">
+                Three songs,
+                <br />
+                one for them
+              </h3>
 
-            {/* Existing 3-Song Dedication Batches (Artist Selection & Direct Payment) */}
-            {myBatches.length > 0 && (
-              <div className="space-y-2.5 p-4 rounded-2xl bg-white/[0.04] border border-white/15">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F4EFE6]/60">
-                  Your 3-Song Choices & Artist Selection
-                </p>
+              {/* The how-it-works only for a first dedication; after that, their status comes first */}
+              {myBatches.length === 0 && (
+                <>
+                  <div className="mt-5 h-px w-full bg-[#F4EFE6]/60" />
+                  <ol className="mt-3 grid grid-cols-3 gap-3">
+                    {[
+                      ["01", "You name", "three songs"],
+                      ["02", "The artist", "picks one"],
+                      ["03", "Pay what", "you like"],
+                    ].map(([n, a, b]) => (
+                      <li key={n} className="micro min-w-0 leading-[1.5]">
+                        <span className="block text-[#F4EFE6]/40">{n}</span>
+                        <span className="block truncate">{a}</span>
+                        <span className="block truncate text-[#F4EFE6]/60">{b}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="fine mt-4 text-[12.5px]!">
+                    Name three songs and <span className="text-[#F4EFE6]">{event.artist_name || "the artist"}</span> will
+                    pick the one they can play best. If you&apos;d like, pay them whatever you wish to keep them going.
+                    It&apos;s completely up to you.
+                  </p>
+                </>
+              )}
 
-                {myBatches.slice(0, 2).map((batch: any) => {
-                  const batchSongs: any[] = batch.songs || []
-                  const selectedSong = batchSongs.find(
-                    (s) => s.status === "confirmed" || s.status === "playing"
-                  )
-                  const paidSong = batchSongs.find(
-                    (s) => s.dedication_payment_status === "paid"
-                  )
+              {/* What you've sent, and whether the artist accepted */}
+              {myBatches.length > 0 && (
+                <div className="mt-5 space-y-3">
+                  <p className="micro text-[#F4EFE6]/55">Your dedications</p>
 
-                  return (
-                    <div
-                      key={batch.id}
-                      className="space-y-2 pt-2 first:pt-0 border-t first:border-t-0 border-white/10"
-                    >
-                      {batch.dedicated_to && (
-                        <p className="fine text-xs! text-[#F4EFE6]/80">
-                          Dedicated to <strong>{batch.dedicated_to}</strong>
-                        </p>
-                      )}
+                  {[...myBatches]
+                    // Accepted ones first, newest first within each group
+                    .sort((a: any, b: any) => Number(isAccepted(b)) - Number(isAccepted(a)))
+                    .slice(0, 3)
+                    .map((batch: any) => {
+                    const batchSongs: any[] = batch.songs || []
+                    const picked = batchSongs.find((s) => ["confirmed", "playing", "played"].includes(s.status))
+                    const payable = picked && ["confirmed", "playing"].includes(picked.status) ? picked : null
+                    const paid = batchSongs.some((s) => s.dedication_payment_status === "paid")
+                    const declined = !picked && batchSongs.length > 0 && batchSongs.every((s) => s.status === "declined")
+                    const artist = event.artist_name || "The artist"
 
-                      <div className="space-y-1.5">
-                        {batchSongs.map((s: any, idx: number) => {
-                          const isSelected =
-                            s.status === "confirmed" || s.status === "playing"
-                          const isPaid = s.dedication_payment_status === "paid"
-                          return (
-                            <div
-                              key={s.id}
-                              className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs ${
-                                isSelected
-                                  ? "bg-white/[0.06] border-[#F4EFE6] text-[#F4EFE6]"
-                                  : "bg-[#121014] border-white/10 text-[#F4EFE6]/60"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-mono text-[10px] opacity-70">
-                                  #{idx + 1}
-                                </span>
-                                <span
-                                  className="title-x truncate text-[13px]"
-                                >
+                    const state = picked
+                      ? picked.status === "played"
+                        ? { tone: "accepted", label: "Played", line: <>{artist} played &ldquo;{picked.song_title}&rdquo;</> }
+                        : picked.status === "playing"
+                          ? { tone: "accepted", label: "Playing now", line: <>&ldquo;{picked.song_title}&rdquo; is on now</> }
+                          : { tone: "accepted", label: "Accepted", line: <>{artist} picked &ldquo;{picked.song_title}&rdquo;</> }
+                      : declined
+                        ? { tone: "declined", label: "Not tonight", line: <>{artist} can&apos;t play these tonight. Try three others.</> }
+                        : { tone: "waiting", label: "Waiting", line: <>Waiting for {artist} to pick one</> }
+
+                    return (
+                      <div key={batch.id} className="card-noir min-w-0 px-4 py-4 sm:px-5">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="fine min-w-0 truncate text-[12px]!">
+                            For <span className="text-[#F4EFE6]">{batch.dedicated_to || "someone special"}</span>
+                          </p>
+                          <span
+                            className={`micro inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 ${
+                              state.tone === "accepted"
+                                ? "bg-[#F4EFE6] text-[#0b0a0e]"
+                                : state.tone === "declined"
+                                  ? "border border-[#ff9a9a]/40 text-[#ff9a9a]"
+                                  : "border border-[#F4EFE6]/25 text-[#F4EFE6]/70"
+                            }`}
+                          >
+                            {state.tone === "accepted" ? (
+                              <Check className="h-3 w-3" />
+                            ) : state.tone === "waiting" ? (
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#F4EFE6]/70" />
+                            ) : null}
+                            {state.label}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-[13px] leading-snug text-[#F4EFE6]/85">{state.line}</p>
+
+                        <ul className="mt-3 divide-y divide-[#F4EFE6]/10 border-t border-[#F4EFE6]/10">
+                          {batchSongs.map((s: any, idx: number) => {
+                            const isPicked = picked?.id === s.id
+                            return (
+                              <li
+                                key={s.id}
+                                className={`flex min-w-0 items-center gap-3 py-2.5 ${
+                                  isPicked ? "" : picked || s.status === "declined" ? "opacity-35" : "opacity-70"
+                                }`}
+                              >
+                                <span className="micro shrink-0 text-[#F4EFE6]/40">{String(idx + 1).padStart(2, "0")}</span>
+                                <span className={`title-x min-w-0 flex-1 truncate text-[13px] ${s.status === "declined" ? "line-through decoration-1" : ""}`}>
                                   {s.song_title}
                                 </span>
-                                {isSelected && (
-                                  <span className="px-2 py-0.5 rounded-full bg-[#F4EFE6] text-[#0b0a0e] text-[9px] font-semibold uppercase tracking-wider shrink-0">
-                                    Artist Selected
+                                {isPicked && (
+                                  <span className="micro shrink-0 text-[#F4EFE6]/80">
+                                    {s.dedication_payment_status === "paid" ? "Paid" : s.payment_reported ? "Confirming" : "Picked"}
                                   </span>
                                 )}
-                              </div>
+                              </li>
+                            )
+                          })}
+                        </ul>
 
-                              {isPaid ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
-                                  <Check className="w-3.5 h-3.5" /> Paid
-                                </span>
-                              ) : s.payment_reported ? (
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-200/80 shrink-0">
-                                  Confirming payment
-                                </span>
-                              ) : !isSelected && !selectedSong && s.status === "pending_artist" ? (
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#F4EFE6]/45 shrink-0">
-                                  Awaiting artist
-                                </span>
-                              ) : null}
+                        {payable && !paid && !payable.payment_reported && (
+                          <div className="mt-3 rounded-2xl border border-[#F4EFE6]/10 bg-[#F4EFE6]/[0.03] p-4">
+                            <p className="micro text-[#F4EFE6]/55">Optional · Pay the artist</p>
+                            <p className="fine mt-1.5 text-[12px]!">Pay whatever you like to keep them motivated, or skip it.</p>
+                            <div className="mt-1 grid grid-cols-2 gap-4">
+                              <label className="flex min-w-0 items-baseline gap-1.5 border-b border-[#F4EFE6]/20 focus-within:border-[#F4EFE6]">
+                                <span className="text-[14px] text-[#F4EFE6]/60">₹</span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={10}
+                                  value={dedAmount}
+                                  onChange={(e) => setDedAmount(e.target.value)}
+                                  placeholder="Amount"
+                                  aria-label="Amount to pay the artist"
+                                  className="field-noir min-w-0 border-b-0!"
+                                />
+                              </label>
+                              <input
+                                type="tel"
+                                inputMode="numeric"
+                                autoComplete="tel"
+                                value={payerPhone}
+                                onChange={(e) => setPayerPhone(e.target.value)}
+                                placeholder="Phone"
+                                aria-label="Your phone number, for the payment"
+                                className="field-noir min-w-0"
+                              />
                             </div>
-                          )
-                        })}
-                      </div>
-
-                      {selectedSong && !paidSong && !selectedSong.payment_reported && (
-                          <div className="space-y-2 pt-1">
-                            <input
-                              type="tel"
-                              inputMode="numeric"
-                              autoComplete="tel"
-                              value={payerPhone}
-                              onChange={(e) => setPayerPhone(e.target.value)}
-                              placeholder="Your phone number (for the payment) *"
-                              className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
-                            />
                             <button
                               type="button"
-                              disabled={payingSongId === selectedSong.id}
-                              onClick={() =>
-                                handlePayDirectForSelectedSong(selectedSong, batch)
-                              }
-                              className="w-full py-3.5 rounded-full bg-[#F4EFE6] hover:bg-white text-[#0b0a0e] font-semibold text-xs uppercase tracking-widest shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5"
+                              disabled={payingSongId === payable.id}
+                              onClick={() => handlePayDirectForSelectedSong(payable, batch)}
+                              className="btn-light mt-4 w-full justify-center cursor-pointer disabled:opacity-60"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
-                              <span>
-                                {payingSongId === selectedSong.id
-                                  ? "Opening payment…"
-                                  : `Pay ₹50 for "${selectedSong.song_title}"`}
-                              </span>
+                              {payingSongId === payable.id
+                                ? "Opening payment…"
+                                : Number(dedAmount) > 0
+                                  ? `Pay ₹${Number(dedAmount).toLocaleString("en-IN")}`
+                                  : "Pay the artist"}
                             </button>
-                            {payError && <p className="text-xs text-[#ff9a9a]">{payError}</p>}
-                            <p className="text-center text-[10.5px] text-[#F4EFE6]/45">
+                            {payError && <p className="mt-3 text-xs text-[#ff9a9a]">{payError}</p>}
+                            <p className="mt-3 text-center text-[10.5px] text-[#F4EFE6]/45">
                               Paid via Cashfree. See our{" "}
                               <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Terms</Link> and{" "}
                               <Link href="/refunds" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Refund Policy</Link>.
                             </p>
                           </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
 
-            {/* Form to Submit 3 Song Names for Dedication */}
-            <form onSubmit={handleSubmitDedication3Songs} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  required
-                  value={payDedicatedTo}
-                  onChange={(e) => setPayDedicatedTo(e.target.value)}
-                  placeholder="Dedicated To (Name) *"
-                  className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
-                />
-                <input
-                  type="text"
-                  required
-                  value={payRequesterName}
-                  onChange={(e) => setPayRequesterName(e.target.value)}
-                  placeholder="Your Name (From) *"
-                  className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
-                />
-              </div>
-
-              <input
-                type="text"
-                value={payDedicationMsg}
-                onChange={(e) => setPayDedicationMsg(e.target.value)}
-                placeholder="Dedication Message / Shoutout (Optional)"
-                className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
-              />
-
-              {[
-                {
-                  idx: 1,
-                  title: dedSong1,
-                  setTitle: setDedSong1,
-                  placeholder: "Song Choice #1 *",
-                },
-                {
-                  idx: 2,
-                  title: dedSong2,
-                  setTitle: setDedSong2,
-                  placeholder: "Song Choice #2 *",
-                },
-                {
-                  idx: 3,
-                  title: dedSong3,
-                  setTitle: setDedSong3,
-                  placeholder: "Song Choice #3 *",
-                },
-              ].map((item) => (
-                <div key={item.idx} className="space-y-1">
+              {/* Send three songs */}
+              <form onSubmit={handleSubmitDedication3Songs} className="mt-7">
+                <p className="micro text-[#F4EFE6]/55">{myBatches.length > 0 ? "Send another" : "The dedication"}</p>
+                <div className="mt-1 grid grid-cols-2 gap-4 [&>input]:min-w-0">
                   <input
                     type="text"
                     required
-                    value={item.title}
-                    onChange={(e) => item.setTitle(e.target.value)}
-                    placeholder={item.placeholder}
-                    className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
+                    value={payDedicatedTo}
+                    onChange={(e) => setPayDedicatedTo(e.target.value)}
+                    placeholder="For (their name) *"
+                    className="field-noir"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={payRequesterName}
+                    onChange={(e) => setPayRequesterName(e.target.value)}
+                    placeholder="From (your name) *"
+                    className="field-noir"
                   />
                 </div>
-              ))}
+                <input
+                  type="text"
+                  value={payDedicationMsg}
+                  onChange={(e) => setPayDedicationMsg(e.target.value)}
+                  placeholder="A shoutout for the mic (optional)"
+                  className="field-noir"
+                />
 
-              {payError && <p className="text-xs text-[#ff9a9a]">{payError}</p>}
+                <p className="micro mt-6 text-[#F4EFE6]/55">Your three songs</p>
+                {[
+                  { idx: 1, title: dedSong1, setTitle: setDedSong1 },
+                  { idx: 2, title: dedSong2, setTitle: setDedSong2 },
+                  { idx: 3, title: dedSong3, setTitle: setDedSong3 },
+                ].map((item) => (
+                  <label key={item.idx} className="flex items-baseline gap-4 border-b border-[#F4EFE6]/20 focus-within:border-[#F4EFE6] transition-colors">
+                    <span className="micro w-5 shrink-0 text-[#F4EFE6]/40">{String(item.idx).padStart(2, "0")}</span>
+                    <input
+                      type="text"
+                      required
+                      value={item.title}
+                      onChange={(e) => item.setTitle(e.target.value)}
+                      placeholder="Song name *"
+                      aria-label={`Song ${item.idx}`}
+                      className="field-noir border-b-0!"
+                    />
+                  </label>
+                ))}
 
-              <button
-                type="submit"
-                disabled={submittingDedicationBatch}
-                className="w-full py-3.5 rounded-full bg-[#F4EFE6] hover:bg-white text-[#0b0a0e] font-semibold text-xs uppercase tracking-widest shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 cursor-pointer"
-              >
-                {submittingDedicationBatch
-                  ? "Sending 3 Songs to Artist..."
-                  : "Send 3 Songs for Artist to Select"}
-              </button>
-            </form>
+                {dedSubmitError && <p className="mt-4 text-xs text-[#ff9a9a]">{dedSubmitError}</p>}
+
+                <button
+                  type="submit"
+                  disabled={submittingDedicationBatch}
+                  className="btn-light mt-7 w-full justify-center cursor-pointer disabled:opacity-60"
+                >
+                  {submittingDedicationBatch ? "Sending…" : "Send my three songs"}
+                  {!submittingDedicationBatch && <ArrowRight className="h-4 w-4" />}
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

@@ -205,6 +205,14 @@ CREATE TABLE IF NOT EXISTS coupons (
 );
 
 -- Settings the admin can change from the panel (e.g. platform_fee_percent).
+-- One row per tap on an event page's Directions button, counted before redirecting to the map.
+CREATE TABLE IF NOT EXISTS directions_clicks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  clicked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS directions_clicks_event_idx ON directions_clicks (event_id);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -283,7 +291,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 11
+const SCHEMA_VERSION = 12
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

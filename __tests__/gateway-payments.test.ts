@@ -161,11 +161,54 @@ describe("dedications through Cashfree", () => {
     expect((await dedicate(g.id, songId)).status).toBe(409)
   })
 
+  it("charges whatever the listener chooses, within the tip limits", async () => {
+    const g = gig()
+    const songId = confirmedSong(g.id)
+    const ask = (amount: unknown) =>
+      post(g.id, {
+        action: "pay_dedication", amount, request_id: songId, dedicated_to: "Riya", requester_name: "Asha", requester_phone: "9876543210",
+      })
+    expect((await ask(5)).status).toBe(400)
+    const first = await (await ask(150)).json()
+    // A different amount is a new link, not the open one at the old price
+    const second = await (await ask(250)).json()
+    expect(second.payment_id).not.toBe(first.payment_id)
+    pay.settleGatewayPayment(second.payment_id, "PAID")
+    expect(get<any>("SELECT amount FROM artist_transactions WHERE upi_order_id = ?", second.payment_id).amount).toBe(250)
+  })
+
   it("goes back to unpaid when the link expires", async () => {
     const g = gig()
     const songId = confirmedSong(g.id)
     const body = await (await dedicate(g.id, songId)).json()
     pay.settleGatewayPayment(body.payment_id, "EXPIRED")
     expect(get<any>("SELECT dedication_payment_status FROM song_requests WHERE id = ?", songId).dedication_payment_status).toBe("none")
+  })
+})
+
+describe("directions button", () => {
+  const route = require("../app/events/[eventId]/directions/route")
+  const tap = (eventId: string, headers: Record<string, string> = {}) =>
+    route.GET(new Request(`http://x/events/${eventId}/directions`, { headers: { "user-agent": "Mozilla/5.0 (iPhone)", ...headers } }), {
+      params: Promise.resolve({ eventId }),
+    })
+  const count = (eventId: string) => get<any>("SELECT COUNT(*) AS n FROM directions_clicks WHERE event_id = ?", eventId).n
+
+  it("counts a tap and sends the visitor to the map", async () => {
+    const g = gig()
+    const before = count(g.id)
+    const res = await tap(g.id)
+    expect(res.status).toBeGreaterThanOrEqual(300)
+    expect(res.headers.get("location")).toMatch(/^https:\/\//)
+    expect(count(g.id)).toBe(before + 1)
+    expect(admin.listEvents().find((e: any) => e.id === g.id).directions_clicks).toBe(before + 1)
+  })
+
+  it("doesn't count repeat taps from the same browser, or link-preview bots", async () => {
+    const g = gig()
+    const before = count(g.id)
+    await tap(g.id, { cookie: `dir_${g.id}=1` })
+    await tap(g.id, { "user-agent": "WhatsApp/2.23" })
+    expect(count(g.id)).toBe(before)
   })
 })

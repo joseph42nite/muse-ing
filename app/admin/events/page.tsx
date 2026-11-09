@@ -16,6 +16,7 @@ interface EventRow extends EditableEvent {
   tickets_sold: number
   ticket_revenue: number
   bookings: number
+  directions_clicks: number
 }
 
 const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => [
@@ -49,6 +50,7 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
       ),
   },
   { header: "Sold", cell: (e) => e.tickets_sold, className: "text-right" },
+  { header: "Directions", cell: (e) => e.directions_clicks || <Muted>0</Muted>, className: "text-right" },
   { header: "Revenue", cell: (e) => <span className="font-semibold">{inr(e.ticket_revenue)}</span>, className: "text-right" },
   {
     header: " ",

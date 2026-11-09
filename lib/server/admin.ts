@@ -75,7 +75,8 @@ export function listEvents() {
             e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.total_amount END), 0) AS ticket_revenue,
-            COUNT(b.id) AS bookings
+            COUNT(b.id) AS bookings,
+            (SELECT COUNT(*) FROM directions_clicks d WHERE d.event_id = e.id) AS directions_clicks
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
        LEFT JOIN users v ON v.id = e.venue_id

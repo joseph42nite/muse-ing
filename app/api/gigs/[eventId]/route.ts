@@ -2,7 +2,7 @@ import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { all, get, run, transaction } from "@/lib/server/db"
 import { last10Digits } from "@/lib/server/format"
-import { DEDICATION_PRICE, MAX_TIP, MIN_TIP, round2, startGatewayPayment } from "@/lib/server/gateway-payments"
+import { MAX_TIP, MIN_TIP, round2, startGatewayPayment } from "@/lib/server/gateway-payments"
 import { addUpvote, toggleUpvote } from "@/lib/server/songs"
 
 const clip = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max)
@@ -43,7 +43,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eventId:
     return NextResponse.json({ error: "Gig not found." }, { status: 404 })
   }
 
-  // Confirmed/playing songs that have PAID ₹50 for a Dedication & Shoutout -> Priority Section 1
+  // Confirmed/playing songs that have PAID for a Dedication & Shoutout -> Priority Section 1
   const priorityDedications = all(
     `SELECT *
        FROM song_requests
@@ -54,7 +54,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eventId:
     eventId
   )
 
-  // Confirmed/playing songs (Artist Playlist + Confirmed Crowd Requests not yet paid as ₹50 dedication) -> Priority Section 2 (Upvoted Queue)
+  // Confirmed/playing songs (Artist Playlist + Confirmed Crowd Requests not yet paid as a dedication) -> Priority Section 2 (Upvoted Queue)
   const upvotedQueue = all(
     `SELECT *
        FROM song_requests
@@ -79,7 +79,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eventId:
     eventId
   )
 
-  // Audience member's own submitted 3-song batches (so they can see when the artist confirms 1 of their 3 songs and pay ₹50!)
+  // Audience member's own submitted 3-song batches (so they can see when the artist confirms 1 of their 3 songs and, if they like, pay the artist)
   let myBatches: any[] = []
   let upvotedRequestIds: string[] = []
 
@@ -256,9 +256,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
     return NextResponse.json({ upvoted: toggleUpvote(requestId, voterToken) })
   }
 
-  // 3. Pay ₹50 for a Song Dedication & Name Callout, once the artist has confirmed the song.
-  //    Paid through Cashfree; the song moves into Priority Dedications when Cashfree confirms it.
-  if (action === "pay_dedication_50") {
+  // 3. Optionally pay the artist whatever the listener wants for a dedication & name callout, once the
+  //    artist has confirmed the song. Paid through Cashfree; the song moves into Priority Dedications
+  //    when Cashfree confirms it. ("pay_dedication_50" is the old name, kept for open pages.)
+  if (action === "pay_dedication" || action === "pay_dedication_50") {
+    const amount = round2(Number(body.amount ?? 50))
     const requestId = String(body.request_id ?? "").trim()
     const dedicatedTo = clip(body.dedicated_to, 120)
     const dedicationMessage = clip(body.dedication_message, 500) || null
@@ -295,6 +297,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
         { status: 400 }
       )
     }
+    if (!Number.isFinite(amount) || amount < MIN_TIP || amount > MAX_TIP) {
+      return NextResponse.json(
+        { error: `Pay anything from ₹${MIN_TIP} to ₹${MAX_TIP.toLocaleString("en-IN")}.` },
+        { status: 400 }
+      )
+    }
     if (requesterPhone.length !== 10) {
       return NextResponse.json({ error: "Enter a valid 10-digit phone number to pay." }, { status: 400 })
     }
@@ -306,7 +314,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
       requestId,
       payerName: finalRequesterName,
       payerPhone: requesterPhone,
-      amount: DEDICATION_PRICE,
+      amount,
       songTitle: song.song_title,
       note: `Dedicated to ${finalDedicatedTo}${dedicationMessage ? ` — "${dedicationMessage}"` : ""}`,
       purpose: `Song dedication (${song.song_title}) for ${finalDedicatedTo}`,

@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, ArrowRight, ArrowUpRight, Instagram, Mic2, Music } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight, Instagram, MapPin, Mic2, Music } from "lucide-react"
 import { get } from "@/lib/server/db"
+import { directionsUrl } from "@/lib/server/directions"
 import Footer from "@/components/monkey/footer"
 
 export const dynamic = "force-dynamic"
@@ -77,6 +78,8 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
   const handle = ev.artist_instagram?.replace(/^@+/, "")
   const liveHref = `/live/${encodeURIComponent(ev.id)}`
   const status = ev.cancelled ? "Cancelled" : past ? "Played" : null
+  // Through our own route, so each tap is counted before it opens the map.
+  const directionsHref = directionsUrl(ev.id) ? `/events/${encodeURIComponent(ev.id)}/directions` : null
 
   // The artist's name is the headline; the gig's own title shows above it only when it says more.
   const headline = ev.artist_name?.trim() || ev.title
@@ -105,6 +108,12 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
         <Link href={liveHref} className="btn-ghost">
           <Music className="h-4 w-4" /> Preview the setlist
         </Link>
+      )}
+      {directionsHref && (
+        // A plain link, not next/link: it redirects off-site and must not be prefetched (that would count a tap).
+        <a href={directionsHref} target="_blank" rel="noopener nofollow" className="btn-ghost">
+          <MapPin className="h-4 w-4" /> Directions <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
+        </a>
       )}
     </>
   )
