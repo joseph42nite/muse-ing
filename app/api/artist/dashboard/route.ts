@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/server/auth"
 import { normalizeInstagramHandle } from "@/lib/server/format"
 import { ownedSong, ownsEvent, toggleUpvote } from "@/lib/server/songs"
 import { extractYouTubeId } from "@/lib/youtube"
+import { needsPayoutDetails, payoutSummary, savePayoutDetails } from "@/lib/server/payout-details"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -30,9 +31,7 @@ export async function GET(req: Request) {
   const sessionUser = await requireRole("artist", "admin")
   const artist = sessionUser
     ? get<any>(
-          `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio,
-                  upi_id, payee_name, bank_name, account_number, ifsc_code,
-                  upipay_provider, upipay_merchant_id
+          `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio
              FROM users WHERE id = ?`,
           sessionUser.id
         )
@@ -41,6 +40,8 @@ export async function GET(req: Request) {
   if (!artist) {
     return NextResponse.json({ error: "Please sign in with your Artist account.", needsAuth: true }, { status: 401 })
   }
+  // Masked: the full UPI ID and account number never go back to the browser.
+  artist.payout = payoutSummary(artist.id)
 
   const transactions = all<any>(
     `SELECT * FROM artist_transactions WHERE artist_id = ? ORDER BY created_at DESC`,
@@ -194,6 +195,16 @@ export async function GET(req: Request) {
   })
 }
 
+// Artists add their payout details before anything else; until then only those and their profile save.
+const OPEN_WITHOUT_PAYOUT = new Set(["update_bank_details", "update_profile"])
+function payoutGate(user: { id: string; role: string }, action: string) {
+  if (user.role !== "artist" || OPEN_WITHOUT_PAYOUT.has(action) || !needsPayoutDetails(user.id)) return null
+  return NextResponse.json(
+    { error: "Add your UPI ID and bank details first, so we can pay you.", payoutRequired: true },
+    { status: 403 },
+  )
+}
+
 export async function POST(req: Request) {
   const sessionUser = await requireRole("artist", "admin")
   if (!sessionUser) return NextResponse.json({ error: "Not authorized." }, { status: 401 })
@@ -202,6 +213,8 @@ export async function POST(req: Request) {
   if (!body) return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
 
   const action = String(body.action ?? "")
+  const blocked = payoutGate(sessionUser, action)
+  if (blocked) return blocked
 
   // 1. Pre-add a song to the Artist's Playlist
   if (action === "add_playlist_song") {
@@ -341,44 +354,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true })
   }
 
-  // 5. Update Artist Bank & UPIPay Payout Details
+  // 5. The artist's payout details (lib/server/payout-details.ts)
   if (action === "update_bank_details") {
-    const upiId = String(body.upi_id ?? "").trim()
-    const payeeName = String(body.payee_name ?? "").trim()
-    const bankName = String(body.bank_name ?? "").trim()
-    const accountNumber = String(body.account_number ?? "").trim()
-    const ifscCode = String(body.ifsc_code ?? "").trim().toUpperCase()
-    const upipayProvider = String(body.upipay_provider ?? "upi_direct").trim()
-    const upipayMerchantId = String(body.upipay_merchant_id ?? "").trim()
-
-    if (!upiId || !upiId.includes("@")) {
-      return NextResponse.json(
-        { error: "Please enter a valid UPI ID / VPA (e.g. yourname@ybl or merchant@paytm)." },
-        { status: 400 }
-      )
-    }
-
-    run(
-      `UPDATE users
-          SET upi_id = ?,
-              payee_name = ?,
-              bank_name = ?,
-              account_number = ?,
-              ifsc_code = ?,
-              upipay_provider = ?,
-              upipay_merchant_id = ?
-        WHERE id = ?`,
-      upiId,
-      payeeName || null,
-      bankName || null,
-      accountNumber || null,
-      ifscCode || null,
-      upipayProvider || "upi_direct",
-      upipayMerchantId || null,
-      sessionUser.id
-    )
-
-    return NextResponse.json({ ok: true })
+    const r = savePayoutDetails(sessionUser.id, body)
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+    return NextResponse.json({ ok: true, payout: payoutSummary(sessionUser.id) })
   }
 
   return NextResponse.json({ error: "Unknown action." }, { status: 400 })
@@ -393,6 +373,8 @@ export async function PATCH(req: Request) {
   if (!body) return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
 
   const action = String(body.action ?? "")
+  const blocked = payoutGate(sessionUser, action)
+  if (blocked) return blocked
   const requestId = String(body.request_id ?? "").trim()
 
   if (action === "decline_batch") {

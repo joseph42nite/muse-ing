@@ -3,6 +3,8 @@ import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
 import { FEE_STATUSES, paymentGigs, paymentSummary } from "./payments"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
+import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
+import { payoutComplete } from "./payout-details"
 
 // Read models for the admin panel. Every function here is reached only through
 // app/api/admin/*, which checks requireRole("admin") first.
@@ -191,9 +193,9 @@ export function updateRefund(id: string, action: RefundAction, notes?: string | 
 // ---------------------------------------------------------------------------
 // Writes: events and accounts. Every caller has already checked requireRole("admin").
 
-export type WriteResult<T = { id: string }> = ({ ok: true } & T) | { ok: false; status: 400 | 404 | 409; error: string }
+export type WriteResult<T = { id: string }> = ({ ok: true } & T) | { ok: false; status: 400 | 404 | 409 | 503; error: string }
 
-const bad = (error: string, status: 400 | 404 | 409 = 400) => ({ ok: false as const, status, error })
+const bad = (error: string, status: 400 | 404 | 409 | 503 = 400) => ({ ok: false as const, status, error })
 const text = (v: unknown, max = 2000) => {
   const s = String(v ?? "").trim().slice(0, max)
   return s || null
@@ -384,12 +386,21 @@ function profileValue(kind: FieldKind, v: unknown): string | number | null {
   return kind[0] === "int" ? Math.round(n) : n
 }
 
-/** The profile columns present in `b`, validated, as [column, value] pairs. */
+const isSealedColumn = (k: string) => (SEALED_COLUMNS as readonly string[]).includes(k)
+
+/** The profile columns present in `b`, validated, as [column, value] pairs. Payout details are encrypted. */
 function profileFields(role: AccountRole, b: AccountInput) {
   return Object.entries(PROFILE_FIELDS[role])
     .filter(([k]) => b[k] !== undefined)
-    .map(([k, kind]) => [k, profileValue(kind, b[k])] as const)
+    .map(([k, kind]) => {
+      const v = profileValue(kind, b[k])
+      return [k, isSealedColumn(k) && typeof v === "string" ? seal(v) : v] as const
+    })
 }
+
+/** Refuses to store payout details when the encryption key is missing, rather than keep them in the clear. */
+const vaultMissing = (b: AccountInput) =>
+  !vaultReady() && SEALED_COLUMNS.some((k) => b[k] !== undefined && String(b[k] ?? "").trim() !== "")
 
 export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{ id: string; promoter_code: string | null }> {
   const name = text(b.name, 120)
@@ -398,6 +409,7 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
   if (!name || !/^\S+@\S+\.\S+$/.test(email)) return bad("A name and valid email are required.")
   if (password.length < 8) return bad("Password must be at least 8 characters.")
   if (get("SELECT 1 FROM users WHERE email = ?", email)) return bad("An account with this email already exists.", 409)
+  if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
 
   let code: string | null = null
   if (role === "promoter") {
@@ -433,6 +445,7 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
 export function updateAccount(id: string, b: AccountInput): WriteResult {
   const user = get<{ role: string }>("SELECT role FROM users WHERE id = ?", id)
   if (!user || !isAccountRole(user.role)) return bad("Account not found.", 404)
+  if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
   const sets: string[] = []
   const vals: (string | number | null)[] = []
   for (const [k, v] of profileFields(user.role, b)) sets.push(`${k} = ?`), vals.push(v)
@@ -489,7 +502,15 @@ export function listArtists() {
     now,
   )
   // Payment figures come from the gigs themselves, not the rollups imported from Hyphening.
-  return rows.map((r) => ({ ...r, payments: pay.get(r.id) ?? null }))
+  // Payout details are decrypted here: the admin panel needs them in full to pay artists.
+  return rows.map((r: any) => ({
+    ...r,
+    upi_id: unseal(r.upi_id),
+    account_number: unseal(r.account_number),
+    bank_details: unseal(r.bank_details),
+    payout_complete: payoutComplete(r),
+    payments: pay.get(r.id) ?? null,
+  }))
 }
 
 /** Records that the artist has been paid their share of every Cashfree-collected tip and dedication. */

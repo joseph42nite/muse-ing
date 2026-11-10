@@ -2,6 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import fs from "node:fs"
 import path from "node:path"
 import { hashPassword } from "./password"
+import { SEALED_COLUMNS, isSealed, seal, vaultReady } from "./vault"
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -318,7 +319,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 15
+const SCHEMA_VERSION = 16
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
@@ -363,6 +364,22 @@ function migrate(conn: DatabaseSync) {
  * Demo data is on by default in development and off in production, so a live deployment never
  * ships the demo artist logins or their placeholder bank details. Override with SEED_DEMO_DATA=true|false.
  */
+/**
+ * Encrypts payout details still stored in plain text: rows from before encryption, the Hyphening import
+ * script (which writes straight to the database) and the demo seed. Runs each time the app starts.
+ */
+function sealPlainPayoutDetails(conn: DatabaseSync) {
+  if (!vaultReady()) {
+    console.warn("[muse] PAYOUT_ENCRYPTION_KEY isn't set: artists' payout details can't be saved or encrypted.")
+    return
+  }
+  for (const col of SEALED_COLUMNS) {
+    const rows = conn.prepare(`SELECT id, ${col} AS v FROM users WHERE ${col} IS NOT NULL AND ${col} <> ''`).all() as { id: string; v: string }[]
+    const update = conn.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`)
+    for (const r of rows) if (!isSealed(r.v)) update.run(seal(r.v), r.id)
+  }
+}
+
 function shouldSeedDemoData() {
   const flag = process.env.SEED_DEMO_DATA
   if (flag === "true") return true
@@ -545,6 +562,7 @@ export function db(): DatabaseSync {
       seedDemoData(g.__museDb)
       seedDemoVenue(g.__museDb)
     }
+    sealPlainPayoutDetails(g.__museDb)
     g.__museDbVersion = SCHEMA_VERSION
   }
   return g.__museDb

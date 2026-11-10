@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils"
 import { Field, FormDialog } from "../admin/admin-form"
 import { PageHeader } from "../admin/admin-table"
 import "../admin/admin-noir.css"
+import { PayoutForm } from "./payout-form"
 
 type View = "tonight" | "shows" | "money"
 
@@ -242,9 +243,6 @@ export default function ArtistDashboardPage() {
 
   // Payments
   const [settlingId, setSettlingId] = useState<string | null>(null)
-  const [bank, setBank] = useState<Record<string, string>>({})
-  const [bankMsg, setBankMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [savingBank, setSavingBank] = useState(false)
 
   // Profile / new show forms
   const [profile, setProfile] = useState<Record<string, string>>({})
@@ -273,22 +271,6 @@ export default function ArtistDashboardPage() {
         setNeedsAuth(false)
         setData(json)
         if (json.activeGig && !id) setSelectedEventId(json.activeGig.id)
-        const a = json.artist
-        if (a) {
-          setBank((b) =>
-            Object.keys(b).length
-              ? b
-              : {
-                  upi_id: a.upi_id || "",
-                  payee_name: a.payee_name || a.name || "",
-                  bank_name: a.bank_name || "",
-                  account_number: a.account_number || "",
-                  ifsc_code: a.ifsc_code || "",
-                  upipay_provider: a.upipay_provider || "upi_direct",
-                  upipay_merchant_id: a.upipay_merchant_id || "",
-                },
-          )
-        }
       } catch {
         // transient; the next poll retries
       } finally {
@@ -515,21 +497,6 @@ export default function ArtistDashboardPage() {
     }
   }
 
-  const saveBank = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSavingBank(true)
-    setBankMsg(null)
-    try {
-      await artistPost({ action: "update_bank_details", ...bank })
-      setBankMsg({ ok: true, text: "Saved." })
-      fetchDashboard()
-    } catch (err) {
-      setBankMsg({ ok: false, text: err instanceof Error ? err.message : "Couldn't save." })
-    } finally {
-      setSavingBank(false)
-    }
-  }
-
   const switchShow = (id: string) => {
     setSelectedEventId(id)
     setActiveSong(null)
@@ -625,6 +592,49 @@ export default function ArtistDashboardPage() {
     return (
       <div className="admin-noir flex items-center justify-center">
         <p className="micro text-[#F4EFE6]/50">Loading tonight…</p>
+      </div>
+    )
+  }
+
+  /* ── Payout details first ── */
+
+  // Every artist adds where to be paid before using the portal; the API refuses everything else until then.
+  if (artist?.role === "artist" && artist.payout?.required) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(120%_80%_at_50%_0%,#5a0910_0%,#1a0507_55%,#070709_100%)] px-5 py-16 text-[#F4EFE6]">
+        <p aria-hidden className="title-x pointer-events-none absolute -bottom-[4vw] left-1/2 -translate-x-1/2 select-none whitespace-nowrap text-[42vw] leading-[0.8] opacity-[0.05]">
+          M-
+        </p>
+        <div className="card-noir relative z-10 w-full max-w-[520px] px-6 py-9 sm:px-10 sm:py-11">
+          <div className="dots">
+            <i />
+          </div>
+          <p className="micro mt-6 text-[#F4EFE6]/60">One last step{artist.name ? `, ${artist.name}` : ""}</p>
+          <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
+            Where should
+            <br />
+            we pay you?
+          </h1>
+          <p className="fine mt-4 text-[13px]!">
+            Add your UPI ID and bank account to open your portal. This is where your gig fees, tips and dedications go.
+          </p>
+          <div className="mt-7">
+            <PayoutForm
+              tone="card"
+              saved={artist.payout}
+              fallbackName={artist.name}
+              submitLabel="Save and open my portal"
+              onSaved={() => fetchDashboard()}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="micro mt-6 block w-full text-center text-[#F4EFE6]/45 transition hover:text-white"
+          >
+            Sign out
+          </button>
+        </div>
       </div>
     )
   }
@@ -1144,7 +1154,6 @@ export default function ArtistDashboardPage() {
     </div>
   )
 
-  const setB = (k: string) => (e: { target: { value: string } }) => setBank((b) => ({ ...b, [k]: e.target.value }))
   const money = (
     <div className="space-y-8">
       <PageHeader
@@ -1193,45 +1202,7 @@ export default function ArtistDashboardPage() {
           )}
         </Panel>
         <Panel title="Payout details">
-          <form onSubmit={saveBank} className="space-y-5">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="UPI ID">
-                <input className="admin-field" value={bank.upi_id ?? ""} onChange={setB("upi_id")} placeholder="yourname@ybl" required />
-              </Field>
-              <Field label="Account holder">
-                <input className="admin-field" value={bank.payee_name ?? ""} onChange={setB("payee_name")} required />
-              </Field>
-              <Field label="Bank">
-                <input className="admin-field" value={bank.bank_name ?? ""} onChange={setB("bank_name")} />
-              </Field>
-              <Field label="IFSC">
-                <input
-                  className="admin-field"
-                  value={bank.ifsc_code ?? ""}
-                  onChange={(e) => setBank((b) => ({ ...b, ifsc_code: e.target.value.toUpperCase() }))}
-                />
-              </Field>
-              <Field label="Account number" className="block sm:col-span-2">
-                <input className="admin-field" value={bank.account_number ?? ""} onChange={setB("account_number")} />
-              </Field>
-              <Field label="Collect with">
-                <select className="admin-field" value={bank.upipay_provider ?? "upi_direct"} onChange={setB("upipay_provider")}>
-                  <option value="upi_direct">Direct UPI</option>
-                  <option value="phonepe">PhonePe Business</option>
-                  <option value="paytm">Paytm Business</option>
-                </select>
-              </Field>
-              <Field label="Merchant ID">
-                <input className="admin-field" value={bank.upipay_merchant_id ?? ""} onChange={setB("upipay_merchant_id")} />
-              </Field>
-            </div>
-            <div className="flex items-center gap-4">
-              <button type="submit" disabled={savingBank} className="btn-light btn-sm disabled:opacity-60">
-                {savingBank ? "Saving…" : "Save"}
-              </button>
-              {bankMsg && <span className={cn("text-[12px]", bankMsg.ok ? "text-[#F4EFE6]/70" : "text-[#ff7a7a]")}>{bankMsg.text}</span>}
-            </div>
-          </form>
+          <PayoutForm saved={artist?.payout ?? null} fallbackName={artist?.name} onSaved={() => fetchDashboard()} />
         </Panel>
       </div>
     </div>

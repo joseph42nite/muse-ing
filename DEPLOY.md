@@ -92,6 +92,18 @@ Venues sign in at `muse-ing.in/login` on the Venue tab (`/login?as=venue`) and l
 
 Subscriptions: Admin → Venues sets each venue's price per month, quarter or year (before GST; 0 = free) and the paid-until day. Venues pay in advance from Billing through Cashfree. After the paid time runs out there are 7 days of warnings, then the portal locks to Billing and tonight's door list. GST (18%) is added only once Muse-ing's GSTIN is set in Admin → Settings.
 
+## Artist payout details
+
+After signing in, every artist has to add their UPI ID and bank account (name on the account, account number, IFSC) before the portal opens. Admin → Artists shows each artist's as On file, Incomplete or Missing.
+
+The UPI ID and account number are encrypted in the database with `PAYOUT_ENCRYPTION_KEY`, and artists only ever see them masked. **Set the key before deploying this:**
+
+1. On the server, generate a key: `openssl rand -base64 32`.
+2. Add `PAYOUT_ENCRYPTION_KEY=<key>` to `/srv/muse/muse.env`, then `systemctl restart muse`. On start the app encrypts any details still stored in plain text (older rows and the Hyphening import).
+3. Save the key in your password manager too, not next to the database. Losing or changing it means the stored details can't be read and artists would have to enter them again.
+
+Until the key is set, the payout step stays off (artists aren't locked out) and saving payout details is refused rather than stored in plain text. Adding the key switches the step on.
+
 ## Gotchas
 
 - `npm ci` must use `--include=dev`: with `NODE_ENV=production` it otherwise skips TypeScript and PostCSS, and the build fails with "Can't resolve '@/components/…'".

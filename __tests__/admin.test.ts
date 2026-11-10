@@ -252,7 +252,8 @@ describe("roster details and the venue view", () => {
     const { id } = await res.json()
     await accountById.PATCH(json("/a", "PATCH", { account_number: "1234", ifsc_code: "HDFC0001", promoter_code: "HACK" }), ctx(id))
     const a = get("SELECT city, average_fee, rating, account_number, ifsc_code, promoter_code FROM users WHERE id = ?", id)
-    expect(a).toMatchObject({ city: "BLR", average_fee: 4000, rating: 7, account_number: "1234", ifsc_code: "HDFC0001", promoter_code: null })
+    expect(a).toMatchObject({ city: "BLR", average_fee: 4000, rating: 7, ifsc_code: "HDFC0001", promoter_code: null })
+    expect(a.account_number).toMatch(/^enc:v1:/) // encrypted at rest, decrypted for the admin list
     expect(admin.listArtists().find((r: { id: string }) => r.id === id).account_number).toBe("1234")
 
     const v = await (await routes.venues.POST(json("/v", "POST", { name: "Hall", email: "hall@v.in", password: "longenough", poc_name: "Asha", account_number: "nope" }))).json()

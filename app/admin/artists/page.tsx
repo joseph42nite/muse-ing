@@ -33,6 +33,7 @@ interface ArtistRow extends EditableAccount {
   account_number: string | null
   upi_id: string | null
   bank_details: string | null
+  payout_complete: boolean
   gigs_total: number
   gigs_upcoming: number
   next_gig: string | null
@@ -117,8 +118,10 @@ export default function ArtistsPage() {
     {
       header: "Bank",
       cell: (a) =>
-        a.account_number || a.upi_id || a.bank_details ? (
+        a.payout_complete ? (
           <span className="text-[12px] text-[#F4EFE6]/75">On file</span>
+        ) : a.account_number || a.upi_id || a.bank_details ? (
+          <span className="text-[12px] text-[#ffc46b]">Incomplete</span>
         ) : (
           <span className="text-[12px] text-[#ff7a7a]">Missing</span>
         ),
