@@ -1,9 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowLeft, ArrowRight, Check, Lock, LogOut, Receipt } from "lucide-react"
+import { ArrowRight, Check, Lock, Receipt } from "lucide-react"
+import { PageHeader } from "@/app/admin/admin-table"
 
 type State = "free" | "active" | "due_soon" | "grace" | "locked"
 interface Billing {
@@ -68,7 +68,7 @@ function BillingInner() {
 
   const load = useCallback(async () => {
     const res = await fetch("/api/venue/subscription", { cache: "no-store" })
-    if (res.status === 401 || res.status === 403) return void (window.location.href = "/login")
+    if (res.status === 401 || res.status === 403) return void (window.location.href = "/login?as=venue")
     const body = await res.json().catch(() => ({}))
     if (!res.ok) return setError(body.error || "Couldn't load your billing. Refresh to try again.")
     setData(body)
@@ -115,43 +115,17 @@ function BillingInner() {
           : "Your paid time has run out. Tonight's door list still works; everything else opens again as soon as you renew."
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6]">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[80svh] bg-[radial-gradient(90%_75%_at_30%_30%,#9e0a14_0%,#6b0510_40%,#170306_80%,#070709_100%)]"
+    <div className="max-w-5xl">
+      <PageHeader
+        title={head?.title ?? "Billing"}
+        subtitle="Your Muse-ing portal plan, paid in advance through Cashfree, and your receipts."
       />
-      <header className="relative z-10 flex items-center justify-between px-5 pt-7 sm:px-8 sm:pt-10">
-        <Link href="/venue" aria-label="Venue portal" className="title-x text-[30px] sm:text-[36px]">
-          M-
-        </Link>
-        <nav className="flex items-center gap-2">
-          <Link href="/venue" className="pill-dark micro">
-            <ArrowLeft className="h-3 w-3" /> Your gigs
-          </Link>
-          <button
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" })
-              window.location.href = "/login"
-            }}
-            className="pill-dark micro"
-          >
-            <LogOut className="h-3 w-3" /> Sign out
-          </button>
-        </nav>
-      </header>
-
-      <div className="relative z-10 mx-auto max-w-5xl px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
-        <div className="dots">
-          <i />
-        </div>
-        <p className="micro mt-5 text-[#F4EFE6]/70">{data?.venue.name ?? "Venue"} · Billing</p>
-        <h1 className="title-x mt-3 text-[clamp(36px,8vw,88px)] leading-[0.9]">{head?.title ?? "Billing"}</h1>
-
+      <div>
         {error && <p className="mt-6 max-w-xl rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-sm text-[#ff9a9a]">{error}</p>}
         {!data && !error && <p className="micro mt-8 text-[#F4EFE6]/60">Loading…</p>}
 
         {s && data && (
-          <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <section className="card-noir p-6 sm:p-8" aria-label="Your plan">
               <p className="micro flex items-center gap-2 text-[#F4EFE6]/55">
                 {s.state === "locked" ? <Lock className="h-3.5 w-3.5 text-[#ff9a9a]" /> : <Receipt className="h-3.5 w-3.5" />}
@@ -230,7 +204,7 @@ function BillingInner() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   )
 }
 

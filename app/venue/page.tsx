@@ -1,275 +1,240 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, CalendarDays, ListMusic, Lock, LogOut, MapPin, Mic2, Receipt } from "lucide-react"
-import { GuestList } from "@/components/guest-list"
+import { ArrowRight, ArrowUpRight, ListMusic, Mic2, Users } from "lucide-react"
+import { PageHeader } from "@/app/admin/admin-table"
+import { RenewBanner, type Subscription } from "./renew-banner"
 
-interface Song {
-  id: string
-  song_title: string
-  original_artist: string | null
-  status: string
-}
-interface VenueEvent {
+interface Gig {
   id: string
   title: string
   date: string
-  description: string | null
   location_name: string | null
-  ticket_price: number
-  cancelled: number | null
   artist_name: string | null
-  artist_category: string | null
-  artist_instagram: string | null
-  playlist: Song[]
+  cancelled: number
+  guests: number
+  bookings: number
+  arrived: number
+  songs: number
+}
+interface Overview {
+  venue: { name: string }
+  subscription: (Subscription & { amount: number; period: "monthly" | "quarterly" | "yearly" }) | null
+  locked: boolean
+  tonight: Gig[]
+  upcoming: Gig[]
+  stats: {
+    upcoming_gigs: number
+    gigs_this_month: number
+    guests_this_month: number
+    arrived_this_month: number
+    expected_this_month: number
+  } | null
+  fees: { due_now: number; due_now_gigs: number; upcoming: number; upcoming_gigs: number } | null
 }
 
-interface Subscription {
-  state: "free" | "active" | "due_soon" | "grace" | "locked"
-  total: number
-  paid_until: string | null
-  grace_ends: string | null
-  days_left: number | null
-}
+const IST = "Asia/Kolkata"
+const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" }).toUpperCase()
+const dayShort = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", { timeZone: IST, weekday: "short", day: "numeric", month: "short" })
+const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`
+const PER = { monthly: "month", quarterly: "quarter", yearly: "year" } as const
 
-const longDay = (d: string | null) =>
-  d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" }) : ""
-/** paid_until is the first unpaid day; people read the last day covered. */
-const lastPaidDay = (d: string | null) => {
-  if (!d) return null
-  const x = new Date(`${d}T00:00:00Z`)
-  x.setUTCDate(x.getUTCDate() - 1)
-  return x.toISOString().slice(0, 10)
-}
-
-/** Reminds the venue to renew, or explains the lock. Nothing while the plan is free or comfortably paid. */
-function RenewBanner({ s }: { s: Subscription | null }) {
-  if (!s || s.state === "free" || s.state === "active") return null
-  const locked = s.state === "locked"
-  const text =
-    s.state === "due_soon"
-      ? `Your portal is paid until ${longDay(lastPaidDay(s.paid_until))}. Renew now and the new period carries on from there.`
-      : s.state === "grace"
-        ? `Your paid time ended on ${longDay(lastPaidDay(s.paid_until))}. Renew by ${longDay(s.grace_ends)} to keep the portal open.`
-        : "Your subscription has run out, so the portal is locked. Tonight's door list still works. Renew to open everything again."
-  return (
-    <div className={`card-noir mb-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between ${locked ? "border-[#ff7a7a]/40!" : ""}`}>
-      <p className="flex items-start gap-3 text-[14px] text-[#F4EFE6]/85">
-        {locked ? <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#ff9a9a]" /> : <Receipt className="mt-0.5 h-4 w-4 shrink-0" />}
-        {text}
+function Stat({ label, value, note, href, alert }: { label: string; value: string; note?: string; href?: string; alert?: boolean }) {
+  const body = (
+    <>
+      <p className="micro flex items-center justify-between text-[#F4EFE6]/50">
+        {label}
+        {href && <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />}
       </p>
-      <Link href="/venue/billing" className="btn-light shrink-0 justify-center">
-        Renew · ₹{s.total.toLocaleString("en-IN")} <ArrowRight className="h-4 w-4" />
-      </Link>
-    </div>
+      <p className={`title-x mt-3 text-[24px] ${alert ? "text-[#ff7a7a]!" : ""}`}>{value}</p>
+      {note && <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">{note}</p>}
+    </>
+  )
+  return href ? (
+    <Link href={href} className="admin-panel group block p-4 transition hover:border-[#F4EFE6]/45!">
+      {body}
+    </Link>
+  ) : (
+    <div className="admin-panel p-4">{body}</div>
   )
 }
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  })
-const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+function Tonight({ gigs }: { gigs: Gig[] }) {
+  if (!gigs.length) {
+    return (
+      <section className="admin-panel p-5 sm:p-6">
+        <h2 className="micro text-[#F4EFE6]">Tonight</h2>
+        <p className="fine mt-3 text-[13px]!">No gig at your venue tonight.</p>
+      </section>
+    )
+  }
+  return (
+    <>
+      {gigs.map((g) => (
+        <section
+          key={g.id}
+          className="relative overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_120%_at_0%_0%,#9e0a14_0%,#6b0510_40%,#170306_85%)] p-5 sm:p-7"
+        >
+          <p className="micro flex items-center gap-2 text-[#F4EFE6]/75">
+            {g.cancelled ? (
+              <span className="rounded-full border border-[#ff7a7a]/60 px-2 py-0.5 text-[#ff9a9a]">Cancelled</span>
+            ) : (
+              <span className="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[#14100a]">Tonight</span>
+            )}
+            {time(g.date)}
+          </p>
+          <h2 className="title-x mt-3 text-[26px] leading-[0.95] sm:text-[34px]">{g.title}</h2>
+          <p className="mt-2 flex items-center gap-1.5 text-[13px] text-[#F4EFE6]/80">
+            <Mic2 className="h-3.5 w-3.5" /> {g.artist_name ?? "Artist to be confirmed"}
+          </p>
+          <div className="mt-6 grid grid-cols-3 gap-4 border-t border-[#F4EFE6]/20 pt-4">
+            <p className="micro leading-[1.5]">
+              Guests <span className="block text-[18px] text-[#F4EFE6]">{g.guests}</span>
+            </p>
+            <p className="micro leading-[1.5]">
+              Arrived <span className="block text-[18px] text-[#F4EFE6]">{g.arrived}</span>
+            </p>
+            <p className="micro leading-[1.5]">
+              Setlist <span className="block text-[18px] text-[#F4EFE6]">{plural(g.songs, "song")}</span>
+            </p>
+          </div>
+          <Link href="/venue/gigs" className="btn-light mt-6">
+            <Users className="h-4 w-4" /> Open the door list
+          </Link>
+        </section>
+      ))}
+    </>
+  )
+}
 
-export default function VenuePage() {
+export default function VenueOverview() {
   const router = useRouter()
-  const [venue, setVenue] = useState<string>("")
-  const [subscription, setSubscription] = useState<Subscription | null>(null)
-  const [locked, setLocked] = useState(false)
-  const [events, setEvents] = useState<VenueEvent[] | null>(null)
+  const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<"upcoming" | "past">("upcoming")
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [section, setSection] = useState<"guests" | "playlist">("guests")
 
   useEffect(() => {
     ;(async () => {
-      const res = await fetch("/api/venue/events", { cache: "no-store" })
-      if (res.status === 401 || res.status === 403) return router.replace("/login")
-      if (!res.ok) return setError("Couldn't load your events. Refresh to try again.")
-      const body = await res.json()
-      setVenue(body.venue?.name ?? "")
-      setSubscription(body.subscription ?? null)
-      setLocked(!!body.locked)
-      setEvents(body.events)
+      const res = await fetch("/api/venue/overview", { cache: "no-store" })
+      if (res.status === 401 || res.status === 403) return router.replace("/login?as=venue")
+      if (!res.ok) return setError("Couldn't load your overview. Refresh to try again.")
+      setData(await res.json())
     })()
   }, [router])
 
-  const { upcoming, past } = useMemo(() => {
-    const today = dayKey(new Date().toISOString())
-    const list = events ?? []
-    return {
-      upcoming: list.filter((e) => dayKey(e.date) >= today).sort((a, b) => a.date.localeCompare(b.date)),
-      past: list.filter((e) => dayKey(e.date) < today),
-    }
-  }, [events])
-  const shown = tab === "upcoming" ? upcoming : past
-  const today = dayKey(new Date().toISOString())
-
-  // With nothing coming up, start on past gigs. Open the first gig's playlist by default.
-  useEffect(() => {
-    if (!events || openId !== null) return
-    if (!upcoming.length && past.length) setTab("past")
-    const first = upcoming[0] ?? past[0]
-    if (first) setOpenId(first.id)
-  }, [events, upcoming, past, openId])
-
-  const signOut = async () => {
-    await fetch("/api/auth/logout", { method: "POST" })
-    window.location.href = "/login"
-  }
+  const s = data?.stats
+  const f = data?.fees
+  const sub = data?.subscription
+  const turnout = s && s.expected_this_month > 0 ? Math.round((s.arrived_this_month / s.expected_this_month) * 100) : null
 
   return (
-    <div className="min-h-screen bg-[#0b0a0e] text-[#F4EFE6]">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 glass-bar px-5 py-3.5 sm:px-10">
-        <Link href="/" aria-label="Muse-ing home" className="title-x text-[26px] sm:text-[30px]">
-          M-
-        </Link>
-        <nav className="flex items-center gap-2">
-          {subscription && subscription.state !== "free" && (
-            <Link href="/venue/billing" className="btn-ghost btn-sm">
-              <Receipt className="h-3.5 w-3.5" /> Billing
-            </Link>
+    <div className="max-w-5xl space-y-8">
+      <PageHeader title="Overview" subtitle={data ? `${data.venue.name}: tonight, what's coming up and your month at a glance.` : "Tonight, what's coming up and your month at a glance."} />
+
+      {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-sm text-[#ff9a9a]">{error}</p>}
+      {!data && !error && <p className="micro text-[#F4EFE6]/50">Loading…</p>}
+
+      {data && (
+        <>
+          <RenewBanner s={data.subscription} />
+
+          {s && f && (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="Upcoming gigs" value={String(s.upcoming_gigs)} href="/venue/gigs" />
+              <Stat label="Guests this month" value={String(s.guests_this_month)} note={plural(s.gigs_this_month, "gig")} href="/venue/gigs" />
+              <Stat
+                label="Turnout"
+                value={turnout === null ? "—" : `${turnout}%`}
+                note={turnout === null ? "No booked guests yet this month" : `${s.arrived_this_month} of ${s.expected_this_month} arrived`}
+              />
+              <Stat
+                label="Artist fees due"
+                value={inr(f.due_now)}
+                note={
+                  f.due_now_gigs
+                    ? `${plural(f.due_now_gigs, "played gig")}${f.upcoming ? ` · ${inr(f.upcoming)} upcoming` : ""}`
+                    : f.upcoming
+                      ? `${inr(f.upcoming)} for upcoming gigs`
+                      : "All settled"
+                }
+                alert={f.due_now > 0}
+              />
+            </div>
           )}
-          <button onClick={signOut} className="btn-ghost btn-sm">
-            <LogOut className="h-3.5 w-3.5" /> Sign out
-          </button>
-        </nav>
-      </header>
 
-      <section className="relative overflow-hidden bg-[radial-gradient(120%_90%_at_50%_0%,#5a0910_0%,#1a0507_60%,#0b0a0e_100%)] px-5 pb-12 pt-10 sm:px-10">
-        <div className="mx-auto max-w-4xl space-y-2">
-          <div className="dots">
-            <i />
-          </div>
-          <span className="micro block pt-1 text-white/65">Venue</span>
-          <h1 className="title-x text-[36px] leading-[0.95] sm:text-[56px]">{venue || "Your venue"}</h1>
-          <p className="fine max-w-md pt-1">
-            Your booked gigs, who&apos;s coming, who&apos;s performing and the songs they&apos;ll sing. Tick guests off at the door.
-          </p>
-        </div>
-      </section>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <div className="space-y-6">
+              <Tonight gigs={data.tonight} />
 
-      <main className="mx-auto -mt-5 max-w-4xl rounded-t-[28px] bg-[#0b0a0e] px-5 pb-16 pt-6 sm:px-10">
-        <RenewBanner s={subscription} />
-        {locked && <p className="micro mb-4 text-[#F4EFE6]/55">Tonight only, while the portal is locked</p>}
-        <div className={`mb-6 flex gap-2 ${locked ? "hidden" : ""}`}>
-          {(["upcoming", "past"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`micro rounded-full border px-4 py-2 transition ${
-                tab === t ? "border-[#F4EFE6] bg-[#F4EFE6] text-[#0b0a0e]" : "border-white/15 text-[#F4EFE6]/70 hover:border-white/35"
-              }`}
-            >
-              {t === "upcoming" ? `Upcoming${events ? ` · ${upcoming.length}` : ""}` : `Past${events ? ` · ${past.length}` : ""}`}
-            </button>
-          ))}
-        </div>
-
-        {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-sm text-[#ff9a9a]">{error}</p>}
-        {!events && !error && <p className="fine">Loading your events…</p>}
-        {events && shown.length === 0 && (
-          <div className="card-noir px-6 py-10 text-center">
-            <CalendarDays className="mx-auto mb-3 h-6 w-6 text-[#F4EFE6]/50" />
-            <p className="title-x text-[18px]">{tab === "upcoming" ? "No gigs booked yet" : "No past gigs"}</p>
-            <p className="fine mt-2">Gigs the Muse-ing team books at your venue show up here.</p>
-          </div>
-        )}
-
-        <ul className="space-y-3">
-          {shown.map((e) => {
-            const open = openId === e.id
-            const isToday = dayKey(e.date) === today
-            return (
-              <li key={e.id} className="card-noir overflow-hidden">
-                <button
-                  onClick={() => setOpenId(open ? null : e.id)}
-                  className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left sm:px-6"
-                  aria-expanded={open}
-                >
-                  <div className="min-w-0">
-                    <p className="micro flex items-center gap-2 text-[#F4EFE6]/60">
-                      {e.cancelled ? (
-                        <span className="rounded-full border border-[#ff7a7a]/50 px-2 py-0.5 text-[#ff7a7a]">Cancelled</span>
-                      ) : (
-                        isToday && <span className="rounded-full bg-[#D92323] px-2 py-0.5 text-[#F4EFE6]">Tonight</span>
-                      )}
-                      {when(e.date)}
-                    </p>
-                    <h2 className="title-x mt-1.5 text-[18px] leading-tight sm:truncate sm:text-[22px]">{e.title}</h2>
-                    <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[#F4EFE6]/70">
-                      <span className="flex items-center gap-1.5">
-                        <Mic2 className="h-3.5 w-3.5" />
-                        {e.artist_name ?? "Artist to be confirmed"}
-                        {e.artist_category && <span className="text-[#F4EFE6]/45">· {e.artist_category}</span>}
-                      </span>
-                      {e.location_name && (
-                        <span className="flex items-center gap-1.5">
-                          <MapPin className="h-3.5 w-3.5" />
-                          {e.location_name}
-                        </span>
-                      )}
-                    </p>
+              {!data.locked && (
+                <section className="admin-panel p-5 sm:p-6">
+                  <div className="mb-4 flex items-baseline justify-between gap-3">
+                    <h2 className="micro text-[#F4EFE6]">Coming up</h2>
+                    <Link href="/venue/gigs" className="micro text-[#F4EFE6]/55 hover:text-white">
+                      All gigs
+                    </Link>
                   </div>
-                  <span className="micro mt-1 flex shrink-0 items-center gap-1.5 text-[#F4EFE6]/60">
-                    <ListMusic className="h-3.5 w-3.5" />
-                    {e.playlist.length} {e.playlist.length === 1 ? "song" : "songs"}
-                  </span>
-                </button>
-                {open && (
-                  <div className="border-t border-white/10 px-5 pb-5 pt-4 sm:px-6">
-                    <div className="mb-4 flex gap-2">
-                      {(["guests", "playlist"] as const).map((k) => (
-                        <button
-                          key={k}
-                          onClick={() => setSection(k)}
-                          className={`micro rounded-full border px-3.5 py-1.5 transition ${
-                            section === k
-                              ? "border-[#F4EFE6] bg-[#F4EFE6] text-[#0b0a0e]"
-                              : "border-white/15 text-[#F4EFE6]/70 hover:border-white/35"
-                          }`}
-                        >
-                          {k === "guests" ? "Guests" : "Playlist"}
-                        </button>
-                      ))}
-                    </div>
-                    {section === "guests" ? (
-                      <GuestList eventId={e.id} />
-                    ) : e.playlist.length === 0 ? (
-                      <p className="fine">{e.artist_name ? `${e.artist_name} hasn't added songs yet.` : "No artist booked yet."}</p>
-                    ) : (
-                      <ol className="space-y-1.5">
-                        {e.playlist.map((s, i) => (
-                          <li key={s.id} className="flex items-baseline gap-3 rounded-xl px-3 py-2 odd:bg-white/[0.03]">
-                            <span className="w-6 shrink-0 text-right text-[12px] tabular-nums text-[#F4EFE6]/40">{i + 1}</span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[14px]">{s.song_title}</span>
-                              {s.original_artist && (
-                                <span className="block truncate text-[12px] text-[#F4EFE6]/50">{s.original_artist}</span>
-                              )}
+                  {!data.upcoming.length ? (
+                    <p className="fine text-[13px]!">Nothing booked yet. Gigs the Muse-ing team books at your venue show up here.</p>
+                  ) : (
+                    <ul className="divide-y divide-white/[0.07]">
+                      {data.upcoming.map((g) => (
+                        <li key={g.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[13px]">
+                          <span className="micro w-28 shrink-0 text-[#F4EFE6]/55">{dayShort(g.date)}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">{g.title}</span>
+                            <span className="block text-[12px] text-[#F4EFE6]/55">{g.artist_name ?? "Artist to be confirmed"}</span>
+                          </span>
+                          <span className="flex items-center gap-3 text-[12px] text-[#F4EFE6]/60">
+                            <span className="flex items-center gap-1">
+                              <Users className="h-3.5 w-3.5" /> {g.guests}
                             </span>
-                            {s.status === "played" && <span className="micro text-[#F4EFE6]/40">Played</span>}
-                            {s.status === "playing" && <span className="micro text-[#ff7a7a]">Now</span>}
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                    {e.description && <p className="fine mt-4 whitespace-pre-line">{e.description}</p>}
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      </main>
+                            <span className="flex items-center gap-1">
+                              <ListMusic className="h-3.5 w-3.5" /> {g.songs}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <section className="admin-panel h-fit p-5 sm:p-6">
+              <h2 className="micro text-[#F4EFE6]">Your plan</h2>
+              {!sub || sub.state === "free" ? (
+                <>
+                  <p className="title-x mt-3 text-[28px]">Free</p>
+                  <p className="fine mt-2 text-[13px]!">The Muse-ing team has made your portal free.</p>
+                </>
+              ) : (
+                <>
+                  <p className="title-x mt-3 text-[28px]">
+                    {inr(sub.amount)}
+                    <span className="text-[14px] text-[#F4EFE6]/55"> / {PER[sub.period]}</span>
+                  </p>
+                  <p className={`mt-2 text-[13px] ${sub.state === "locked" ? "text-[#ff9a9a]" : "text-[#F4EFE6]/70"}`}>
+                    {sub.state === "locked"
+                      ? "Locked until you renew"
+                      : sub.state === "grace"
+                        ? "Overdue: renew to keep the portal open"
+                        : sub.state === "due_soon"
+                          ? `Ends in ${plural(sub.days_left ?? 0, "day")}`
+                          : "Active"}
+                  </p>
+                  <Link href="/venue/billing" className="btn-ghost mt-5">
+                    Billing <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </>
+              )}
+            </section>
+          </div>
+        </>
+      )}
     </div>
   )
 }

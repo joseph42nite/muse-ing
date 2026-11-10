@@ -86,7 +86,7 @@ export default function VenuesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Venues"
-        subtitle="Venues sign in at venue.muse-ing.in for their gigs, door list and billing. Click a row to edit details, set the portal price (0 = free) or a password."
+        subtitle="Venues sign in at muse-ing.in/login (Venue tab) for their gigs, door list and billing. Click a row to edit details, set the portal price (0 = free) or a password."
         actions={
           <button onClick={() => setAdding(true)} className="btn-light">
             <Plus className="h-4 w-4" /> Add venue

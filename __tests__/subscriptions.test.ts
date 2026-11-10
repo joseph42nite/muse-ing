@@ -155,7 +155,7 @@ describe("admin and settling payments", () => {
   })
 
   it("refuses to bill a free venue", async () => {
-    const r = await sub.startSubscriptionPayment(venue(), "http://venue.localhost:3000")
+    const r = await sub.startSubscriptionPayment(venue(), "http://localhost:3000")
     expect(r).toMatchObject({ ok: false, status: 400 })
   })
 

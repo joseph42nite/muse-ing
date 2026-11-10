@@ -312,10 +312,13 @@ const ADDED_COLUMNS = [
   "ALTER TABLE users ADD COLUMN subscription_amount REAL",
   "ALTER TABLE users ADD COLUMN subscription_period TEXT",
   "ALTER TABLE users ADD COLUMN subscription_paid_until TEXT",
+  // Google sign-in for artists: the Google account id ("sub") a login is linked to.
+  "ALTER TABLE users ADD COLUMN google_sub TEXT",
+  "CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users (google_sub)",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 14
+const SCHEMA_VERSION = 15
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
