@@ -1,0 +1,186 @@
+// The whole money flow, clicked through in a real browser:
+//   audience tips, follows and upvotes  →  artist sees today's numbers and raises an invoice
+//   →  venue (on venue.localhost) sees the invoice, the gig's crowd numbers and no tips, and reports payment
+//   →  admin (on admin.localhost) confirms the money arrived and pays the artist  →  artist sees it paid.
+//
+// Run with `npm run test:e2e` (add --headed to watch). Uses its own server and demo database.
+import { DatabaseSync } from "node:sqlite"
+import { expect, test, type Browser, type Page } from "@playwright/test"
+import { hashPassword } from "../lib/server/password"
+import { DB_PATH } from "../playwright.config"
+
+const PORT = 3100
+const MAIN = `http://localhost:${PORT}`
+const VENUE = `http://venue.localhost:${PORT}`
+const ADMIN = `http://admin.localhost:${PORT}`
+const GIG = "gig-koramangala-tonight" // Arjun at the demo venue, demo fee ₹10,000
+const PASSWORD = "artist123" // the demo logins' password
+const ADMIN_EMAIL = "e2e-admin@museing.com"
+// A page compiles on its first visit to the dev server, which can take a while.
+const FIRST_LOAD = { timeout: 120_000 }
+
+test.describe.configure({ mode: "serial" })
+
+let browser: Browser
+let artist: Page
+let venue: Page
+let admin: Page
+
+const signIn = async (page: Page, url: string, email: string) => {
+  await page.goto(url)
+  await page.getByLabel("Email").fill(email)
+  await page.getByLabel("Password").fill(PASSWORD)
+  await page.getByRole("button", { name: /sign in/i }).click()
+}
+
+/** Clicks a portal sidebar link or button (the desktop sidebar; the phone menu copy stays hidden). */
+const nav = (page: Page, name: string | RegExp) => {
+  const side = page.locator("aside")
+  return side.getByRole("link", { name }).or(side.getByRole("button", { name })).first().click()
+}
+
+// Every page and API the flow touches. The dev server compiles each on its first request, and a compile
+// while a page is open can hot-reload it and drop its requests, so they're all compiled up front.
+const WARM = [
+  "/api/public/events", "/login", "/admin-login", "/admin", "/admin/settings", "/admin/invoices",
+  "/artist", "/venue", "/venue/gigs", "/venue/invoices", `/live/${GIG}`, `/live/${GIG}/follow`,
+  "/api/auth/login", "/api/auth/me", "/api/admin/settings", "/api/admin/invoices", "/api/admin/invoices/x",
+  "/api/admin/stats", "/api/admin/schedule", "/api/artist/dashboard", "/api/venue/overview", "/api/venue/events",
+  "/api/venue/invoices", "/api/venue/guests", `/api/gigs/${GIG}`, "/api/payments/x/dev-pay",
+]
+
+test.beforeAll(async ({ browser: b, request }) => {
+  test.setTimeout(600_000)
+  browser = b
+  // The first request creates and seeds the database.
+  // A bot user agent, so warming the Follow route isn't counted as a follow.
+  const headers = { "user-agent": "e2e-warmup-bot" }
+  for (const path of WARM) await request.get(path, { headers, maxRedirects: 0, timeout: 180_000 }).catch(() => null)
+  expect((await request.get("/api/public/events")).ok()).toBeTruthy()
+  const db = new DatabaseSync(DB_PATH)
+  db.exec("PRAGMA busy_timeout = 5000")
+  // The demo "tonight" gig is stored at 20:30 UTC (already tomorrow in India); start it now so it can be invoiced.
+  db.prepare("UPDATE events SET date = ? WHERE id = ?").run(new Date().toISOString(), GIG)
+  db.prepare("INSERT OR IGNORE INTO users (id, name, email, role, password_hash) VALUES ('e2e-admin', 'E2E Admin', ?, 'admin', ?)").run(
+    ADMIN_EMAIL,
+    hashPassword(PASSWORD),
+  )
+  db.close()
+  // Separate browsers for each person: sessions are per host anyway.
+  artist = await (await browser.newContext()).newPage()
+  venue = await (await browser.newContext()).newPage()
+  admin = await (await browser.newContext()).newPage()
+})
+
+test("admin sets the account venues pay into", async () => {
+  await signIn(admin, `${ADMIN}/login`, ADMIN_EMAIL)
+  await expect(admin).toHaveURL(`${ADMIN}/admin`, FIRST_LOAD)
+  await nav(admin, "Settings")
+  await expect(admin.getByLabel("Commission on gig fees (%)")).toHaveValue("20")
+  await expect(admin.getByLabel("Tip fee (%, GST included)")).toHaveValue("5")
+  await admin.getByLabel("Account name").fill("Hyphening Pvt Ltd")
+  await admin.getByLabel("Account number").fill("50200012345678")
+  await admin.getByLabel("IFSC").fill("HDFC0000142")
+  await admin.getByLabel("Bank", { exact: true }).fill("HDFC Bank")
+  await admin.getByRole("button", { name: "Save" }).click()
+  await expect(admin.getByText(/Saved\. Platform fee/)).toBeVisible()
+})
+
+test("the audience tips ₹100, follows the artist and upvotes a song", async ({ request }) => {
+  const tip = await request.post(`/api/gigs/${GIG}`, {
+    data: { action: "tip_artist", amount: 100, supporter_name: "E2E Fan", supporter_phone: "9876500000" },
+  })
+  const { payment_url } = await tip.json()
+  expect(payment_url).toContain("/dev-pay") // the local stand-in for Cashfree checkout
+  expect((await request.get(payment_url, { maxRedirects: 0 })).status()).toBe(307)
+
+  const upvote = await request.post(`/api/gigs/${GIG}`, { data: { action: "toggle_upvote", request_id: "playlist-arjun-1", voter_token: "e2e-voter" } })
+  expect(await upvote.json()).toEqual({ upvoted: true })
+
+  // The live page's Follow button: counted, then on to Instagram. The redirect is checked rather than
+  // followed, so the test never depends on reaching instagram.com.
+  const ua = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" }
+  const follow = await request.get(`/live/${GIG}/follow`, { headers: ua, maxRedirects: 0 })
+  expect(follow.status()).toBe(307)
+  expect(follow.headers()["location"]).toBe("https://instagram.com/arjunmehtalive")
+})
+
+test("artist sees today's tips, follows and upvotes, and raises the invoice without seeing the venue's amount", async () => {
+  await signIn(artist, `${MAIN}/login`, "artist@museing.com")
+  await expect(artist).toHaveURL(`${MAIN}/artist`, FIRST_LOAD)
+  await nav(artist, /^Money/)
+
+  const today = artist.getByTestId("artist-today")
+  await expect(today.getByText("Tips today")).toBeVisible()
+  // ₹100 less the 5% tip fee is ₹95, on top of the demo seed's ₹200 tip from today (taken directly, no fee).
+  await expect(today).toContainText(/Tips today\s*₹295\s*2 tips/)
+  await expect(today).toContainText(/Follows today\s*1/)
+  await expect(today).toContainText(/Upvotes today\s*1/)
+
+  const gig = artist.getByTestId("invoiceable-gig").filter({ hasText: "Unplugged Crowd Request Night" })
+  await expect(gig).toContainText("you'll receive ₹8,000")
+  await gig.getByRole("button", { name: "Raise invoice" }).click()
+
+  const invoice = artist.getByTestId("artist-invoice").filter({ hasText: "Unplugged Crowd Request Night" })
+  await expect(invoice).toContainText(/MI\/\d{4}-\d{2}\/001/)
+  await expect(invoice).toContainText("₹8,000")
+  await expect(invoice).toContainText("Waiting on venue")
+  await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on venues\s*₹8,000/)
+  await expect(artist.locator("main")).not.toContainText("₹10,000")
+})
+
+test("venue signs in on venue.localhost, sees the gig and the invoice, never the tips, and reports payment", async () => {
+  await venue.goto(`${VENUE}/`)
+  await expect(venue).toHaveURL(`${VENUE}/login?as=venue`, FIRST_LOAD)
+  await expect(venue.getByRole("tab", { name: "Artist" })).toBeHidden() // venue-only login on this host
+  await signIn(venue, venue.url(), "venue@museing.com")
+  await expect(venue).toHaveURL(`${VENUE}/venue`, FIRST_LOAD)
+  await expect(venue.getByText("Invoices to pay")).toBeVisible()
+  await expect(venue.locator("main")).toContainText("₹10,000")
+
+  // Who's performing, the setlist with upvotes, and the room's numbers. No tips.
+  await nav(venue, "Gigs & guests")
+  const gig = venue.locator("li").filter({ hasText: "Unplugged Crowd Request Night" }).first()
+  await expect(gig).toContainText("Arjun Mehta")
+  await expect(gig.getByTestId("crowd-stats")).toContainText(/New follows\s*1/)
+  await gig.getByRole("button", { name: "Playlist" }).click()
+  await expect(gig).toContainText("Kun Faya Kun")
+  await expect(venue.locator("main")).not.toContainText(/\btips?\b/i)
+  await expect(venue.locator("main")).not.toContainText("₹95")
+
+  await nav(venue, "Artist invoices")
+  await expect(venue.getByTestId("venue-to-pay")).toHaveText("₹10,000")
+  await expect(venue.locator("main")).toContainText("50200012345678")
+  await expect(venue.locator("main")).not.toContainText("₹8,000") // the artist's share stays private
+  const invoice = venue.getByTestId("venue-invoice").filter({ hasText: "Arjun Mehta" })
+  await invoice.getByRole("button", { name: "I've paid this" }).click()
+  await invoice.getByLabel("Bank reference (UTR)").fill("HDFCN52026111300001")
+  await invoice.getByRole("button", { name: "Save" }).click()
+  await expect(invoice).toContainText("Payment sent · ref HDFCN52026111300001")
+})
+
+test("admin confirms the venue's payment, raises the commission invoice and pays the artist", async () => {
+  await nav(admin, "Invoices")
+  const row = admin.getByRole("row").filter({ hasText: "Arjun Mehta" })
+  await expect(row).toContainText("Venue says paid")
+  await expect(row).toContainText("₹2,000") // 20% of ₹10,000
+  await row.getByRole("button", { name: "Received" }).click()
+  await expect(admin.getByLabel("Bank reference (UTR)")).toHaveValue("HDFCN52026111300001")
+  await admin.getByRole("button", { name: "Confirm received" }).click()
+  await expect(admin.getByText(/Commission invoice HYP\/\d{4}-\d{2}\/0001 raised/)).toBeVisible()
+
+  await row.getByRole("button", { name: "Pay artist" }).click()
+  await admin.getByLabel("Bank reference (UTR)").fill("HDFCPAYOUT0001")
+  await admin.getByRole("button", { name: "Mark paid" }).click()
+  await expect(row).toContainText("settled")
+})
+
+test("artist sees the gig paid and what's still due", async () => {
+  await artist.reload()
+  await nav(artist, /^Money/)
+  const invoice = artist.getByTestId("artist-invoice").filter({ hasText: "Unplugged Crowd Request Night" })
+  await expect(invoice).toContainText("Paid to you")
+  // Still due: the tip (₹95) plus the demo tips and dedications seeded before Cashfree (not marked owed).
+  await expect(artist.getByTestId("artist-due")).toContainText(/Tips & dedications\s*₹95/)
+  await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on venues\s*₹0/)
+})

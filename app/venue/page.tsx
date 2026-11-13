@@ -32,7 +32,7 @@ interface Overview {
     arrived_this_month: number
     expected_this_month: number
   } | null
-  fees: { due_now: number; due_now_gigs: number; upcoming: number; upcoming_gigs: number } | null
+  money: { to_pay: number; to_pay_count: number; paid_this_month: number; ticket_sales_this_month: number } | null
 }
 
 const IST = "Asia/Kolkata"
@@ -126,7 +126,7 @@ export default function VenueOverview() {
   }, [router])
 
   const s = data?.stats
-  const f = data?.fees
+  const m = data?.money
   const sub = data?.subscription
   const turnout = s && s.expected_this_month > 0 ? Math.round((s.arrived_this_month / s.expected_this_month) * 100) : null
 
@@ -141,7 +141,7 @@ export default function VenueOverview() {
         <>
           <RenewBanner s={data.subscription} />
 
-          {s && f && (
+          {s && m && (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="Upcoming gigs" value={String(s.upcoming_gigs)} href="/venue/gigs" />
               <Stat label="Guests this month" value={String(s.guests_this_month)} note={plural(s.gigs_this_month, "gig")} href="/venue/gigs" />
@@ -151,16 +151,11 @@ export default function VenueOverview() {
                 note={turnout === null ? "No booked guests yet this month" : `${s.arrived_this_month} of ${s.expected_this_month} arrived`}
               />
               <Stat
-                label="Artist fees due"
-                value={inr(f.due_now)}
-                note={
-                  f.due_now_gigs
-                    ? `${plural(f.due_now_gigs, "played gig")}${f.upcoming ? ` · ${inr(f.upcoming)} upcoming` : ""}`
-                    : f.upcoming
-                      ? `${inr(f.upcoming)} for upcoming gigs`
-                      : "All settled"
-                }
-                alert={f.due_now > 0}
+                label="Invoices to pay"
+                value={inr(m.to_pay)}
+                note={m.to_pay_count ? plural(m.to_pay_count, "artist invoice") : `All paid · ${inr(m.paid_this_month)} this month`}
+                href="/venue/invoices"
+                alert={m.to_pay > 0}
               />
             </div>
           )}

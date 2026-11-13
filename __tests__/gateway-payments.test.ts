@@ -26,7 +26,10 @@ const statusRoute = require("../app/api/payments/[id]/route")
 const bookingRoute = require("../app/api/payment-links/route")
 
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
-afterEach(() => settings.setPlatformFeePercent(10))
+afterEach(() => {
+  settings.setPlatformFeePercent(10)
+  settings.setTipFeePercent(5)
+})
 
 const gig = () => get<{ id: string; artist_id: string }>("SELECT id, artist_id FROM events WHERE artist_id IS NOT NULL LIMIT 1")!
 const post = (eventId: string, body: unknown) =>
@@ -92,7 +95,7 @@ describe("tips through Cashfree", () => {
     const g = gig()
     const body = await (await tip(g.id)).json()
     expect(body.payment_url).toBe(`/api/payments/${body.payment_id}/dev-pay`)
-    settings.setPlatformFeePercent(20) // a later change doesn't touch this payment
+    settings.setTipFeePercent(20) // a later change doesn't touch this payment
 
     expect(pay.settleGatewayPayment(body.payment_id, "PAID")).toBe("paid")
     expect(pay.settleGatewayPayment(body.payment_id, "PAID")).toBe("paid")
@@ -101,7 +104,7 @@ describe("tips through Cashfree", () => {
     const txs = all("SELECT * FROM artist_transactions WHERE upi_order_id = ?", body.payment_id)
     expect(txs).toHaveLength(1)
     expect(txs[0]).toMatchObject({
-      artist_id: g.artist_id, type: "tip", amount: 100, platform_fee: 10, provider: "cashfree", status: "paid", payout_status: "owed",
+      artist_id: g.artist_id, type: "tip", amount: 100, platform_fee: 5, provider: "cashfree", status: "paid", payout_status: "owed",
     })
 
     const status = await (await statusRoute.GET(new Request("http://x"), { params: Promise.resolve({ id: body.payment_id }) })).json()

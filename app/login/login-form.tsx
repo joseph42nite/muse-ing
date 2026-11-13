@@ -24,17 +24,21 @@ const COPY: Record<As, { label: string; title: string; body: string }> = {
   },
 }
 
-export default function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
+// The main site, for links out of the venue host (venue.muse-ing.in has no public pages).
+const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
+
+export default function LoginForm({ googleEnabled, venueHost = false }: { googleEnabled: boolean; venueHost?: boolean }) {
   return (
     <Suspense fallback={null}>
-      <Login googleEnabled={googleEnabled} />
+      <Login googleEnabled={googleEnabled} venueHost={venueHost} />
     </Suspense>
   )
 }
 
-function Login({ googleEnabled }: { googleEnabled: boolean }) {
+// On venue.muse-ing.in the page is the venue login only: no Artist tab, and other accounts are turned away.
+function Login({ googleEnabled, venueHost }: { googleEnabled: boolean; venueHost: boolean }) {
   const params = useSearchParams()
-  const [as, setAs] = useState<As>(params.get("as") === "venue" ? "venue" : "artist")
+  const [as, setAs] = useState<As>(venueHost || params.get("as") === "venue" ? "venue" : "artist")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -55,6 +59,10 @@ function Login({ googleEnabled }: { googleEnabled: boolean }) {
       const body = await res.json()
       if (!res.ok) throw new Error(body.error || "Could not sign in.")
 
+      if (venueHost && body.role !== "venue") {
+        await fetch("/api/auth/logout", { method: "POST" })
+        throw new Error("This login is for venues. Artists sign in at muse-ing.in/login.")
+      }
       if (body.role === "artist") router.push("/artist")
       else if (body.role === "admin") router.push("/admin")
       else if (body.role === "promoter") router.push("/promoter")
@@ -80,7 +88,7 @@ function Login({ googleEnabled }: { googleEnabled: boolean }) {
       </p>
 
       <Link
-        href="/"
+        href={venueHost ? `${SITE}/` : "/"}
         className="micro absolute left-5 top-6 flex items-center gap-1.5 text-[#F4EFE6]/70 transition hover:text-white sm:left-8 sm:top-8"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
@@ -89,7 +97,7 @@ function Login({ googleEnabled }: { googleEnabled: boolean }) {
 
       <div className="card-noir relative z-10 w-full max-w-[440px] px-6 py-9 sm:px-10 sm:py-11">
         <div className="dots"><i /></div>
-        <div role="tablist" aria-label="Sign in as" className="mt-5 flex gap-2">
+        <div role="tablist" aria-label="Sign in as" className={`mt-5 flex gap-2 ${venueHost ? "hidden" : ""}`}>
           {(["artist", "venue"] as const).map((t) => (
             <button
               key={t}
@@ -177,7 +185,7 @@ function Login({ googleEnabled }: { googleEnabled: boolean }) {
           ) : (
             <>
               Venue logins come from the Muse-ing team.{" "}
-              <Link href="/#book" className="text-[#F4EFE6] underline underline-offset-4 transition hover:text-white">
+              <Link href={venueHost ? `${SITE}/#book` : "/#book"} className="text-[#F4EFE6] underline underline-offset-4 transition hover:text-white">
                 Host nights with us
               </Link>
             </>

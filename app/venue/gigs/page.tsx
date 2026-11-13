@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { CalendarDays, ListMusic, MapPin, Mic2 } from "lucide-react"
+import { CalendarDays, Heart, ListMusic, MapPin, MessageSquareHeart, Mic2, UserPlus } from "lucide-react"
 import { GuestList } from "@/components/guest-list"
 import { PageHeader } from "@/app/admin/admin-table"
 import { RenewBanner, type Subscription } from "../renew-banner"
@@ -12,6 +12,7 @@ interface Song {
   song_title: string
   original_artist: string | null
   status: string
+  upvotes: number
 }
 interface VenueEvent {
   id: string
@@ -25,6 +26,7 @@ interface VenueEvent {
   artist_category: string | null
   artist_instagram: string | null
   playlist: Song[]
+  crowd?: { upvotes: number; requests: number; dedications: number; follows: number }
 }
 
 const when = (iso: string) =>
@@ -152,6 +154,7 @@ export default function VenueGigsPage() {
                   <span className="micro mt-1 flex shrink-0 items-center gap-1.5 text-[#F4EFE6]/60">
                     <ListMusic className="h-3.5 w-3.5" />
                     {e.playlist.length} {e.playlist.length === 1 ? "song" : "songs"}
+                    {e.crowd ? ` · ♥ ${e.crowd.upvotes}` : ""}
                   </span>
                 </button>
                 {open && (
@@ -171,6 +174,23 @@ export default function VenueGigsPage() {
                         </button>
                       ))}
                     </div>
+                    {e.crowd && (
+                      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="crowd-stats">
+                        {[
+                          { label: "Upvotes", value: e.crowd.upvotes, icon: Heart },
+                          { label: "Song requests", value: e.crowd.requests, icon: ListMusic },
+                          { label: "Dedications", value: e.crowd.dedications, icon: MessageSquareHeart },
+                          { label: "New follows", value: e.crowd.follows, icon: UserPlus },
+                        ].map(({ label, value, icon: Icon }) => (
+                          <div key={label} className="rounded-xl border border-white/10 px-3 py-2.5">
+                            <p className="micro flex items-center gap-1.5 text-[#F4EFE6]/50">
+                              <Icon className="h-3 w-3" /> {label}
+                            </p>
+                            <p className="mt-1 text-[18px] tabular-nums">{value}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {section === "guests" ? (
                       <GuestList eventId={e.id} />
                     ) : e.playlist.length === 0 ? (
@@ -185,6 +205,9 @@ export default function VenueGigsPage() {
                               {s.original_artist && (
                                 <span className="block truncate text-[12px] text-[#F4EFE6]/50">{s.original_artist}</span>
                               )}
+                            </span>
+                            <span className="flex items-center gap-1 text-[12px] tabular-nums text-[#F4EFE6]/55">
+                              <Heart className="h-3 w-3" /> {s.upvotes ?? 0}
                             </span>
                             {s.status === "played" && <span className="micro text-[#F4EFE6]/40">Played</span>}
                             {s.status === "playing" && <span className="micro text-[#ff7a7a]">Now</span>}

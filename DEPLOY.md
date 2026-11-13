@@ -86,9 +86,29 @@ The artist Login and Sign up pages show "Continue with Google" once `GOOGLE_CLIE
 
 Google only signs in artists: a new email becomes an artist account, an artist with the same email gets Google linked to it, and admin, venue and promoter emails are refused (they use their password).
 
-## Venue portal
+## Venue portal (venue.muse-ing.in)
 
-Venues sign in at `muse-ing.in/login` on the Venue tab (`/login?as=venue`) and land on `/venue`. Locally, the demo venue is `venue@museing.com` with the demo password.
+Works like the admin host: on a host in `VENUE_HOSTS` (default `venue.muse-ing.in,venue.localhost`), `/` is the venue portal and `/login` is a venue-only sign-in (other accounts are turned away); other public pages redirect to `/`. Venues can still sign in at `muse-ing.in/login?as=venue`. Locally, open http://venue.localhost:3000 (demo login `venue@museing.com`, the demo password).
+
+- DNS: an `A` record `venue` → `150.241.246.95` at GoDaddy.
+- Nginx: copy `/etc/nginx/sites-available/muse-admin` to `muse-venue` with `server_name venue.muse-ing.in`, link it in `sites-enabled`, `nginx -t && systemctl reload nginx`.
+- SSL, once DNS resolves: `ssh root@150.241.246.95 certbot --nginx -d venue.muse-ing.in --redirect`
+- Optional: set `VENUE_ORIGIN=https://venue.muse-ing.in` in `muse.env` and restart, so `muse-ing.in/venue` redirects there.
+
+Sessions are per host, so a venue signed in on muse-ing.in signs in again on venue.muse-ing.in.
+
+## Gig invoices and settlement
+
+1. After the gig, the artist raises an invoice to the venue from Money (amount = the gig's fee, `events.artist_fee`). The artist only ever sees what they'll receive.
+2. The venue sees it under Artist invoices with the account to pay (Admin → Settings → Account venues pay into), pays, and enters the UTR.
+3. Admin → Invoices → Received: confirms the money arrived and raises our commission invoice (`HYP/<FY>/0001`) to the artist.
+4. Admin pays the artist the fee less commission (20% by default, GST on top once a GSTIN is set) and records the UTR → Pay artist. The gig's fee is marked Paid.
+
+Tips carry their own fee (5% by default, GST included); dedications and tickets keep the platform fee. Follow taps on the live page are counted for the artist (taps, not confirmed Instagram follows). Venues see upvotes, requests, dedication counts and follows per gig, never tips.
+
+## End-to-end tests
+
+`npm run test:e2e` clicks through the whole flow above (audience → artist → venue on venue.localhost → admin on admin.localhost) in Chromium. It starts its own dev server on port 3100 with a fresh demo database in `e2e/.tmp` and builds into `.next-e2e`, so it can run beside your dev server. Add `--headed` to watch or `--ui` to step through. The first run after `npm i` needs `npx playwright install chromium`.
 
 Subscriptions: Admin → Venues sets each venue's price per month, quarter or year (before GST; 0 = free) and the paid-until day. Venues pay in advance from Billing through Cashfree. After the paid time runs out there are 7 days of warnings, then the portal locks to Billing and tonight's door list. GST (18%) is added only once Muse-ing's GSTIN is set in Admin → Settings.
 

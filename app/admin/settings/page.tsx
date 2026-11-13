@@ -6,15 +6,50 @@ import { PageHeader } from "../admin-table"
 import { useAdminData } from "../use-admin-data"
 import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
 
+interface Account {
+  account_name: string
+  account_number: string
+  ifsc: string
+  bank_name: string
+  upi_id: string
+}
 interface Settings {
   platform_fee_percent: number
+  tip_fee_percent: number
+  commission_percent: number
+  company_name: string
+  collection_account: Account | null
   gstin: string | null
   gst_percent: number
+}
+
+const EMPTY: Account = { account_name: "", account_number: "", ifsc: "", bank_name: "", upi_id: "" }
+
+function PercentField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label={label} hint={hint}>
+      <input
+        className="admin-field"
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={50}
+        step="0.5"
+        required
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
+  )
 }
 
 export default function SettingsPage() {
   const { data, error, loading, reload } = useAdminData<Settings>("/api/admin/settings")
   const [fee, setFee] = useState("")
+  const [tipFee, setTipFee] = useState("")
+  const [commission, setCommission] = useState("")
+  const [company, setCompany] = useState("")
+  const [account, setAccount] = useState<Account>(EMPTY)
   const [gstin, setGstin] = useState("")
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -23,6 +58,10 @@ export default function SettingsPage() {
   useEffect(() => {
     if (data) {
       setFee(String(data.platform_fee_percent))
+      setTipFee(String(data.tip_fee_percent))
+      setCommission(String(data.commission_percent))
+      setCompany(data.company_name)
+      setAccount({ ...EMPTY, ...(data.collection_account ?? {}) })
       setGstin(data.gstin ?? "")
     }
   }, [data])
@@ -32,10 +71,17 @@ export default function SettingsPage() {
     setSaving(true)
     setSaveError(null)
     try {
-      const r = await adminWrite<Settings>("/api/admin/settings", "PATCH", { platform_fee_percent: fee.trim(), gstin: gstin.trim() })
+      const r = await adminWrite<Settings>("/api/admin/settings", "PATCH", {
+        platform_fee_percent: fee.trim(),
+        tip_fee_percent: tipFee.trim(),
+        commission_percent: commission.trim(),
+        company_name: company.trim(),
+        collection_account: account,
+        gstin: gstin.trim(),
+      })
       setNotice(
-        `Saved. Platform fee ${r.platform_fee_percent}%. ` +
-          (r.gstin ? `GST at ${r.gst_percent}% is added to what Muse-ing charges from now on.` : "No GSTIN, so no GST is added."),
+        `Saved. Platform fee ${r.platform_fee_percent}%, tip fee ${r.tip_fee_percent}%, commission ${r.commission_percent}%. ` +
+          (r.gstin ? `GST at ${r.gst_percent}% applies from now on.` : "No GSTIN, so no GST is added."),
       )
       reload()
     } catch (err) {
@@ -47,41 +93,79 @@ export default function SettingsPage() {
 
   const pct = Number(fee)
   const example = Number.isFinite(pct) && fee.trim() !== "" ? Math.round(500 * pct) / 100 : null
+  const c = Number(commission)
+  const setA = (k: keyof Account) => (e: { target: { value: string } }) => setAccount((a) => ({ ...a, [k]: e.target.value }))
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Settings" subtitle="How Muse-ing earns from the money that passes through it, and the GST on it." />
+      <PageHeader title="Settings" subtitle="How Muse-ing earns from the money that passes through it, where venues pay, and the GST on it." />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
       {error && <p className="text-[#ff7a7a]">Couldn&apos;t load settings: {error}</p>}
       {loading && !data ? (
         <p className="micro text-[#F4EFE6]/50">Loading…</p>
       ) : (
         <form onSubmit={save} className="admin-panel max-w-lg space-y-5 p-6">
-          <Field
+          <PercentField
             label="Platform fee (%)"
-            hint="Taken from every ticket sale, tip and dedication paid through Cashfree. The buyer pays the listed price; the fee comes out of the promoter's or artist's share. Payments already started keep the rate they began with."
-          >
-            <input
-              className="admin-field"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={50}
-              step="0.5"
-              required
-              value={fee}
-              onChange={(e) => setFee(e.target.value)}
-            />
-          </Field>
+            hint="Taken from every ticket sale and dedication paid through Cashfree. The buyer pays the listed price; the fee comes out of the promoter's or artist's share. Payments already started keep the rate they began with."
+            value={fee}
+            onChange={setFee}
+          />
           {example !== null && (
             <p className="text-[12px] text-[#F4EFE6]/60">
               On a ₹500 sale, Muse-ing keeps ₹{example.toLocaleString("en-IN")} and the promoter or artist gets ₹
               {(500 - example).toLocaleString("en-IN")}.
             </p>
           )}
+          <PercentField
+            label="Tip fee (%, GST included)"
+            hint="Taken from tips. Any GST is inside this figure, so on a ₹100 tip at 5% the artist gets ₹95."
+            value={tipFee}
+            onChange={setTipFee}
+          />
+          <PercentField
+            label="Commission on gig fees (%)"
+            hint="Our cut of each artist invoice, kept when we pay the artist. GST is added on top of it once a GSTIN is set. Invoices already raised keep their rate."
+            value={commission}
+            onChange={setCommission}
+          />
+          {Number.isFinite(c) && commission.trim() !== "" && (
+            <p className="text-[12px] text-[#F4EFE6]/60">
+              On a ₹10,000 gig, the venue pays ₹10,000, we keep ₹{(100 * c).toLocaleString("en-IN")}
+              {gstin ? " plus GST" : ""} and the artist gets the rest.
+            </p>
+          )}
+
+          <Field label="Company name" hint="Shown to venues (who they pay) and artists (who pays them).">
+            <input className="admin-field" value={company} onChange={(e) => setCompany(e.target.value)} required />
+          </Field>
+
+          <fieldset className="space-y-4 rounded-2xl border border-white/10 p-4">
+            <legend className="micro px-1 text-[#F4EFE6]/55">Account venues pay into</legend>
+            <Field label="Account name">
+              <input className="admin-field" value={account.account_name} onChange={setA("account_name")} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Account number">
+                <input className="admin-field font-mono" value={account.account_number} onChange={setA("account_number")} inputMode="numeric" />
+              </Field>
+              <Field label="IFSC">
+                <input className="admin-field font-mono uppercase" value={account.ifsc} onChange={setA("ifsc")} maxLength={11} />
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Bank">
+                <input className="admin-field" value={account.bank_name} onChange={setA("bank_name")} />
+              </Field>
+              <Field label="UPI ID (optional)">
+                <input className="admin-field font-mono" value={account.upi_id} onChange={setA("upi_id")} />
+              </Field>
+            </div>
+          </fieldset>
+
           <Field
             label="Muse-ing GSTIN"
-            hint={`Once set, ${data?.gst_percent ?? 18}% GST is added on top of what Muse-ing charges: venue portal subscriptions now, and commission on artist payments later. Leave empty while Muse-ing isn't GST-registered.`}
+            hint={`Once set, ${data?.gst_percent ?? 18}% GST is added on top of what Muse-ing charges: venue portal subscriptions and commission on gig fees. It's counted inside the tip fee. Leave empty while Muse-ing isn't GST-registered.`}
           >
             <input
               className="admin-field font-mono uppercase tracking-wider"

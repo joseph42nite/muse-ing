@@ -233,6 +233,44 @@ CREATE TABLE IF NOT EXISTS venue_subscription_payments (
 );
 CREATE INDEX IF NOT EXISTS venue_sub_payments_venue_idx ON venue_subscription_payments (venue_id, status);
 
+-- An artist's invoice to the venue for one gig's fee. The venue pays it into our account; we keep
+-- our commission (raised as our own invoice to the artist) and pay the artist the rest.
+-- raised -> venue_paid (we've received the money) -> settled (artist paid). raised -> void cancels it.
+-- The commission and payout are fixed when the invoice is raised.
+CREATE TABLE IF NOT EXISTS gig_invoices (
+  id TEXT PRIMARY KEY,
+  number TEXT NOT NULL,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  venue_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  gross_amount REAL NOT NULL,
+  commission_percent REAL NOT NULL,
+  commission REAL NOT NULL,
+  commission_gst REAL NOT NULL DEFAULT 0,
+  net_payout REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'raised' CHECK (status IN ('raised', 'venue_paid', 'settled', 'void')),
+  raised_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  venue_reported_at TEXT,
+  venue_payment_ref TEXT,
+  venue_paid_at TEXT,
+  commission_invoice_number TEXT UNIQUE,
+  settled_at TEXT,
+  payout_ref TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_number_idx ON gig_invoices (artist_id, number);
+CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_live_event_idx ON gig_invoices (event_id) WHERE status <> 'void';
+CREATE INDEX IF NOT EXISTS gig_invoices_venue_idx ON gig_invoices (venue_id, status);
+
+-- One row per tap on the live page's Follow button (it then opens the artist's Instagram).
+-- Counts taps, not confirmed Instagram follows.
+CREATE TABLE IF NOT EXISTS artist_follows (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  artist_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id TEXT REFERENCES events(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS artist_follows_artist_idx ON artist_follows (artist_id, created_at);
+
 CREATE TABLE IF NOT EXISTS app_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -319,7 +357,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 16
+const SCHEMA_VERSION = 17
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
@@ -408,6 +446,22 @@ function seedDemoVenue(conn: DatabaseSync) {
         WHERE venue_id IS NULL AND id IN ('gig-koramangala-tonight', 'gig-arjun-saturday', 'gig-arjun-friday-next')`,
     )
     .run(id)
+}
+
+/**
+ * Gig fees on the demo venue's gigs, so the invoice flow can be tried locally (artist raises, venue
+ * pays, admin settles). Only fills fees that aren't set, so it's safe on every start.
+ */
+function seedDemoFees(conn: DatabaseSync) {
+  const fees: [string, number][] = [
+    ["gig-koramangala-tonight", 10000],
+    ["gig-arjun-saturday", 12000],
+    ["gig-arjun-friday-next", 8000],
+  ]
+  const stmt = conn.prepare(
+    "UPDATE events SET artist_fee = ?, fee_status = COALESCE(fee_status, 'Pending') WHERE id = ? AND artist_fee IS NULL AND venue_id = 'venue-demo-01'",
+  )
+  for (const [id, fee] of fees) stmt.run(fee, id)
 }
 
 function seedDemoData(conn: DatabaseSync) {
@@ -561,6 +615,7 @@ export function db(): DatabaseSync {
     if (shouldSeedDemoData()) {
       seedDemoData(g.__museDb)
       seedDemoVenue(g.__museDb)
+      seedDemoFees(g.__museDb)
     }
     sealPlainPayoutDetails(g.__museDb)
     g.__museDbVersion = SCHEMA_VERSION

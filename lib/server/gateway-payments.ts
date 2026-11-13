@@ -7,7 +7,7 @@
 import crypto from "node:crypto"
 import { get, run, transaction } from "./db"
 import { bookingStatusFor, CashfreeConfigError, createPaymentLink, fetchPaymentLink } from "./cashfree"
-import { platformFeeFor, platformFeePercent, round2 } from "./settings"
+import { platformFeeFor, platformFeePercent, round2, tipFeeFor } from "./settings"
 
 export const MIN_TIP = 10
 export const MAX_TIP = 100000
@@ -79,7 +79,8 @@ export async function startGatewayPayment(i: StartInput): Promise<StartResult> {
       (id, kind, artist_id, event_id, request_id, payer_name, payer_phone, amount, platform_fee, song_title, note)
      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
     id, i.kind, i.artistId, i.eventId, i.requestId ?? null, i.payerName, i.payerPhone, amount,
-    platformFeeFor(amount), i.songTitle ?? null, i.note ?? null,
+    // Tips carry their own GST-inclusive fee (Admin → Settings); dedications the platform fee.
+    i.kind === "tip" ? tipFeeFor(amount) : platformFeeFor(amount), i.songTitle ?? null, i.note ?? null,
   )
 
   const returnUrl = `${i.origin}/live/${encodeURIComponent(i.eventId)}?payment=${id}`

@@ -660,6 +660,8 @@ export default function AudienceLiveGigPage({
     : instagramHandle
       ? `https://instagram.com/${instagramHandle}`
       : undefined
+  // Follow taps go through /live/[id]/follow so the artist sees how many they got, then open Instagram.
+  const followUrl = `/live/${encodeURIComponent(eventId)}/follow`
   const artistAvatar =
     event.artist_avatar ||
     "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&auto=format&fit=crop&q=80"
@@ -766,7 +768,7 @@ export default function AudienceLiveGigPage({
   const FollowPill = () =>
     instagramUrl ? (
     <a
-      href={instagramUrl}
+      href={followUrl}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Follow ${event.artist_name || "the artist"} on Instagram`}
@@ -1070,7 +1072,7 @@ export default function AudienceLiveGigPage({
               </header>
               {instagramUrl ? (
                 <a
-                  href={instagramUrl}
+                  href={followUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="micro mt-2 flex min-w-0 items-center gap-2 px-[max(18px,5cqw)] text-[11px]! text-[#F4EFE6]/55"

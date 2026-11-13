@@ -1,30 +1,54 @@
 import { forbidden, requireRole } from "@/lib/server/auth"
 import { readJson } from "@/lib/server/respond"
 import {
+  collectionAccount,
+  commissionPercent,
+  companyName,
   GST_PERCENT,
   gstin,
   isValidGstin,
   MAX_PLATFORM_FEE_PERCENT,
   platformFeePercent,
+  setCollectionAccount,
+  setCommissionPercent,
+  setCompanyName,
   setGstin,
   setPlatformFeePercent,
+  setTipFeePercent,
+  tipFeePercent,
 } from "@/lib/server/settings"
 
-const current = () => ({ platform_fee_percent: platformFeePercent(), gstin: gstin(), gst_percent: GST_PERCENT })
+const current = () => ({
+  platform_fee_percent: platformFeePercent(),
+  tip_fee_percent: tipFeePercent(),
+  commission_percent: commissionPercent(),
+  company_name: companyName(),
+  collection_account: collectionAccount(),
+  gstin: gstin(),
+  gst_percent: GST_PERCENT,
+})
 
 export async function GET() {
   if (!(await requireRole("admin"))) return forbidden()
   return Response.json(current())
 }
 
-// Changes the platform fee and/or Muse's GSTIN. Only payments started after this use the new values.
+const PERCENTS = {
+  platform_fee_percent: { label: "platform fee", set: setPlatformFeePercent },
+  tip_fee_percent: { label: "tip fee", set: setTipFeePercent },
+  commission_percent: { label: "commission", set: setCommissionPercent },
+} as const
+
+// Changes fees, the company name, the account venues pay into, and/or our GSTIN.
+// Only payments started (and invoices raised) after this use the new values.
 export async function PATCH(req: Request) {
   if (!(await requireRole("admin"))) return forbidden()
   const b = await readJson(req)
-  if (b.platform_fee_percent !== undefined) {
-    const n = Number(b.platform_fee_percent)
-    if (b.platform_fee_percent === "" || b.platform_fee_percent == null || !Number.isFinite(n) || n < 0 || n > MAX_PLATFORM_FEE_PERCENT) {
-      return Response.json({ error: `Enter a fee between 0 and ${MAX_PLATFORM_FEE_PERCENT}%.` }, { status: 400 })
+  for (const [key, { label }] of Object.entries(PERCENTS)) {
+    if (b[key] === undefined) continue
+    const n = Number(b[key])
+    if (b[key] === "" || b[key] == null || !Number.isFinite(n) || n < 0 || n > MAX_PLATFORM_FEE_PERCENT) {
+      return Response.json({ error: `Enter a ${label} between 0 and ${MAX_PLATFORM_FEE_PERCENT}%.` }, { status: 400 })
     }
   }
   let nextGstin: string | null | undefined
@@ -34,7 +58,19 @@ export async function PATCH(req: Request) {
       return Response.json({ error: "That GSTIN doesn't look right. It's 15 characters, like 29ABCDE1234F1Z5." }, { status: 400 })
     }
   }
-  if (b.platform_fee_percent !== undefined) setPlatformFeePercent(Math.round(Number(b.platform_fee_percent) * 100) / 100)
+  const account = b.collection_account as Record<string, unknown> | undefined
+  if (account && typeof account === "object") {
+    const ifsc = String(account.ifsc ?? "").trim().toUpperCase()
+    if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
+      return Response.json({ error: "That IFSC doesn't look right. It's 11 characters, like HDFC0000142." }, { status: 400 })
+    }
+  }
+
+  for (const [key, { set }] of Object.entries(PERCENTS)) {
+    if (b[key] !== undefined) set(Math.round(Number(b[key]) * 100) / 100)
+  }
   if (nextGstin !== undefined) setGstin(nextGstin)
+  if (typeof b.company_name === "string" && b.company_name.trim()) setCompanyName(b.company_name.trim().slice(0, 120))
+  if (account && typeof account === "object") setCollectionAccount(account)
   return Response.json(current())
 }

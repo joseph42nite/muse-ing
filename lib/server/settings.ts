@@ -46,3 +46,65 @@ export function setGstin(value: string | null) {
 
 /** GST to add on top of `amount` (0 while no GSTIN is set). */
 export const gstOn = (amount: number, registered = !!gstin()) => (registered ? round2((amount * GST_PERCENT) / 100) : 0)
+
+/* ── Gig invoices and tips (lib/server/invoices.ts) ── */
+
+function setting(key: string): string | null {
+  return get<{ value: string }>("SELECT value FROM app_settings WHERE key = ?", key)?.value ?? null
+}
+function setSetting(key: string, value: string) {
+  run(
+    `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    key,
+    value,
+    new Date().toISOString(),
+  )
+}
+const percentSetting = (key: string, fallback: number) => {
+  const n = Number(setting(key) ?? fallback)
+  return Number.isFinite(n) ? Math.min(Math.max(n, 0), MAX_PLATFORM_FEE_PERCENT) : fallback
+}
+
+export const DEFAULT_COMMISSION_PERCENT = 20
+export const DEFAULT_TIP_FEE_PERCENT = 5
+
+/** Our cut of an artist's gig fee, taken when the venue's payment is settled. GST is added on top once a GSTIN is set. */
+export const commissionPercent = () => percentSetting("commission_percent", DEFAULT_COMMISSION_PERCENT)
+export const setCommissionPercent = (n: number) => setSetting("commission_percent", String(n))
+
+/** Our cut of a tip, GST included (the artist never loses more than this). */
+export const tipFeePercent = () => percentSetting("tip_fee_percent", DEFAULT_TIP_FEE_PERCENT)
+export const setTipFeePercent = (n: number) => setSetting("tip_fee_percent", String(n))
+export const tipFeeFor = (amount: number, percent = tipFeePercent()) => round2((amount * percent) / 100)
+/** The GST inside a GST-inclusive fee. */
+export const gstInside = (fee: number, registered = !!gstin()) => (registered ? round2((fee * GST_PERCENT) / (100 + GST_PERCENT)) : 0)
+
+/** Who venues pay and who pays artists: the company behind Muse-ing. */
+export const companyName = () => setting("company_name") || "Hyphening"
+export const setCompanyName = (s: string) => setSetting("company_name", s)
+
+/** The bank account venues pay artists' invoices into. Shown to venues in full, so keep it the business account. */
+export interface CollectionAccount {
+  account_name: string
+  account_number: string
+  ifsc: string
+  bank_name: string
+  upi_id: string
+}
+const EMPTY_ACCOUNT: CollectionAccount = { account_name: "", account_number: "", ifsc: "", bank_name: "", upi_id: "" }
+export function collectionAccount(): CollectionAccount | null {
+  try {
+    const a = { ...EMPTY_ACCOUNT, ...JSON.parse(setting("collection_account") || "{}") } as CollectionAccount
+    return a.account_number || a.upi_id ? a : null
+  } catch {
+    return null
+  }
+}
+export function setCollectionAccount(a: Partial<CollectionAccount>) {
+  const clean = Object.fromEntries(
+    Object.keys(EMPTY_ACCOUNT).map((k) => [k, String(a[k as keyof CollectionAccount] ?? "").trim().slice(0, 120)]),
+  )
+  clean.ifsc = clean.ifsc.toUpperCase()
+  setSetting("collection_account", JSON.stringify(clean))
+}

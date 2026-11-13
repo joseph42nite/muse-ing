@@ -6,7 +6,7 @@ import reactHooks from "eslint-plugin-react-hooks"
 import nextPlugin from "@next/eslint-plugin-next"
 
 export default defineConfig([
-  globalIgnores([".next/**", "out/**", "build/**", "node_modules/**", "next-env.d.ts", "public/**"]),
+  globalIgnores([".next/**", ".next-e2e/**", "test-results/**", "playwright-report/**", "out/**", "build/**", "node_modules/**", "next-env.d.ts", "public/**"]),
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {

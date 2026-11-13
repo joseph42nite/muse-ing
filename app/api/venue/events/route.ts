@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { all } from "@/lib/server/db"
 import { requireRole, forbidden } from "@/lib/server/auth"
 import { istToday, venueSubscription } from "@/lib/server/subscriptions"
+import { gigCrowdStats } from "@/lib/server/invoices"
 
 interface EventRow {
   id: string
@@ -23,6 +24,7 @@ interface SongRow {
   song_title: string
   original_artist: string | null
   status: string
+  upvotes: number
 }
 
 // The venue's events with the artist booked and the playlist they'll sing. While the portal is locked
@@ -45,22 +47,25 @@ export async function GET() {
   ).filter((e) => !locked || istDay(e.date) === today)
   const songs = events.length
     ? all<SongRow>(
-        `SELECT id, event_id, song_title, original_artist, status FROM song_requests
+        `SELECT id, event_id, song_title, original_artist, status, upvotes FROM song_requests
           WHERE source_type = 'artist_playlist' AND status <> 'declined'
             AND event_id IN (${events.map(() => "?").join(",")})
           ORDER BY created_at, choice_index`,
         ...events.map((e) => e.id),
       )
     : []
+  // What the room did at each gig: upvotes, requests, dedications, follows. No tips or other money.
+  const crowd = gigCrowdStats(events.map((e) => e.id))
   return NextResponse.json({
     venue: { name: user.name, role: user.role },
     subscription,
     locked,
     events: events.map((e) => ({
       ...e,
+      crowd: crowd.get(e.id),
       playlist: songs
         .filter((s) => s.event_id === e.id)
-        .map(({ id, song_title, original_artist, status }) => ({ id, song_title, original_artist, status })),
+        .map(({ id, song_title, original_artist, status, upvotes }) => ({ id, song_title, original_artist, status, upvotes })),
     })),
   })
 }

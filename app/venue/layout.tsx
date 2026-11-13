@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { requireRole } from "@/lib/server/auth"
 import { venueSubscription } from "@/lib/server/subscriptions"
+import { venueMoney } from "@/lib/server/invoices"
 import VenueShell from "./venue-shell"
 
 export const metadata: Metadata = { title: "Venue | Muse-ing", robots: { index: false } }
@@ -14,8 +15,10 @@ export default async function VenueLayout({ children }: { children: React.ReactN
   if (!user) redirect("/login?as=venue")
   const s = venueSubscription(user.id)
   const billingBadge = s?.state === "locked" ? "Locked" : s?.state === "grace" ? "Due" : s?.state === "due_soon" ? "Soon" : null
+  const toPay = venueMoney(user.id).to_pay_count
+  const invoicesBadge = toPay ? String(toPay) : null
   return (
-    <VenueShell user={{ name: user.name, email: user.email }} billingBadge={billingBadge}>
+    <VenueShell user={{ name: user.name, email: user.email }} billingBadge={billingBadge} invoicesBadge={invoicesBadge}>
       {children}
     </VenueShell>
   )

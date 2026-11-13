@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { all } from "@/lib/server/db"
 import { forbidden, requireRole } from "@/lib/server/auth"
-import { dueOn, isCancelled, paymentGigs } from "@/lib/server/payments"
+import { venueMoney } from "@/lib/server/invoices"
 import { istToday, venueSubscription } from "@/lib/server/subscriptions"
 
 interface GigRow {
@@ -49,7 +49,7 @@ export async function GET() {
 
   const tonight = gigs.filter((g) => istDay(g.date) === today)
   if (locked) {
-    return NextResponse.json({ venue: { name: user.name }, subscription, locked, tonight, upcoming: [], stats: null, fees: null })
+    return NextResponse.json({ venue: { name: user.name }, subscription, locked, tonight, upcoming: [], stats: null, money: null })
   }
 
   const live = gigs.filter((g) => !g.cancelled)
@@ -57,20 +57,6 @@ export async function GET() {
   const thisMonth = live.filter((g) => istDay(g.date).startsWith(month))
   const playedThisMonth = thisMonth.filter((g) => istDay(g.date) <= today)
 
-  // Artist fees for this venue's gigs, from the same rules as the admin panel (lib/server/payments.ts).
-  const feeGigs = paymentGigs().filter((g) => g.venue_id === user.id && !isCancelled(g))
-  const fees = { due_now: 0, due_now_gigs: 0, upcoming: 0, upcoming_gigs: 0 }
-  for (const g of feeGigs) {
-    const d = dueOn(g)
-    if (d <= 0) continue
-    if (istDay(g.date) <= today) {
-      fees.due_now += d
-      fees.due_now_gigs++
-    } else {
-      fees.upcoming += d
-      fees.upcoming_gigs++
-    }
-  }
 
   return NextResponse.json({
     venue: { name: user.name },
@@ -85,6 +71,7 @@ export async function GET() {
       arrived_this_month: playedThisMonth.reduce((n, g) => n + g.arrived, 0),
       expected_this_month: playedThisMonth.reduce((n, g) => n + g.guests, 0),
     },
-    fees,
+    // Artists' invoices to pay and ticket sales (lib/server/invoices.ts). Tips never show here.
+    money: venueMoney(user.id, today),
   })
 }

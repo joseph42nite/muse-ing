@@ -524,6 +524,11 @@ export default function ArtistDashboardPage() {
     playedSongs = [],
     transactions = [],
     earningsSummary = { totalRevenue: 0, dedicationRevenue: 0, tipRevenue: 0, pendingCount: 0, pendingAmount: 0, payoutOwed: 0 },
+    earnings = null,
+    invoices = [],
+    invoiceable = [],
+    company = "Hyphening",
+    tipFeePercent = 5,
   } = data || {}
 
   // Running order: on stage first, paid dedications, then the artist's own order, then most loved; played last
@@ -1161,10 +1166,101 @@ export default function ArtistDashboardPage() {
         subtitle="Dedications and tips the audience paid online. Muse-ing pays your share to the account below, so keep your payout details current."
       />
       {paymentsToConfirm}
-      {earningsSummary.payoutOwed > 0 && (
-        <p className="fine text-[13px]!">
-          {rupees(earningsSummary.payoutOwed)} is on its way to you from Muse-ing.
-        </p>
+      {earnings && (
+        <>
+          <div className="grid grid-cols-3 gap-3" data-testid="artist-today">
+            {[
+              { label: "Tips today", value: rupees(earnings.tips_today), note: `${earnings.tips_today_count} tip${earnings.tips_today_count === 1 ? "" : "s"}` },
+              { label: "Follows today", value: String(earnings.follows_today), note: `${earnings.follows_total} in all` },
+              { label: "Upvotes today", value: String(earnings.upvotes_today), note: "On your songs" },
+            ].map((s) => (
+              <div key={s.label} className="admin-panel p-4">
+                <p className="micro text-[#F4EFE6]/50">{s.label}</p>
+                <p className="title-x mt-3 text-[20px] sm:text-[24px]">{s.value}</p>
+                <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">{s.note}</p>
+              </div>
+            ))}
+          </div>
+
+          <section
+            className="relative overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_120%_at_0%_0%,#9e0a14_0%,#6b0510_40%,#170306_85%)] p-5 sm:p-7"
+            data-testid="artist-due"
+          >
+            <p className="micro text-[#F4EFE6]/75">Due to you from {company}</p>
+            <p className="title-x mt-3 text-[34px] sm:text-[42px]">{rupees(earnings.total_due)}</p>
+            <div className="mt-5 grid grid-cols-1 gap-4 border-t border-[#F4EFE6]/20 pt-4 sm:grid-cols-3">
+              <p className="micro leading-[1.5]">
+                Gig fees <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_due)}</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/55">Venue has paid, payout next</span>
+              </p>
+              <p className="micro leading-[1.5]">
+                Tips &amp; dedications <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.tips_due)}</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/55">After the {tipFeePercent}% fee on tips (GST included)</span>
+              </p>
+              <p className="micro leading-[1.5]">
+                Waiting on venues <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_awaiting_venue)}</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/55">Invoiced, not paid to {company} yet</span>
+              </p>
+            </div>
+          </section>
+
+          <Panel title="Gig invoices" meta={<span className="micro text-[#F4EFE6]/45">{invoices.length}</span>}>
+            {invoiceable.length > 0 && (
+              <ul className="mb-4 space-y-2">
+                {invoiceable.map((g: any) => (
+                  <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 px-4 py-3 text-[13px]" data-testid="invoiceable-gig">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{g.title}</p>
+                      <p className="truncate text-[12px] text-[#F4EFE6]/45">
+                        {showDate(g.date)}
+                        {g.venue_name ? ` · ${g.venue_name}` : ""} · you&apos;ll receive {rupees(g.you_receive)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-light btn-sm"
+                      onClick={async () => {
+                        try {
+                          await artistPost({ action: "raise_invoice", event_id: g.id })
+                        } catch (e) {
+                          alert(e instanceof Error ? e.message : "Couldn't raise the invoice.")
+                        }
+                        fetchDashboard(selectedEventId || undefined)
+                      }}
+                    >
+                      Raise invoice
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!invoices.length ? (
+              <p className="fine text-[13px]!">
+                {invoiceable.length ? "Raise an invoice after each gig. The venue pays " + company + ", and " + company + " pays you." : "No invoices yet. Gigs with an agreed fee can be invoiced from the day of the gig."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-white/[0.07]">
+                {invoices.map((i: any) => (
+                  <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-[13px]" data-testid="artist-invoice">
+                    <span className="micro w-28 shrink-0 font-mono text-[#F4EFE6]/55">{i.number}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{i.gig_title}</p>
+                      <p className="truncate text-[12px] text-[#F4EFE6]/45">
+                        {showDate(i.gig_date)} · {i.venue_name}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="block font-mono">{rupees(i.you_receive)}</span>
+                      <span className="micro block text-[#F4EFE6]/45">
+                        {i.status === "raised" ? "Waiting on venue" : i.status === "venue_paid" ? "Venue paid · payout next" : "Paid to you"}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </>
       )}
       <div className="grid grid-cols-3 gap-3">
         {[

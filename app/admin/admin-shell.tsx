@@ -13,6 +13,7 @@ import {
   Inbox,
   Settings,
   TicketPercent,
+  FileText,
 } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 
@@ -23,6 +24,7 @@ const nav: PortalNavItem[] = [
   { href: "/admin/artists", label: "Artists", icon: Mic2 },
   { href: "/admin/venues", label: "Venues", icon: Building2 },
   { href: "/admin/promoters", label: "Promoters", icon: Users },
+  { href: "/admin/invoices", label: "Invoices", icon: FileText },
   { href: "/admin/transactions", label: "Transactions", icon: CreditCard },
   { href: "/admin/coupons", label: "Coupons", icon: TicketPercent },
   { href: "/admin/refunds", label: "Refunds", icon: RefreshCw },

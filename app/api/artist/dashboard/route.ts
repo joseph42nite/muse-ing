@@ -6,6 +6,8 @@ import { normalizeInstagramHandle } from "@/lib/server/format"
 import { ownedSong, ownsEvent, toggleUpvote } from "@/lib/server/songs"
 import { extractYouTubeId } from "@/lib/youtube"
 import { needsPayoutDetails, payoutSummary, savePayoutDetails } from "@/lib/server/payout-details"
+import { artistEarnings, artistInvoices, invoiceableGigs, raiseInvoice } from "@/lib/server/invoices"
+import { companyName, tipFeePercent } from "@/lib/server/settings"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -106,6 +108,9 @@ export async function GET(req: Request) {
       artistPlaylist: [],
       pendingBatches: [],
       playedSongs: [],
+      transactions,
+      earningsSummary,
+      ...artistMoney(artist.id),
     })
   }
 
@@ -192,8 +197,18 @@ export async function GET(req: Request) {
     playedSongs,
     transactions,
     earningsSummary,
+    ...artistMoney(artist.id),
   })
 }
+
+// Today's numbers, what we owe the artist, and their gig invoices (their share only, never the venue's amount).
+const artistMoney = (artistId: string) => ({
+  company: companyName(),
+  tipFeePercent: tipFeePercent(),
+  earnings: artistEarnings(artistId),
+  invoices: artistInvoices(artistId),
+  invoiceable: invoiceableGigs(artistId),
+})
 
 // Artists add their payout details before anything else; until then only those and their profile save.
 const OPEN_WITHOUT_PAYOUT = new Set(["update_bank_details", "update_profile"])
@@ -352,6 +367,13 @@ export async function POST(req: Request) {
       }
     })
     return NextResponse.json({ ok: true })
+  }
+
+  // 6. Invoice the venue for a played gig (lib/server/invoices.ts)
+  if (action === "raise_invoice") {
+    const r = raiseInvoice(sessionUser, String(body.event_id ?? "").trim())
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+    return NextResponse.json({ ok: true, id: r.id, number: r.number })
   }
 
   // 5. The artist's payout details (lib/server/payout-details.ts)
