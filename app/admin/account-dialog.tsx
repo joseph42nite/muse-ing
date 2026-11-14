@@ -54,6 +54,22 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
       ],
     },
     {
+      title: "Commission",
+      fields: [
+        { key: "commission_percent", label: "Our commission (%)", type: "number", placeholder: "Default", hint: "Empty uses the default in Settings. A gig can override it." },
+        {
+          key: "commission_gst",
+          label: "GST on our commission",
+          type: "select",
+          options: [
+            { value: "", label: "Auto (once our GSTIN is set)" },
+            { value: "1", label: "Yes, add 18%" },
+            { value: "0", label: "No GST" },
+          ],
+        },
+      ],
+    },
+    {
       title: "Bank details",
       fields: [
         { key: "payee_name", label: "Account holder" },
@@ -75,6 +91,19 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
         { key: "poc_name", label: "Contact person" },
         { key: "poc_phone", label: "Contact phone" },
         { key: "social_links", label: "Social links", wide: true },
+      ],
+    },
+    {
+      title: "Paying invoices online",
+      fields: [
+        {
+          key: "online_fee_percent",
+          label: "Online payment fee (%)",
+          type: "number",
+          placeholder: "0",
+          hint: "Added on top when this venue pays an artist's invoice through Cashfree (GST included). Empty or 0 = no fee. Bank transfers never carry it.",
+          wide: true,
+        },
       ],
     },
     {

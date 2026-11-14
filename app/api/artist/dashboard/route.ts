@@ -8,6 +8,7 @@ import { extractYouTubeId } from "@/lib/youtube"
 import { needsPayoutDetails, payoutSummary, savePayoutDetails } from "@/lib/server/payout-details"
 import { artistEarnings, artistInvoices, invoiceableGigs, raiseInvoice } from "@/lib/server/invoices"
 import { companyName, tipFeePercent } from "@/lib/server/settings"
+import { kycSummary, submitKyc } from "@/lib/server/kyc"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -208,6 +209,7 @@ const artistMoney = (artistId: string) => ({
   earnings: artistEarnings(artistId),
   invoices: artistInvoices(artistId),
   invoiceable: invoiceableGigs(artistId),
+  kyc: kycSummary(artistId),
 })
 
 // Artists add their payout details before anything else; until then only those and their profile save.
@@ -367,6 +369,13 @@ export async function POST(req: Request) {
       }
     })
     return NextResponse.json({ ok: true })
+  }
+
+  // 7. Verification: PAN, address, GST and the agreement, for an admin to approve (lib/server/kyc.ts)
+  if (action === "submit_kyc") {
+    const r = submitKyc(sessionUser.id, body)
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+    return NextResponse.json({ ok: true, kyc: kycSummary(sessionUser.id) })
   }
 
   // 6. Invoice the venue for a played gig (lib/server/invoices.ts)

@@ -75,6 +75,7 @@ export function listEvents() {
   return all(
     `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
+            e.gig_type, e.commission_percent, e.commission_gst,
             e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.total_amount END), 0) AS ticket_revenue,
@@ -213,6 +214,9 @@ export interface EventInput {
   artist_fee?: unknown
   advance_paid?: unknown
   fee_status?: unknown
+  gig_type?: unknown
+  commission_percent?: unknown
+  commission_gst?: unknown
 }
 
 
@@ -249,6 +253,22 @@ function eventFields(b: EventInput, partial: boolean) {
     const n = Number(raw)
     if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad(k === "artist_fee" ? "Enter a valid artist fee." : "Enter a valid advance.")
     out[k] = Math.round(n * 100) / 100
+  }
+  // How the artist is paid (invoices.ts): a fixed fee from the venue, or their share of ticket sales.
+  if (has("gig_type")) out.gig_type = b.gig_type === "ticketed" ? "ticketed" : "fee"
+  // Our commission for this gig: empty uses the artist's or the default. GST on it: "" auto, "1" yes, "0" no.
+  if (has("commission_percent")) {
+    const raw = b.commission_percent
+    if (raw === "" || raw == null) out.commission_percent = null
+    else {
+      const n = Number(raw)
+      if (!Number.isFinite(n) || n < 0 || n > 50) return bad("Commission must be between 0 and 50%.")
+      out.commission_percent = Math.round(n * 100) / 100
+    }
+  }
+  if (has("commission_gst")) {
+    const g = b.commission_gst
+    out.commission_gst = g === "1" || g === 1 || g === true ? 1 : g === "0" || g === 0 || g === false ? 0 : null
   }
   if (has("fee_status")) {
     const st = text(b.fee_status, 20)
@@ -317,7 +337,7 @@ export function deleteEvent(id: string): WriteResult {
 export function getEvent(id: string) {
   return get(
     `SELECT id, title, description, date, ticket_price, artist_id, venue_id, location_name,
-            is_listed, artist_fee, advance_paid, fee_status FROM events WHERE id = ?`,
+            is_listed, artist_fee, advance_paid, fee_status, gig_type, commission_percent, commission_gst FROM events WHERE id = ?`,
     id,
   )
 }
@@ -335,7 +355,7 @@ export interface AccountInput {
   [field: string]: unknown
 }
 
-type FieldKind = ["text", number] | ["num"] | ["int"] | ["period"] | ["day"]
+type FieldKind = ["text", number] | ["num"] | ["int"] | ["period"] | ["day"] | ["pct"] | ["tri"] | ["fee"]
 /** Extra profile columns each role can edit, beyond name/email/phone. */
 export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
   artist: {
@@ -358,6 +378,9 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     ifsc_code: ["text", 20],
     upi_id: ["text", 80],
     bank_details: ["text", 1000],
+    // Our commission for this artist (empty = the default in Settings), and GST on it: "" auto, "1" yes, "0" no.
+    commission_percent: ["pct"],
+    commission_gst: ["tri"],
   },
   venue: {
     city: ["text", 60],
@@ -368,6 +391,8 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     social_links: ["text", 500],
     // Portal subscription (lib/server/subscriptions.ts): price per period before GST, 0 = free.
     subscription_amount: ["num"],
+    // Our fee when this venue pays an artist's invoice online (percent, GST included); empty or 0 = none.
+    online_fee_percent: ["fee"],
     subscription_period: ["period"],
     subscription_paid_until: ["day"],
   },
@@ -377,6 +402,17 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
 function profileValue(kind: FieldKind, v: unknown): string | number | null {
   if (kind[0] === "text") return text(v, kind[1])
   if (kind[0] === "period") return isPeriod(v) ? v : "monthly"
+  if (kind[0] === "tri") return v === "1" || v === 1 || v === true ? 1 : v === "0" || v === 0 || v === false ? 0 : null
+  if (kind[0] === "fee") {
+    if (v === "" || v == null) return null
+    const p = Number(v)
+    return Number.isFinite(p) ? Math.min(Math.max(p, 0), 10) : null
+  }
+  if (kind[0] === "pct") {
+    if (v === "" || v == null) return null
+    const p = Number(v)
+    return Number.isFinite(p) ? Math.min(Math.max(p, 0), 50) : null
+  }
   if (kind[0] === "day") {
     const d = String(v ?? "").trim()
     return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d)) ? d : null
@@ -494,10 +530,11 @@ export function listArtists() {
             (SELECT MIN(e.date) FROM events e WHERE e.artist_id = u.id AND e.date >= ? AND ${NOT_CANCELLED}) AS next_gig,
             (SELECT COALESCE(SUM(t.amount), 0) FROM artist_transactions t WHERE t.artist_id = u.id AND t.status = 'paid') AS earnings,
             (SELECT COALESCE(SUM(t.amount - t.platform_fee), 0) FROM artist_transactions t
-              WHERE t.artist_id = u.id AND t.status = 'paid' AND t.payout_status = 'owed') AS tips_owed
+              WHERE t.artist_id = u.id AND t.status = 'paid' AND t.payout_status = 'owed') AS tips_owed,
+            COALESCE(u.kyc_status, 'none') AS kyc_status, u.kyc_submitted_at, u.cashfree_vendor_status
        FROM users u
       WHERE u.role = 'artist'
-      ORDER BY next_gig IS NULL, next_gig, u.name`,
+      ORDER BY u.kyc_status = 'submitted' DESC, next_gig IS NULL, next_gig, u.name`,
     now,
     now,
   )
@@ -583,6 +620,7 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
   const rows = all<Omit<ScheduleRow, "day" | "clashes">>(
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.location_name, e.artist_id, a.name AS artist_name,
             e.venue_id, v.name AS venue_name, e.is_listed, e.artist_fee, e.advance_paid, e.fee_status,
+            e.gig_type, e.commission_percent, e.commission_gst,
             COALESCE((SELECT SUM(b.num_people) FROM audience_bookings b WHERE b.event_id = e.id AND b.${PAID_TICKETS}), 0) AS tickets_sold
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id

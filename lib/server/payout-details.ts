@@ -32,7 +32,7 @@ const read = (id: string) =>
   get<Row>("SELECT upi_id, payee_name, bank_name, account_number, ifsc_code FROM users WHERE id = ?", id)
 
 /** Has the artist given everything needed to be paid: UPI ID, account holder, account number and IFSC. */
-export function payoutComplete(r: Row | undefined | null) {
+export function payoutComplete(r: Pick<Row, "upi_id" | "payee_name" | "account_number" | "ifsc_code"> | undefined | null) {
   return !!(r && r.upi_id && r.payee_name && r.account_number && r.ifsc_code)
 }
 
@@ -103,6 +103,14 @@ export function savePayoutDetails(userId: string, b: Record<string, unknown>): S
     ifsc,
     userId,
   )
+  // A new bank account after verification goes back to the admin for review (kyc.ts).
+  if (upi || account || ifsc !== current.ifsc_code || payee !== current.payee_name) {
+    run(
+      "UPDATE users SET kyc_status = 'submitted', kyc_submitted_at = ?, kyc_note = NULL WHERE id = ? AND kyc_status = 'approved'",
+      new Date().toISOString(),
+      userId,
+    )
+  }
   return { ok: true }
 }
 

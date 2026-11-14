@@ -35,6 +35,7 @@ import { Field, FormDialog } from "../admin/admin-form"
 import { PageHeader } from "../admin/admin-table"
 import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
+import { KycForm, kycLine, type KycSummary } from "./kyc-form"
 
 type View = "tonight" | "shows" | "money"
 
@@ -216,6 +217,9 @@ export default function ArtistDashboardPage() {
   const [selectedEventId, setSelectedEventId] = useState("")
   const [view, setView] = useState<View>("tonight")
   const [menuOpen, setMenuOpen] = useState(false)
+  // Verification can wait: "Do this later" skips the onboarding step for this visit.
+  const [kycLater, setKycLater] = useState(false)
+  const [kycEditing, setKycEditing] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [newShowOpen, setNewShowOpen] = useState(false)
@@ -529,6 +533,7 @@ export default function ArtistDashboardPage() {
     invoiceable = [],
     company = "Hyphening",
     tipFeePercent = 5,
+    kyc = null as KycSummary | null,
   } = data || {}
 
   // Running order: on stage first, paid dedications, then the artist's own order, then most loved; played last
@@ -643,6 +648,47 @@ export default function ArtistDashboardPage() {
       </div>
     )
   }
+
+  /* ── Step 2: verification ── */
+
+  // Once paid-to details are in, artists send their PAN and details for approval. It can wait (gigs and requests
+  // work without it), but invoices and payouts don't.
+  if (artist?.role === "artist" && kyc?.status === "none" && !kycLater) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(120%_80%_at_50%_0%,#5a0910_0%,#1a0507_55%,#070709_100%)] px-5 py-16 text-[#F4EFE6]">
+        <p aria-hidden className="title-x pointer-events-none absolute -bottom-[4vw] left-1/2 -translate-x-1/2 select-none whitespace-nowrap text-[42vw] leading-[0.8] opacity-[0.05]">
+          M-
+        </p>
+        <div className="card-noir relative z-10 w-full max-w-[560px] px-6 py-9 sm:px-10 sm:py-11" data-testid="kyc-onboarding">
+          <div className="dots">
+            <i />
+          </div>
+          <p className="micro mt-6 text-[#F4EFE6]/60">Step 2 of 2 · Get verified</p>
+          <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
+            Who are
+            <br />
+            we paying?
+          </h1>
+          <p className="fine mt-4 text-[13px]!">
+            {company} invoices venues in your name and pays you, so we need your PAN and address once. We&apos;ll check them and
+            you&apos;ll see the approval on your Money page.
+          </p>
+          <div className="mt-7">
+            <KycForm tone="card" saved={kyc} fallbackName={artist.name} fallbackPhone={artist.phone} company={company} onSaved={() => fetchDashboard()} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setKycLater(true)}
+            className="micro mt-6 block w-full text-center text-[#F4EFE6]/45 transition hover:text-white"
+          >
+            Do this later
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const kycState = artist?.role === "artist" && kyc ? kycLine(kyc, company) : null
 
   /* ── Shell ── */
 
@@ -1166,6 +1212,45 @@ export default function ArtistDashboardPage() {
         subtitle="Dedications and tips the audience paid online. Muse-ing pays your share to the account below, so keep your payout details current."
       />
       {paymentsToConfirm}
+      {kycState && kyc && (
+        <Panel
+          title="Verification"
+          meta={
+            <span
+              data-testid="kyc-status"
+              className={cn(
+                "micro rounded-full px-2.5 py-1 text-[9px]!",
+                kycState.tone === "ok" ? "bg-[#F4EFE6] text-[#14100a]" : kycState.tone === "wait" ? "border border-[#F4EFE6]/30" : "bg-[#D92323] text-white",
+              )}
+            >
+              {kycState.title}
+            </span>
+          }
+        >
+          <p className="fine text-[13px]!">{kycState.body}</p>
+          {kyc.status === "approved" || kyc.status === "submitted" ? (
+            <>
+              <p className="mt-3 text-[12.5px] text-[#F4EFE6]/60">
+                {kyc.legal_name} · PAN {kyc.pan}
+                {kyc.gstin ? ` · GSTIN ${kyc.gstin}` : " · not GST-registered"}
+              </p>
+              {kycEditing ? (
+                <div className="mt-5">
+                  <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => { setKycEditing(false); fetchDashboard() }} submitLabel="Send changes for approval" />
+                </div>
+              ) : (
+                <button type="button" onClick={() => setKycEditing(true)} className="btn-ghost btn-sm mt-4">
+                  Change details
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="mt-5">
+              <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => fetchDashboard()} />
+            </div>
+          )}
+        </Panel>
+      )}
       {earnings && (
         <>
           <div className="grid grid-cols-3 gap-3" data-testid="artist-today">
@@ -1213,7 +1298,8 @@ export default function ArtistDashboardPage() {
                       <p className="truncate font-medium">{g.title}</p>
                       <p className="truncate text-[12px] text-[#F4EFE6]/45">
                         {showDate(g.date)}
-                        {g.venue_name ? ` · ${g.venue_name}` : ""} · you&apos;ll receive {rupees(g.you_receive)}
+                        {g.venue_name ? ` · ${g.venue_name}` : ""}
+                        {g.kind === "ticketed" ? ` · ${g.tickets_sold} ticket${g.tickets_sold === 1 ? "" : "s"} sold` : ""} · you&apos;ll receive {rupees(g.you_receive)}
                       </p>
                     </div>
                     <button
@@ -1228,7 +1314,7 @@ export default function ArtistDashboardPage() {
                         fetchDashboard(selectedEventId || undefined)
                       }}
                     >
-                      Raise invoice
+                      {g.kind === "ticketed" ? "Ask for payout" : "Raise invoice"}
                     </button>
                   </li>
                 ))}
@@ -1252,8 +1338,20 @@ export default function ArtistDashboardPage() {
                     <div className="text-right">
                       <span className="block font-mono">{rupees(i.you_receive)}</span>
                       <span className="micro block text-[#F4EFE6]/45">
-                        {i.status === "raised" ? "Waiting on venue" : i.status === "venue_paid" ? "Venue paid · payout next" : "Paid to you"}
+                        {i.status === "raised"
+                          ? "Waiting on venue"
+                          : i.status === "venue_paid"
+                            ? i.kind === "ticketed"
+                              ? "Ticket sales · payout next"
+                              : "Venue paid · payout next"
+                            : "Paid to you"}
                       </span>
+                      {i.your_gst > 0 && <span className="block text-[11px] text-[#F4EFE6]/45">incl. your GST {rupees(i.your_gst)}</span>}
+                      {i.tds_deducted > 0 && (
+                        <span className="block text-[11px] text-[#F4EFE6]/45" title="The venue deducted TDS against your PAN. Claim it in your tax return (it shows in your Form 26AS).">
+                          TDS by venue {rupees(i.tds_deducted)} · on your PAN
+                        </span>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -1343,6 +1441,18 @@ export default function ArtistDashboardPage() {
       )}
 
       <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">
+        {kycState && kyc?.status !== "approved" && view !== "money" && (
+          <button
+            type="button"
+            onClick={() => setView("money")}
+            className="mb-6 flex w-full items-center justify-between gap-4 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-left text-[13px]"
+          >
+            <span>
+              <span className="font-medium">{kycState.title}.</span> <span className="text-[#F4EFE6]/65">{kycState.body}</span>
+            </span>
+            <span className="micro shrink-0 text-[#F4EFE6]/60">Open Money →</span>
+          </button>
+        )}
         {view === "tonight" && tonight}
         {view === "shows" && shows}
         {view === "money" && money}

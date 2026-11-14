@@ -18,6 +18,7 @@ interface Invoice {
   venue_reported_at: string | null
   venue_payment_ref: string | null
   venue_paid_at: string | null
+  paid_online: boolean
 }
 interface Account {
   account_name: string
@@ -29,6 +30,7 @@ interface Account {
 interface Data {
   venue: { name: string }
   pay_to: { company: string; account: Account | null }
+  online_fee_percent: number
   money: { to_pay: number; to_pay_count: number; paid_total: number; paid_this_month: number; ticket_sales_this_month: number }
   invoices: Invoice[]
 }
@@ -64,6 +66,20 @@ export default function VenueInvoicesPage() {
   const [paying, setPaying] = useState<string | null>(null)
   const [ref, setRef] = useState("")
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [online, setOnline] = useState<{ id: string; error: string | null } | null>(null)
+
+  // Pay through Cashfree: off to its checkout, back here once paid (the invoice then shows paid by itself).
+  const payOnline = async (invoiceId: string) => {
+    setOnline({ id: invoiceId, error: null })
+    const res = await fetch("/api/venue/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "pay_online", invoice_id: invoiceId }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok || !body.payment_url) return setOnline({ id: invoiceId, error: body.error || "Couldn't start the payment." })
+    window.location.href = body.payment_url
+  }
 
   const load = useCallback(async () => {
     const res = await fetch("/api/venue/invoices", { cache: "no-store" })
@@ -94,15 +110,23 @@ export default function VenueInvoicesPage() {
   const company = data?.pay_to.company ?? "Hyphening"
   const toPay = data?.invoices.filter((i) => i.status === "to_pay") ?? []
   const paid = data?.invoices.filter((i) => i.status === "paid") ?? []
+  const feePct = data?.online_fee_percent ?? 0
+  const withFee = (n: number) => Math.round(n * (1 + feePct / 100) * 100) / 100
+  const justPaid = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("payment")
 
   return (
     <div className="max-w-4xl space-y-8">
       <PageHeader
         title="Artist invoices"
-        subtitle={`Artists invoice you for each gig. Pay ${company}'s account below and quote the invoice number; ${company} pays the artist.`}
+        subtitle={`Artists invoice you for each gig. Pay online, or by bank transfer to ${company}'s account below quoting the invoice number. ${company} pays the artist.`}
       />
       {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-sm text-[#ff9a9a]">{error}</p>}
       {!data && !error && <p className="micro text-[#F4EFE6]/50">Loading…</p>}
+      {data && justPaid && toPay.length > 0 && (
+        <p className="rounded-xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] p-3 text-[13px]">
+          Thanks. Once Cashfree confirms your payment, the invoice moves to Paid below. That usually takes a few seconds.
+        </p>
+      )}
 
       {data && (
         <>
@@ -183,9 +207,24 @@ export default function VenueInvoicesPage() {
                         {saveError && <p className="w-full text-[12px] text-[#ff9a9a]">{saveError}</p>}
                       </form>
                     ) : (
-                      <button type="button" onClick={() => setPaying(i.id)} className="btn-ghost btn-sm mt-3">
-                        I&apos;ve paid this
-                      </button>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => payOnline(i.id)}
+                          disabled={online?.id === i.id && !online.error}
+                          className="btn-light btn-sm disabled:opacity-60"
+                        >
+                          {online?.id === i.id && !online.error ? "Opening checkout…" : `Pay ${inr(withFee(i.amount))} online`}
+                        </button>
+                        <button type="button" onClick={() => setPaying(i.id)} className="btn-ghost btn-sm">
+                          I&apos;ve paid by bank transfer
+                        </button>
+                        <span className="w-full text-[11.5px] text-[#F4EFE6]/45">
+                          UPI, netbanking or card through Cashfree
+                          {feePct > 0 ? `, with a ${feePct}% online payment fee (₹${(withFee(i.amount) - i.amount).toLocaleString("en-IN")}). Bank transfer has no fee.` : ". Marked paid as soon as it goes through."}
+                        </span>
+                        {online?.id === i.id && online.error && <p className="w-full text-[12px] text-[#ff9a9a]">{online.error}</p>}
+                      </div>
                     )}
                   </li>
                 ))}
@@ -207,7 +246,8 @@ export default function VenueInvoicesPage() {
                     </span>
                     <span className="font-mono">{inr(i.amount)}</span>
                     <span className="micro flex items-center gap-1 text-[#F4EFE6]/50">
-                      <FileText className="h-3 w-3" /> Paid {i.venue_paid_at ? day(i.venue_paid_at) : ""}
+                      <FileText className="h-3 w-3" /> Paid {i.paid_online ? "online " : ""}
+                      {i.venue_paid_at ? day(i.venue_paid_at) : ""}
                     </span>
                   </li>
                 ))}

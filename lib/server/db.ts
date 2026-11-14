@@ -261,6 +261,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_number_idx ON gig_invoices (artis
 CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_live_event_idx ON gig_invoices (event_id) WHERE status <> 'void';
 CREATE INDEX IF NOT EXISTS gig_invoices_venue_idx ON gig_invoices (venue_id, status);
 
+-- A venue paying an artist's invoice online through Cashfree. The fee is ours (set per venue in
+-- Admin → Venues, GST included) and is added on top of the invoice. Paid → the invoice is received.
+CREATE TABLE IF NOT EXISTS invoice_payments (
+  id TEXT PRIMARY KEY,
+  invoice_id TEXT NOT NULL REFERENCES gig_invoices(id) ON DELETE CASCADE,
+  venue_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,
+  fee_percent REAL NOT NULL DEFAULT 0,
+  fee REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL,
+  link_url TEXT,
+  status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'cancelled')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  settled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS invoice_payments_invoice_idx ON invoice_payments (invoice_id, status);
+
 -- One row per tap on the live page's Follow button (it then opens the artist's Instagram).
 -- Counts taps, not confirmed Instagram follows.
 CREATE TABLE IF NOT EXISTS artist_follows (
@@ -354,10 +371,45 @@ const ADDED_COLUMNS = [
   // Google sign-in for artists: the Google account id ("sub") a login is linked to.
   "ALTER TABLE users ADD COLUMN google_sub TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users (google_sub)",
+  // Artist verification (KYC), reviewed in Admin → Artists (lib/server/kyc.ts). PAN is encrypted at rest.
+  "ALTER TABLE users ADD COLUMN kyc_status TEXT",
+  "ALTER TABLE users ADD COLUMN kyc_submitted_at TEXT",
+  "ALTER TABLE users ADD COLUMN kyc_reviewed_at TEXT",
+  "ALTER TABLE users ADD COLUMN kyc_note TEXT",
+  "ALTER TABLE users ADD COLUMN legal_name TEXT",
+  "ALTER TABLE users ADD COLUMN entity_type TEXT",
+  "ALTER TABLE users ADD COLUMN pan TEXT",
+  "ALTER TABLE users ADD COLUMN billing_address TEXT",
+  "ALTER TABLE users ADD COLUMN artist_gstin TEXT",
+  "ALTER TABLE users ADD COLUMN tax_resident INTEGER",
+  "ALTER TABLE users ADD COLUMN agreement_accepted_at TEXT",
+  // The artist's Cashfree Easy Split vendor, created once when their verification is approved.
+  "ALTER TABLE users ADD COLUMN cashfree_vendor_id TEXT",
+  "ALTER TABLE users ADD COLUMN cashfree_vendor_status TEXT",
+  // Our commission for this artist: percent (NULL = the default in Settings) and whether GST is added
+  // on it (NULL = only once our GSTIN is set). A gig can override both.
+  "ALTER TABLE users ADD COLUMN commission_percent REAL",
+  "ALTER TABLE users ADD COLUMN commission_gst INTEGER",
+  // How the artist is paid for a gig: 'fee' (the venue pays a fixed fee, invoiced) or 'ticketed'
+  // (the artist's share of ticket sales). Plus per-gig commission overrides.
+  "ALTER TABLE events ADD COLUMN gig_type TEXT",
+  "ALTER TABLE events ADD COLUMN commission_percent REAL",
+  "ALTER TABLE events ADD COLUMN commission_gst INTEGER",
+  // Gig settlements: what kind, the artist's own GST on a fee (when they're registered), and TDS the
+  // venue deducted (credited to the artist's PAN, so it comes off what we pay them).
+  "ALTER TABLE gig_invoices ADD COLUMN kind TEXT NOT NULL DEFAULT 'fee'",
+  "ALTER TABLE gig_invoices ADD COLUMN artist_gst REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE gig_invoices ADD COLUMN tickets_sold INTEGER",
+  "ALTER TABLE gig_invoices ADD COLUMN tds_amount REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE gig_invoices ADD COLUMN tds_section TEXT",
+  "ALTER TABLE gig_invoices ADD COLUMN tds_note TEXT",
+  "ALTER TABLE gig_invoices ADD COLUMN amount_received REAL",
+  // Our fee when this venue pays an artist's invoice online (percent, GST included; empty or 0 = none).
+  "ALTER TABLE users ADD COLUMN online_fee_percent REAL",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 17
+const SCHEMA_VERSION = 19
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

@@ -10,7 +10,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const b = await readJson(req)
   switch (b.action) {
     case "confirm_received":
-      return respond(confirmVenuePayment(id, b.reference))
+      // TDS the venue deducted, if any, is noted here and comes off the artist's payout.
+      return respond(confirmVenuePayment(id, { ref: b.reference, tds_amount: b.tds_amount, tds_section: b.tds_section, tds_note: b.tds_note }))
     case "settle":
       return respond(settleInvoice(id, b.reference))
     case "void":

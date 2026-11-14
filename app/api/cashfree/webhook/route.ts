@@ -4,6 +4,7 @@ import { get, run } from "@/lib/server/db"
 import { bookingStatusFor, verifyWebhook, CashfreeConfigError } from "@/lib/server/cashfree"
 import { settleGatewayPayment } from "@/lib/server/gateway-payments"
 import { settleSubscriptionPayment } from "@/lib/server/subscriptions"
+import { settleInvoicePayment } from "@/lib/server/invoice-payments"
 
 // Cashfree webhook: flips bookings to paid/failed/cancelled and logs the raw event, and settles
 // tips and dedications (lib/server/gateway-payments.ts).
@@ -39,6 +40,14 @@ export async function POST(req: Request) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
       crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
     settleSubscriptionPayment(linkId, String(data.link_status ?? ""))
+    return NextResponse.json({ ok: true })
+  }
+
+  // Venues paying artists' invoices online: paid marks the invoice received (lib/server/invoice-payments.ts)
+  if (get("SELECT 1 FROM invoice_payments WHERE id = ?", linkId)) {
+    run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
+      crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
+    settleInvoicePayment(linkId, String(data.link_status ?? ""))
     return NextResponse.json({ ok: true })
   }
 

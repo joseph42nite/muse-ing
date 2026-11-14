@@ -9,6 +9,7 @@ import { AccountDialog, type EditableAccount } from "../account-dialog"
 import { EventDialog } from "../event-dialog"
 import { adminWrite, Notice } from "../admin-form"
 import { ArtistPaymentsDialog } from "../artist-payments-dialog"
+import { KYC_LABEL, KycDialog } from "../kyc-dialog"
 
 interface Bucket {
   count: number
@@ -40,6 +41,10 @@ interface ArtistRow extends EditableAccount {
   earnings: number
   tips_owed: number
   payments: Payments | null
+  kyc_status: "none" | "submitted" | "approved" | "rejected"
+  kyc_submitted_at: string | null
+  cashfree_vendor_status: string | null
+  commission_percent: number | null
 }
 
 export default function ArtistsPage() {
@@ -49,6 +54,8 @@ export default function ArtistsPage() {
   const [booking, setBooking] = useState<ArtistRow | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [paying, setPaying] = useState<ArtistRow | null>(null)
+  const [reviewing, setReviewing] = useState<string | null>(null)
+  const toReview = (data ?? []).filter((a) => a.kyc_status === "submitted").length
 
   const payOutTips = async (a: ArtistRow) => {
     if (!window.confirm(`Mark ${inr(a.tips_owed)} of tips and dedications as paid out to ${a.name}?`)) return
@@ -127,6 +134,29 @@ export default function ArtistsPage() {
         ),
     },
     {
+      header: "Verified",
+      cell: (a) => (
+        <button
+          type="button"
+          onClick={() => setReviewing(a.id)}
+          data-testid={`kyc-${a.id}`}
+          className={
+            "micro rounded-full px-2.5 py-1 text-[9px]! " +
+            (a.kyc_status === "approved"
+              ? a.cashfree_vendor_status?.startsWith("ERROR")
+                ? "border border-[#ffc46b]/50 text-[#ffc46b]"
+                : "border border-[#F4EFE6]/25 text-[#F4EFE6]/75"
+              : a.kyc_status === "submitted"
+                ? "bg-[#D92323] text-white"
+                : "border border-white/10 text-[#F4EFE6]/45")
+          }
+          title={a.cashfree_vendor_status ?? undefined}
+        >
+          {KYC_LABEL[a.kyc_status] ?? "Not sent"}
+        </button>
+      ),
+    },
+    {
       header: "Next gig",
       cell: (a) =>
         a.next_gig ? (
@@ -187,6 +217,11 @@ export default function ArtistsPage() {
         }
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
+      {toReview > 0 && (
+        <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-3 text-[13px] text-[#ff9a9a]">
+          {toReview} artist{toReview === 1 ? " is" : "s are"} waiting for verification. Open “To review” to check their PAN and bank details.
+        </p>
+      )}
       <AdminTable
         title="All artists"
         description={data ? `${data.length} artists` : undefined}
@@ -205,6 +240,14 @@ export default function ArtistsPage() {
           setEditing(null)
         }}
         onSaved={(m) => {
+          setNotice(m)
+          reload()
+        }}
+      />
+      <KycDialog
+        artistId={reviewing}
+        onClose={() => setReviewing(null)}
+        onChanged={(m) => {
           setNotice(m)
           reload()
         }}

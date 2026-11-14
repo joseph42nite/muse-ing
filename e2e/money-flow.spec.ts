@@ -1,11 +1,13 @@
 // The whole money flow, clicked through in a real browser:
-//   audience tips, follows and upvotes  →  artist sees today's numbers and raises an invoice
+//   audience tips, follows and upvotes  →  artist signs in, sends their PAN and details for verification
+//   →  admin approves them  →  artist sees today's numbers and raises an invoice
 //   →  venue (on venue.localhost) sees the invoice, the gig's crowd numbers and no tips, and reports payment
-//   →  admin (on admin.localhost) confirms the money arrived and pays the artist  →  artist sees it paid.
+//   →  admin (on admin.localhost) confirms the money arrived, noting the venue's TDS, and pays the artist
+//   →  artist sees it paid, with the TDS credited to their PAN.
 //
 // Run with `npm run test:e2e` (add --headed to watch). Uses its own server and demo database.
 import { DatabaseSync } from "node:sqlite"
-import { expect, test, type Browser, type Page } from "@playwright/test"
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test"
 import { hashPassword } from "../lib/server/password"
 import { DB_PATH } from "../playwright.config"
 
@@ -39,13 +41,26 @@ const nav = (page: Page, name: string | RegExp) => {
   return side.getByRole("link", { name }).or(side.getByRole("button", { name })).first().click()
 }
 
+/**
+ * Waits for something on the page, reloading if it doesn't show: the dev server sometimes drops a request
+ * while it compiles another route, and the page then sits on "Loading…".
+ */
+const untilVisible = async (page: Page, target: Locator, reloadFirst = false) => {
+  for (let i = 0; i < 3; i++) {
+    if (reloadFirst || i > 0) await page.reload()
+    if (await target.waitFor({ timeout: 60_000 }).then(() => true, () => false)) return
+  }
+  throw new Error("The page didn't load after three tries.")
+}
+const reloadPortal = (page: Page) => untilVisible(page, page.locator("aside").getByRole("button", { name: /^Money/ }), true)
+
 // Every page and API the flow touches. The dev server compiles each on its first request, and a compile
 // while a page is open can hot-reload it and drop its requests, so they're all compiled up front.
 const WARM = [
   "/api/public/events", "/login", "/admin-login", "/admin", "/admin/settings", "/admin/invoices",
   "/artist", "/venue", "/venue/gigs", "/venue/invoices", `/live/${GIG}`, `/live/${GIG}/follow`,
   "/api/auth/login", "/api/auth/me", "/api/admin/settings", "/api/admin/invoices", "/api/admin/invoices/x",
-  "/api/admin/stats", "/api/admin/schedule", "/api/artist/dashboard", "/api/venue/overview", "/api/venue/events",
+  "/api/admin/stats", "/api/admin/schedule", "/api/admin/artists", "/admin/artists", "/api/admin/artists/x/kyc", "/api/artist/dashboard", "/api/venue/overview", "/api/venue/events",
   "/api/venue/invoices", "/api/venue/guests", `/api/gigs/${GIG}`, "/api/payments/x/dev-pay",
 ]
 
@@ -105,10 +120,38 @@ test("the audience tips ₹100, follows the artist and upvotes a song", async ({
   expect(follow.headers()["location"]).toBe("https://instagram.com/arjunmehtalive")
 })
 
-test("artist sees today's tips, follows and upvotes, and raises the invoice without seeing the venue's amount", async () => {
+test("artist signs in and sends their details for verification", async () => {
   await signIn(artist, `${MAIN}/login`, "artist@museing.com")
   await expect(artist).toHaveURL(`${MAIN}/artist`, FIRST_LOAD)
+  const step = artist.getByTestId("kyc-onboarding")
+  await expect(step).toBeVisible(FIRST_LOAD)
+  await step.getByLabel("Legal name, as on PAN").fill("Arjun Mehta")
+  await step.getByLabel("PAN", { exact: true }).fill("ABCPM1234K")
+  await step.getByLabel("Mobile").fill("9876543210")
+  await step.getByLabel("Address, with PIN code").fill("12 Indiranagar 100 Feet Road, Bengaluru 560038")
+  await step.getByLabel("I accept the artist agreement").check()
+  await step.getByRole("button", { name: "Send for approval" }).click()
+  // Into the portal, still waiting on approval, so invoices can't be raised yet.
   await nav(artist, /^Money/)
+  await expect(artist.getByTestId("kyc-status")).toHaveText("Waiting for approval")
+})
+
+test("admin checks the artist's PAN and bank details and approves them", async () => {
+  await nav(admin, "Artists")
+  await untilVisible(admin, admin.getByText(/1 artist is waiting for verification/))
+  await admin.getByTestId("kyc-artist-arjun-01").click()
+  const dialog = admin.getByRole("dialog")
+  await expect(dialog).toContainText("ABCPM1234K")
+  await expect(dialog).toContainText("HDFC0000142")
+  await dialog.getByRole("button", { name: "Approve" }).click()
+  await expect(admin.getByText(/is verified\. Cashfree isn't set up/)).toBeVisible()
+  await expect(admin.getByTestId("kyc-artist-arjun-01")).toHaveText("Verified")
+})
+
+test("artist sees today's tips, follows and upvotes, and raises the invoice without seeing the venue's amount", async () => {
+  await reloadPortal(artist)
+  await nav(artist, /^Money/)
+  await expect(artist.getByTestId("kyc-status")).toHaveText("Verified")
 
   const today = artist.getByTestId("artist-today")
   await expect(today.getByText("Tips today")).toBeVisible()
@@ -159,15 +202,20 @@ test("venue signs in on venue.localhost, sees the gig and the invoice, never the
   await expect(invoice).toContainText("Payment sent · ref HDFCN52026111300001")
 })
 
-test("admin confirms the venue's payment, raises the commission invoice and pays the artist", async () => {
+test("admin confirms the venue's payment, notes its TDS, raises the commission invoice and pays the artist", async () => {
   await nav(admin, "Invoices")
   const row = admin.getByRole("row").filter({ hasText: "Arjun Mehta" })
   await expect(row).toContainText("Venue says paid")
   await expect(row).toContainText("₹2,000") // 20% of ₹10,000
   await row.getByRole("button", { name: "Received" }).click()
   await expect(admin.getByLabel("Bank reference (UTR)")).toHaveValue("HDFCN52026111300001")
+  // This venue deducted 10% TDS, so ₹9,000 arrived; the ₹1,000 is the artist's tax credit.
+  await admin.getByLabel(/The venue deducted TDS/).check()
+  await expect(admin.getByLabel("TDS amount (₹)")).toHaveValue("1000")
+  await expect(admin.getByRole("dialog")).toContainText("Received ₹9,000 · artist gets ₹7,000")
   await admin.getByRole("button", { name: "Confirm received" }).click()
   await expect(admin.getByText(/Commission invoice HYP\/\d{4}-\d{2}\/0001 raised/)).toBeVisible()
+  await expect(row).toContainText("TDS ₹1,000 (194J) · received ₹9,000")
 
   await row.getByRole("button", { name: "Pay artist" }).click()
   await admin.getByLabel("Bank reference (UTR)").fill("HDFCPAYOUT0001")
@@ -176,10 +224,12 @@ test("admin confirms the venue's payment, raises the commission invoice and pays
 })
 
 test("artist sees the gig paid and what's still due", async () => {
-  await artist.reload()
+  await reloadPortal(artist)
   await nav(artist, /^Money/)
   const invoice = artist.getByTestId("artist-invoice").filter({ hasText: "Unplugged Crowd Request Night" })
   await expect(invoice).toContainText("Paid to you")
+  await expect(invoice).toContainText("₹7,000")
+  await expect(invoice).toContainText("TDS by venue ₹1,000 · on your PAN")
   // Still due: the tip (₹95) plus the demo tips and dedications seeded before Cashfree (not marked owed).
   await expect(artist.getByTestId("artist-due")).toContainText(/Tips & dedications\s*₹95/)
   await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on venues\s*₹0/)

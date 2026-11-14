@@ -1,9 +1,20 @@
-// Gig invoices: how a venue pays an artist through us.
+// Gig invoices: how an artist is paid for a gig through us. Two kinds of gig (events.gig_type):
 //
-//  1. After the gig the artist raises an invoice to the venue for the gig fee (events.artist_fee).
+//  Fee gigs ('fee', the default): the venue pays a fixed fee.
+//  1. After the gig the artist raises an invoice to the venue for the gig fee (events.artist_fee), plus
+//     18% GST when the artist is GST-registered (their GSTIN from verification).
 //  2. The venue pays it into our account (the collection account in Admin → Settings) and tells us the
-//     reference. We confirm the money arrived: that raises our commission invoice to the artist.
-//  3. We pay the artist the fee less our commission (and GST on it once we're registered): settled.
+//     reference. We confirm the money arrived, noting any TDS the venue deducted: that raises our
+//     commission invoice to the artist.
+//  3. We pay the artist the fee less our commission (and GST on it when it applies), less the venue's TDS
+//     (credited to the artist's PAN), plus their own GST: settled.
+//
+//  Ticketed gigs ('ticketed'): the artist earns the gig's ticket sales, which we've already collected
+//  through Cashfree. The artist asks for the payout after the gig; it starts at step 3 (no venue invoice).
+//
+// Commission: the gig's own percent and GST choice, else the artist's, else the default in Settings
+// (GST on commission by default only once our GSTIN is set). Fixed when the invoice is raised.
+// The artist must be verified (kyc.ts) before raising one.
 //
 // What each side sees: the venue sees the invoice amount, never our commission or the artist's share.
 // The artist sees what they'll receive, never the amount the venue pays. Tips stay off the venue's screens.
@@ -11,9 +22,12 @@ import crypto from "node:crypto"
 import { all, get, run, transaction } from "./db"
 import type { WriteResult } from "./admin"
 import { istToday } from "./subscriptions"
-import { commissionPercent, gstOn, round2 } from "./settings"
+import { commissionPercent, gstin, GST_PERCENT, round2 } from "./settings"
+import { isVerified } from "./kyc"
 
 export type InvoiceStatus = "raised" | "venue_paid" | "settled" | "void"
+export type GigType = "fee" | "ticketed"
+export const GIG_TYPES: GigType[] = ["fee", "ticketed"]
 
 export interface GigInvoice {
   id: string
@@ -34,6 +48,13 @@ export interface GigInvoice {
   commission_invoice_number: string | null
   settled_at: string | null
   payout_ref: string | null
+  kind: GigType
+  artist_gst: number
+  tickets_sold: number | null
+  tds_amount: number
+  tds_section: string | null
+  tds_note: string | null
+  amount_received: number | null
 }
 
 const bad = (error: string, status: 400 | 404 | 409 = 400) => ({ ok: false as const, status, error })
@@ -46,11 +67,47 @@ export function financialYear(day: string) {
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`
 }
 
-/** What our commission and the artist's share come to on a fee. GST on the commission is added on top. */
-export function splitFee(gross: number, percent = commissionPercent(), registered?: boolean) {
+/**
+ * What our commission and the artist's share come to. GST on the commission is added on top when it
+ * applies; the artist's own GST (artistGst) is collected from the venue and passed on to them in full.
+ */
+export function splitFee(gross: number, percent = commissionPercent(), gstOnCommission = !!gstin(), artistGst = 0, tds = 0) {
   const commission = round2((gross * percent) / 100)
-  const commission_gst = gstOn(commission, registered)
-  return { gross_amount: round2(gross), commission_percent: percent, commission, commission_gst, net_payout: round2(gross - commission - commission_gst) }
+  const commission_gst = gstOnCommission ? round2((commission * GST_PERCENT) / 100) : 0
+  return {
+    gross_amount: round2(gross),
+    commission_percent: percent,
+    commission,
+    commission_gst,
+    artist_gst: round2(artistGst),
+    tds_amount: round2(tds),
+    net_payout: round2(gross + artistGst - commission - commission_gst - tds),
+  }
+}
+
+/** The commission for a gig: the gig's own setting, else the artist's, else the defaults. */
+export function commissionFor(eventId: string) {
+  const r = get<{ ep: number | null; eg: number | null; ap: number | null; ag: number | null }>(
+    `SELECT e.commission_percent AS ep, e.commission_gst AS eg, a.commission_percent AS ap, a.commission_gst AS ag
+       FROM events e LEFT JOIN users a ON a.id = e.artist_id WHERE e.id = ?`,
+    eventId,
+  )
+  const percent = r?.ep ?? r?.ap ?? commissionPercent()
+  const g = r?.eg ?? r?.ag
+  return { percent, gst: g == null ? !!gstin() : g === 1 }
+}
+
+/** The artist's GSTIN once verified, which adds their 18% GST to a fee invoice. */
+const artistGstinOf = (artistId: string) =>
+  get<{ g: string | null }>("SELECT artist_gstin AS g FROM users WHERE id = ? AND kyc_status = 'approved'", artistId)?.g ?? null
+
+/** Paid ticket sales for a gig: the money a ticketed gig's artist share comes from. */
+export function ticketSales(eventId: string) {
+  const r = get<{ n: number; c: number }>(
+    "SELECT COALESCE(SUM(total_amount), 0) AS n, COALESCE(SUM(num_people), 0) AS c FROM audience_bookings WHERE event_id = ? AND payment_status = 'paid'",
+    eventId,
+  )
+  return { amount: round2(Number(r?.n ?? 0)), tickets: Number(r?.c ?? 0) }
 }
 
 interface GigForInvoice {
@@ -61,10 +118,22 @@ interface GigForInvoice {
   venue_id: string | null
   artist_fee: number | null
   fee_status: string | null
+  gig_type: string | null
 }
 
+export const gigTypeOf = (g: { gig_type: string | null }): GigType => (g.gig_type === "ticketed" ? "ticketed" : "fee")
+
 const gigFor = (eventId: string) =>
-  get<GigForInvoice>("SELECT id, title, date, artist_id, venue_id, artist_fee, fee_status FROM events WHERE id = ?", eventId)
+  get<GigForInvoice>("SELECT id, title, date, artist_id, venue_id, artist_fee, fee_status, gig_type FROM events WHERE id = ?", eventId)
+
+/** What the artist would be invoicing for: the fee, or the gig's ticket sales. */
+function grossFor(g: GigForInvoice) {
+  if (gigTypeOf(g) === "ticketed") {
+    const t = ticketSales(g.id)
+    return { gross: t.amount, tickets: t.tickets }
+  }
+  return { gross: Number(g.artist_fee) || 0, tickets: null }
+}
 
 /** Why a gig can't be invoiced yet, or null when it can. */
 export function cantInvoice(g: GigForInvoice, today = istToday()): string | null {
@@ -72,8 +141,9 @@ export function cantInvoice(g: GigForInvoice, today = istToday()): string | null
   if (!g.venue_id) return "This gig isn't linked to a venue account yet. Ask the Muse-ing team."
   if (g.fee_status === "Cancelled") return "This gig was cancelled."
   if (g.fee_status === "Paid") return "This gig's fee has already been paid."
-  if (!(Number(g.artist_fee) > 0)) return "No fee has been agreed for this gig yet. Ask the Muse-ing team."
+  if (gigTypeOf(g) === "fee" && !(Number(g.artist_fee) > 0)) return "No fee has been agreed for this gig yet. Ask the Muse-ing team."
   if (istDayOf(g.date) > today) return "You can raise the invoice on the day of the gig or after."
+  if (gigTypeOf(g) === "ticketed" && !(ticketSales(g.id).amount > 0)) return "No tickets were sold for this gig."
   if (get("SELECT 1 FROM gig_invoices WHERE event_id = ? AND status <> 'void'", g.id)) return "An invoice has already been raised for this gig."
   return null
 }
@@ -96,20 +166,43 @@ function nextCommissionNumber(fy: string) {
   return `${prefix}${String(n + 1).padStart(4, "0")}`
 }
 
-/** Step 1: the artist raises the invoice. Admins may raise one for any artist. */
+/** The split a gig would be invoiced at right now. */
+function quote(g: GigForInvoice) {
+  const { gross, tickets } = grossFor(g)
+  const c = commissionFor(g.id)
+  // The artist's own GST is on a fee they bill the venue; ticket money was collected by us, not billed.
+  const artistGst = gigTypeOf(g) === "fee" && g.artist_id && artistGstinOf(g.artist_id) ? round2((gross * GST_PERCENT) / 100) : 0
+  return { ...splitFee(gross, c.percent, c.gst, artistGst), tickets }
+}
+
+/**
+ * Step 1: the artist raises the invoice (a fee gig) or asks for their ticket money (a ticketed gig).
+ * Admins may raise one for any artist. A ticketed gig's money is already with us, so it starts at venue_paid
+ * with our commission invoice raised.
+ */
 export function raiseInvoice(user: { id: string; role: string }, eventId: string): WriteResult<{ id: string; number: string }> {
   const g = gigFor(eventId)
   if (!g || (user.role !== "admin" && g.artist_id !== user.id)) return bad("Gig not found.", 404)
   const why = cantInvoice(g)
   if (why) return bad(why, 409)
+  if (!isVerified(g.artist_id!)) return bad("Get verified first: send your PAN and details from the Money page. We'll approve them quickly.", 409)
   return transaction(() => {
     const id = `inv_${crypto.randomUUID().replace(/-/g, "")}`
-    const number = nextArtistNumber(g.artist_id!, financialYear(istToday()))
-    const s = splitFee(Number(g.artist_fee))
+    const fy = financialYear(istToday())
+    const number = nextArtistNumber(g.artist_id!, fy)
+    const kind = gigTypeOf(g)
+    const s = quote(g)
+    const now = new Date().toISOString()
     run(
-      `INSERT INTO gig_invoices (id, number, event_id, artist_id, venue_id, gross_amount, commission_percent, commission, commission_gst, net_payout)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO gig_invoices (id, number, event_id, artist_id, venue_id, gross_amount, commission_percent, commission, commission_gst,
+                                 net_payout, kind, artist_gst, tickets_sold, status, venue_paid_at, amount_received, commission_invoice_number)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id, number, g.id, g.artist_id, g.venue_id, s.gross_amount, s.commission_percent, s.commission, s.commission_gst, s.net_payout,
+      kind, s.artist_gst, s.tickets,
+      kind === "ticketed" ? "venue_paid" : "raised",
+      kind === "ticketed" ? now : null,
+      kind === "ticketed" ? s.gross_amount : null,
+      kind === "ticketed" ? nextCommissionNumber(fy) : null,
     )
     return { ok: true as const, id, number }
   })
@@ -128,21 +221,58 @@ export function reportVenuePayment(venueId: string, invoiceId: string, ref: unkn
   return { ok: true, id: inv.id }
 }
 
-/** Step 2b (admin): the venue's money is in our account. Raises our commission invoice to the artist. */
-export function confirmVenuePayment(invoiceId: string, ref?: unknown): WriteResult<{ id: string; commission_invoice_number: string }> {
-  return transaction(() => {
+/** What the venue owes on an invoice: the fee plus the artist's GST. */
+export const invoiceTotal = (i: Pick<GigInvoice, "gross_amount" | "artist_gst">) => round2(i.gross_amount + (i.artist_gst || 0))
+
+export interface Receipt {
+  ref?: unknown
+  /** TDS the venue deducted (usually none). Credited to the artist's PAN, so it comes off their payout. */
+  tds_amount?: unknown
+  tds_section?: unknown
+  tds_note?: unknown
+}
+
+const money = (v: unknown) => {
+  if (v === "" || v == null) return 0
+  const n = Number(String(v).replace(/[^0-9.]/g, ""))
+  return Number.isFinite(n) ? round2(n) : NaN
+}
+
+/**
+ * Step 2b (admin): the venue's money is in our account. Notes any TDS the venue deducted, works the artist's
+ * payout out again from it, and raises our commission invoice to the artist.
+ */
+export function confirmVenuePayment(invoiceId: string, receipt: Receipt | unknown = {}): WriteResult<{ id: string; commission_invoice_number: string }> {
+  // Older callers passed just the reference.
+  const rc: Receipt = typeof receipt === "object" && receipt !== null ? (receipt as Receipt) : { ref: receipt }
+  return transaction(() => confirmReceipt(invoiceId, rc))
+}
+
+/** confirmVenuePayment's work, for callers already inside a transaction (an online payment settling). */
+export function confirmReceipt(invoiceId: string, rc: Receipt): WriteResult<{ id: string; commission_invoice_number: string }> {
+  {
     const inv = get<GigInvoice>("SELECT * FROM gig_invoices WHERE id = ?", invoiceId)
     if (!inv) return bad("Invoice not found.", 404)
     if (inv.status !== "raised") return bad("Only a raised invoice can be marked received.", 409)
-    const r = cleanRef(ref) || inv.venue_payment_ref
+    const r = cleanRef(rc.ref) || inv.venue_payment_ref
     if (!r) return bad("Enter the bank reference of the venue's payment.")
+    const tds = money(rc.tds_amount)
+    const total = invoiceTotal(inv)
+    if (!Number.isFinite(tds) || tds < 0) return bad("Enter the TDS as an amount in rupees, or leave it empty.")
+    // TDS is on the fee, never the GST, and at most 20% (the no-PAN rate).
+    if (tds > round2(inv.gross_amount * 0.2)) return bad(`That's more than 20% of the fee. TDS is usually 10% (₹${round2(inv.gross_amount * 0.1)}) or 2%.`)
+    const section = String(rc.tds_section ?? "").trim().slice(0, 20) || null
+    const note = String(rc.tds_note ?? "").trim().slice(0, 300) || null
+    const s = splitFee(inv.gross_amount, inv.commission_percent, inv.commission_gst > 0, inv.artist_gst, tds)
     const number = nextCommissionNumber(financialYear(istToday()))
     run(
-      `UPDATE gig_invoices SET status = 'venue_paid', venue_paid_at = ?, venue_payment_ref = ?, commission_invoice_number = ? WHERE id = ?`,
-      new Date().toISOString(), r, number, inv.id,
+      `UPDATE gig_invoices SET status = 'venue_paid', venue_paid_at = ?, venue_payment_ref = ?, commission_invoice_number = ?,
+                               tds_amount = ?, tds_section = ?, tds_note = ?, amount_received = ?, net_payout = ?
+        WHERE id = ?`,
+      new Date().toISOString(), r, number, tds, tds ? section : null, tds ? note : null, round2(total - tds), s.net_payout, inv.id,
     )
     return { ok: true as const, id: inv.id, commission_invoice_number: number }
-  })
+  }
 }
 
 /** Step 3 (admin): we've paid the artist their share. Marks the gig's fee Paid so the older reports agree. */
@@ -186,6 +316,11 @@ export function artistInvoices(artistId: string) {
     gig_date: i.gig_date,
     venue_name: i.venue_name,
     you_receive: i.net_payout,
+    kind: i.kind,
+    tickets_sold: i.tickets_sold,
+    // Their own GST (they file it) and TDS the venue deducted against their PAN: both are theirs to know.
+    your_gst: i.artist_gst,
+    tds_deducted: i.tds_amount,
     status: i.status,
     raised_at: i.raised_at,
     venue_paid_at: i.venue_paid_at,
@@ -199,30 +334,37 @@ export function artistInvoices(artistId: string) {
 export function invoiceableGigs(artistId: string) {
   const today = istToday()
   return all<GigForInvoice & { venue_name: string | null }>(
-    `SELECT e.id, e.title, e.date, e.artist_id, e.venue_id, e.artist_fee, e.fee_status, v.name AS venue_name
+    `SELECT e.id, e.title, e.date, e.artist_id, e.venue_id, e.artist_fee, e.fee_status, e.gig_type, v.name AS venue_name
        FROM events e LEFT JOIN users v ON v.id = e.venue_id
-      WHERE e.artist_id = ? AND e.artist_fee > 0 ORDER BY e.date DESC`,
+      WHERE e.artist_id = ? AND (e.artist_fee > 0 OR e.gig_type = 'ticketed') ORDER BY e.date DESC`,
     artistId,
   )
     .filter((g) => !cantInvoice(g, today))
-    .map((g) => ({ id: g.id, title: g.title, date: g.date, venue_name: g.venue_name, you_receive: splitFee(Number(g.artist_fee)).net_payout }))
+    .map((g) => {
+      const q = quote(g)
+      return { id: g.id, title: g.title, date: g.date, venue_name: g.venue_name, kind: gigTypeOf(g), tickets_sold: q.tickets, you_receive: q.net_payout }
+    })
 }
 
 /** The venue's invoices from artists: the amount to pay us. No commission and no artist share. */
 export function venueInvoices(venueId: string) {
-  return all<InvoiceRow>(`${INVOICE_SELECT} WHERE i.venue_id = ? AND i.status <> 'void' ORDER BY i.raised_at DESC`, venueId).map((i) => ({
+  // Ticket payouts aren't the venue's to pay, so they never show here.
+  return all<InvoiceRow>(`${INVOICE_SELECT} WHERE i.venue_id = ? AND i.status <> 'void' AND i.kind = 'fee' ORDER BY i.raised_at DESC`, venueId).map((i) => ({
     id: i.id,
     number: i.number,
     event_id: i.event_id,
     gig_title: i.gig_title,
     gig_date: i.gig_date,
     artist_name: i.artist_name,
-    amount: i.gross_amount,
+    amount: invoiceTotal(i),
+    fee: i.gross_amount,
+    gst: i.artist_gst,
     status: i.status === "raised" ? ("to_pay" as const) : ("paid" as const),
     raised_at: i.raised_at,
     venue_reported_at: i.venue_reported_at,
     venue_payment_ref: i.venue_payment_ref,
     venue_paid_at: i.venue_paid_at,
+    paid_online: !!i.venue_payment_ref?.startsWith("Cashfree "),
   }))
 }
 
@@ -279,16 +421,19 @@ export function artistEarnings(artistId: string, today = istToday()) {
 export function venueMoney(venueId: string, today = istToday()) {
   const month = today.slice(0, 7)
   const toPay = get<{ n: number; c: number }>(
-    "SELECT COALESCE(SUM(gross_amount), 0) AS n, COUNT(*) AS c FROM gig_invoices WHERE venue_id = ? AND status = 'raised'",
+    "SELECT COALESCE(SUM(gross_amount + artist_gst), 0) AS n, COUNT(*) AS c FROM gig_invoices WHERE venue_id = ? AND status = 'raised' AND kind = 'fee'",
     venueId,
   )!
   return {
     to_pay: Number(toPay.n),
     to_pay_count: Number(toPay.c),
-    paid_total: sumOf("SELECT COALESCE(SUM(gross_amount), 0) AS n FROM gig_invoices WHERE venue_id = ? AND status IN ('venue_paid', 'settled')", venueId),
+    paid_total: sumOf(
+      "SELECT COALESCE(SUM(gross_amount + artist_gst), 0) AS n FROM gig_invoices WHERE venue_id = ? AND kind = 'fee' AND status IN ('venue_paid', 'settled')",
+      venueId,
+    ),
     paid_this_month: sumOf(
-      `SELECT COALESCE(SUM(gross_amount), 0) AS n FROM gig_invoices
-        WHERE venue_id = ? AND status IN ('venue_paid', 'settled') AND substr(date(venue_paid_at, '+330 minutes'), 1, 7) = ?`,
+      `SELECT COALESCE(SUM(gross_amount + artist_gst), 0) AS n FROM gig_invoices
+        WHERE venue_id = ? AND kind = 'fee' AND status IN ('venue_paid', 'settled') AND substr(date(venue_paid_at, '+330 minutes'), 1, 7) = ?`,
       venueId,
       month,
     ),

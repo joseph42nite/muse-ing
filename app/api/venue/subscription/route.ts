@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { forbidden, requireRole } from "@/lib/server/auth"
+import { requestOrigin } from "@/lib/server/respond"
 import {
   GRACE_DAYS,
   nextPeriod,
@@ -34,7 +35,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const user = await requireRole("venue")
   if (!user) return forbidden()
-  const r = await startSubscriptionPayment(user.id, process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin)
+  const r = await startSubscriptionPayment(user.id, requestOrigin(req))
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ id: r.id, payment_url: r.payment_url })
 }

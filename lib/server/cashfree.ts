@@ -19,7 +19,10 @@ function baseUrl() {
   return process.env.CASHFREE_ENV === "production" ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg"
 }
 
-async function call(path: string, init: RequestInit & { json?: unknown } = {}) {
+/** True when Cashfree keys are set (calls would reach Cashfree rather than throw CashfreeConfigError). */
+export const cashfreeConfigured = () => !!(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY)
+
+async function call(path: string, init: RequestInit & { json?: unknown; idempotencyKey?: string } = {}) {
   const { id, secret } = creds()
   const res = await fetch(`${baseUrl()}${path}`, {
     method: init.method ?? "GET",
@@ -28,6 +31,7 @@ async function call(path: string, init: RequestInit & { json?: unknown } = {}) {
       "x-api-version": API_VERSION,
       "x-client-id": id,
       "x-client-secret": secret,
+      ...(init.idempotencyKey ? { "x-idempotency-key": init.idempotencyKey } : {}),
     },
     body: init.json ? JSON.stringify(init.json) : undefined,
     cache: "no-store",
@@ -100,5 +104,50 @@ export function bookingStatusFor(linkStatus: string): "paid" | "failed" | "cance
       return "cancelled"
     default:
       return null
+  }
+}
+
+/* ── Easy Split vendors ──
+ * Each artist is registered once as a vendor with their bank account and PAN; after that a payment only
+ * names the vendor and its share (order_splits, or Split After Payment). Easy Split must be enabled on the
+ * Cashfree account first. Docs: https://www.cashfree.com/docs/api-reference/payments/previous/v2023-08-01/split/vendors/create
+ */
+export interface VendorInput {
+  vendorId: string // letters, digits and _ only
+  name: string
+  email: string
+  phone: string // 10 digits, no +91
+  bank: { account_number: string; account_holder: string; ifsc: string }
+  upi?: { vpa: string; account_holder: string } | null
+  kyc: { account_type: "INDIVIDUAL" | "BUSINESS"; business_type: string; pan: string; gst?: string | null }
+}
+
+export interface Vendor {
+  vendor_id: string
+  status: string // e.g. IN_BENE_CREATION, ACTIVE, BLOCKED
+}
+
+const vendorBody = (v: VendorInput) => ({
+  name: v.name.replace(/[^a-zA-Z0-9 ./&-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100),
+  email: v.email,
+  phone: v.phone,
+  verify_account: true, // Cashfree checks the account and the name on it
+  dashboard_access: false,
+  bank: v.bank,
+  ...(v.upi ? { upi: v.upi } : {}),
+  kyc_details: { account_type: v.kyc.account_type, business_type: v.kyc.business_type, pan: v.kyc.pan, ...(v.kyc.gst ? { gst: v.kyc.gst } : {}) },
+})
+
+/** Creates the vendor, or updates it when one with this id already exists (an artist re-verified). */
+export async function upsertVendor(v: VendorInput): Promise<Vendor> {
+  try {
+    return await call("/easy-split/vendors", {
+      method: "POST",
+      json: { vendor_id: v.vendorId, status: "ACTIVE", ...vendorBody(v) },
+      idempotencyKey: crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"),
+    })
+  } catch (e) {
+    if (!(e instanceof Error) || !/exist/i.test(e.message)) throw e
+    return call(`/easy-split/vendors/${encodeURIComponent(v.vendorId)}`, { method: "PATCH", json: { status: "ACTIVE", ...vendorBody(v) } })
   }
 }

@@ -99,16 +99,31 @@ Sessions are per host, so a venue signed in on muse-ing.in signs in again on ven
 
 ## Gig invoices and settlement
 
-1. After the gig, the artist raises an invoice to the venue from Money (amount = the gig's fee, `events.artist_fee`). The artist only ever sees what they'll receive.
-2. The venue sees it under Artist invoices with the account to pay (Admin → Settings → Account venues pay into), pays, and enters the UTR.
-3. Admin → Invoices → Received: confirms the money arrived and raises our commission invoice (`HYP/<FY>/0001`) to the artist.
-4. Admin pays the artist the fee less commission (20% by default, GST on top once a GSTIN is set) and records the UTR → Pay artist. The gig's fee is marked Paid.
+Each gig is one of two kinds (Admin → event → How the artist is paid):
 
-Tips carry their own fee (5% by default, GST included); dedications and tickets keep the platform fee. Follow taps on the live page are counted for the artist (taps, not confirmed Instagram follows). Venues see upvotes, requests, dedication counts and follows per gig, never tips.
+- **Paid in full by the venue** (fixed fee, the default):
+  1. After the gig, the artist raises an invoice to the venue from Money (amount = the gig's fee, `events.artist_fee`, plus 18% GST if the artist gave a GSTIN). The artist only ever sees what they'll receive.
+  2. The venue sees it under Artist invoices with the account to pay (Admin → Settings → Account venues pay into), pays, and enters the UTR.
+  3. Admin → Invoices → Received confirms the money arrived and raises our commission invoice (`HYP/<FY>/0001`) to the artist. If the venue deducted TDS, tick "The venue deducted TDS" and enter the amount and section. TDS is credited to the artist's PAN, so it comes off their payout, and the artist sees it on that invoice.
+  4. Admin pays the artist and records the UTR under Pay artist. The gig's fee is marked Paid.
+  - Or the venue presses **Pay online** and pays through Cashfree (UPI, netbanking or card). When Cashfree reports it paid, the invoice is marked received with no UTR to type, and our commission invoice is raised. Admin → Venues → edit → "Online payment fee (%)" adds our fee on top for that venue (GST included; empty = none). Bank transfer never carries the fee. Admin → Invoices shows "Paid online" with the fee.
+- **Ticketed:** the artist gets the gig's paid ticket sales, less commission. After the gig they press "Ask for payout". There's no venue invoice: it goes straight to step 4.
+
+Commission is taken from the gig's own setting first, then the artist's (Admin → Artists → edit → Commission), then the default in Settings (20%). GST on the commission works the same way. "Auto" adds 18% only once our GSTIN is set. The rate is fixed when the invoice is raised.
+
+Tips carry their own fee (5% by default, GST included). Dedications and tickets keep the platform fee. Follow taps on the live page are counted for the artist; these are taps, not confirmed Instagram follows. Venues see upvotes, requests, dedication counts and follows per gig, never tips.
+
+## Artist verification (KYC) and Cashfree
+
+After their payout details, artists see "Get verified": legal name, paid as (individual, band or company), PAN, mobile, address, GSTIN if registered, tax residency, and the agreement that lets us invoice and collect for them. They can skip it for now, but they can't raise invoices until it's approved. PAN is encrypted like the bank details.
+
+Admin → Artists → the Verified column (To review / Verified / Sent back) opens the details in full. Approve, or Send back with a note the artist sees. Changing bank or KYC details after approval sends the artist back to To review.
+
+With Cashfree keys set, approval also registers the artist once as a Cashfree Easy Split vendor (`muse_<artist id>`, with their bank account, UPI and PAN). If Cashfree refuses, the approval stands, the error shows on the badge, and "Retry Cashfree" tries again. Easy Split must be enabled on the Cashfree account first. Payments don't use the vendors yet: splitting tips and tickets at checkout is the next step.
 
 ## End-to-end tests
 
-`npm run test:e2e` clicks through the whole flow above (audience → artist → venue on venue.localhost → admin on admin.localhost) in Chromium. It starts its own dev server on port 3100 with a fresh demo database in `e2e/.tmp` and builds into `.next-e2e`, so it can run beside your dev server. Add `--headed` to watch or `--ui` to step through. The first run after `npm i` needs `npx playwright install chromium`.
+`npm run test:e2e` clicks through the whole flow above (audience → artist verification and admin approval → invoice → venue on venue.localhost → admin on admin.localhost, with a TDS deduction) in Chromium. It starts its own dev server on port 3100 with a fresh demo database in `e2e/.tmp` and builds into `.next-e2e`, so it can run beside your dev server. Add `--headed` to watch or `--ui` to step through. The first run after `npm i` needs `npx playwright install chromium`.
 
 Subscriptions: Admin → Venues sets each venue's price per month, quarter or year (before GST; 0 = free) and the paid-until day. Venues pay in advance from Billing through Cashfree. After the paid time runs out there are 7 days of warnings, then the portal locks to Billing and tonight's door list. GST (18%) is added only once Muse-ing's GSTIN is set in Admin → Settings.
 

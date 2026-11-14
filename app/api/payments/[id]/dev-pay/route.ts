@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server"
 import { get } from "@/lib/server/db"
 import { settleGatewayPayment } from "@/lib/server/gateway-payments"
+import { settleInvoicePayment } from "@/lib/server/invoice-payments"
 
 // Development only: stands in for the Cashfree checkout when no Cashfree keys are set, marking the
-// payment paid and sending the audience back to the live page as Cashfree would.
+// payment paid and sending the payer back as Cashfree would (the audience to the live page, a venue to its invoices).
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (process.env.NODE_ENV === "production") return NextResponse.json({ error: "Not found." }, { status: 404 })
   const { id } = await params
+  // A venue paying an invoice online: back to its invoices page, as Cashfree's return link would.
+  if (get("SELECT 1 FROM invoice_payments WHERE id = ?", id)) {
+    settleInvoicePayment(id, "PAID")
+    return NextResponse.redirect(`${new URL(req.url).origin}/venue/invoices?payment=${id}`)
+  }
   const p = get<{ event_id: string | null }>("SELECT event_id FROM gateway_payments WHERE id = ?", id)
   if (!p) return NextResponse.json({ error: "Payment not found." }, { status: 404 })
   settleGatewayPayment(id, "PAID")

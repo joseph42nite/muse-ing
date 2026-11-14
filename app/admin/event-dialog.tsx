@@ -19,6 +19,9 @@ export interface EditableEvent {
   artist_fee?: number | null
   advance_paid?: number | null
   fee_status?: string | null
+  gig_type?: string | null
+  commission_percent?: number | null
+  commission_gst?: number | null
 }
 
 interface Pickers {
@@ -38,6 +41,9 @@ const blank = {
   advance_paid: "",
   fee_status: "",
   is_listed: "1",
+  gig_type: "fee",
+  commission_percent: "",
+  commission_gst: "",
 }
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v))
 
@@ -78,6 +84,9 @@ export function EventDialog({
             advance_paid: num(event.advance_paid),
             fee_status: event.fee_status ?? "",
             is_listed: event.is_listed === 0 ? "0" : "1",
+            gig_type: event.gig_type === "ticketed" ? "ticketed" : "fee",
+            commission_percent: num(event.commission_percent),
+            commission_gst: event.commission_gst == null ? "" : String(event.commission_gst),
           }
         : { ...blank, ...(JSON.parse(defaultsKey) as Partial<typeof blank>) },
     )
@@ -174,8 +183,33 @@ export function EventDialog({
           </Field>
           <div className="space-y-4 border-t border-white/10 pt-4">
             <p className="micro text-[#F4EFE6]/55">Artist payment</p>
+            <Field
+              label="How the artist is paid"
+              hint={
+                f.gig_type === "ticketed"
+                  ? "The artist gets the ticket sales, less our commission. No invoice to the venue."
+                  : "The venue pays a fixed fee: the artist invoices it after the gig and the venue pays us."
+              }
+            >
+              <select className="admin-field" value={f.gig_type} onChange={set("gig_type")}>
+                <option value="fee">Paid in full by the venue (fixed fee)</option>
+                <option value="ticketed">Ticketed (artist gets ticket sales)</option>
+              </select>
+            </Field>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Our commission (%)" hint="Empty: the artist's rate, else the default in Settings">
+                <input type="number" min="0" max="50" step="0.5" className="admin-field" value={f.commission_percent} onChange={set("commission_percent")} placeholder="Default" />
+              </Field>
+              <Field label="GST on our commission" hint="Auto adds 18% once our GSTIN is set">
+                <select className="admin-field" value={f.commission_gst} onChange={set("commission_gst")}>
+                  <option value="">Auto (artist&apos;s setting)</option>
+                  <option value="1">Yes, add 18%</option>
+                  <option value="0">No GST</option>
+                </select>
+              </Field>
+            </div>
             <div className="grid gap-5 sm:grid-cols-3">
-              <Field label="Fee (₹)">
+              <Field label={f.gig_type === "ticketed" ? "Guarantee (₹)" : "Fee (₹)"} hint={f.gig_type === "ticketed" ? "Not invoiced; for your records" : undefined}>
                 <input type="number" min="0" step="1" className="admin-field" value={f.artist_fee} onChange={set("artist_fee")} />
               </Field>
               <Field label="Advance (₹)">

@@ -54,4 +54,4 @@ export function unseal(v: string | null | undefined): string | null {
 }
 
 /** The users columns kept encrypted. */
-export const SEALED_COLUMNS = ["upi_id", "account_number", "bank_details"] as const
+export const SEALED_COLUMNS = ["upi_id", "account_number", "bank_details", "pan"] as const

@@ -4,13 +4,28 @@
     {
       "name": "muse-ing-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "muse-ing-attach",
       "url": "http://localhost:3000",
       "port": 3000
+    },
+    {
+      "name": "muse-ing-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3200"
+      ],
+      "port": 3200
     }
   ]
 }

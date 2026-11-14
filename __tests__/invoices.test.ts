@@ -12,7 +12,23 @@ process.env.SEED_DEMO_DATA = "true"
 
 import { get, run } from "../lib/server/db"
 import * as inv from "../lib/server/invoices"
+import * as kyc from "../lib/server/kyc"
 import { setGstin, tipFeeFor, gstInside } from "../lib/server/settings"
+import { savePayoutDetails } from "../lib/server/payout-details"
+import * as online from "../lib/server/invoice-payments"
+
+delete process.env.CASHFREE_APP_ID
+delete process.env.CASHFREE_SECRET_KEY
+
+const ARJUN_KYC = {
+  legal_name: "Arjun Mehta",
+  entity_type: "individual",
+  pan: "ABCPM1234K",
+  billing_address: "12 Indiranagar 100 Feet Road, Bengaluru 560038",
+  phone: "9876543210",
+  tax_resident: true,
+  agreement: true,
+}
 
 const ARJUN = { id: "artist-arjun-01", role: "artist" }
 const MAYA = { id: "artist-maya-02", role: "artist" }
@@ -27,6 +43,10 @@ describe("fee maths", () => {
     expect(inv.splitFee(10000, 20, false)).toMatchObject({ commission: 2000, commission_gst: 0, net_payout: 8000 })
     expect(inv.splitFee(10000, 20, true)).toMatchObject({ commission: 2000, commission_gst: 360, net_payout: 7640 })
   })
+  it("passes the artist's GST through and takes the venue's TDS off the payout", () => {
+    // Fee 10,000 + artist GST 1,800; we keep 2,000; venue deducted 1,000 TDS.
+    expect(inv.splitFee(10000, 20, false, 1800, 1000)).toMatchObject({ net_payout: 8800, artist_gst: 1800, tds_amount: 1000 })
+  })
   it("takes 5% of tips with GST inside it", () => {
     expect(tipFeeFor(100, 5)).toBe(5)
     expect(gstInside(5, true)).toBe(0.76)
@@ -36,6 +56,40 @@ describe("fee maths", () => {
     expect(inv.financialYear("2026-11-13")).toBe("2026-27")
     expect(inv.financialYear("2027-03-31")).toBe("2026-27")
     expect(inv.financialYear("2027-04-01")).toBe("2027-28")
+  })
+})
+
+describe("verification", () => {
+  it("checks the PAN, GSTIN and agreement", () => {
+    expect(kyc.kycStatus(ARJUN.id)).toBe("none")
+    expect(kyc.submitKyc(ARJUN.id, { ...ARJUN_KYC, pan: "ABCDE12345" })).toMatchObject({ ok: false })
+    expect(kyc.submitKyc(ARJUN.id, { ...ARJUN_KYC, pan: "ABCFM1234K" })).toMatchObject({ ok: false }) // a firm's PAN as an individual
+    expect(kyc.submitKyc(ARJUN.id, { ...ARJUN_KYC, gst_registered: true, gstin: "29ABCDE1234F1Z5" })).toMatchObject({ ok: false }) // other PAN
+    expect(kyc.submitKyc(ARJUN.id, { ...ARJUN_KYC, agreement: false })).toMatchObject({ ok: false })
+    expect(kyc.submitKyc(ARJUN.id, ARJUN_KYC).ok).toBe(true)
+    expect(kyc.kycSummary(ARJUN.id)).toMatchObject({ status: "submitted", pan: "ABCPM••••K", agreement_accepted: true })
+    // Stored encrypted.
+    expect(get("SELECT pan FROM users WHERE id = ?", ARJUN.id).pan).toMatch(/^enc:v1:/)
+  })
+
+  it("can't invoice until approved; a rejection carries a note", async () => {
+    run("UPDATE events SET date = ? WHERE id = ?", new Date().toISOString(), TONIGHT)
+    expect(inv.raiseInvoice(ARJUN, TONIGHT)).toMatchObject({ ok: false, status: 409 })
+    expect(kyc.rejectKyc(ARJUN.id, "")).toMatchObject({ ok: false })
+    expect(kyc.rejectKyc(ARJUN.id, "PAN name doesn't match").ok).toBe(true)
+    expect(kyc.kycSummary(ARJUN.id)).toMatchObject({ status: "rejected", note: "PAN name doesn't match" })
+    expect(kyc.submitKyc(ARJUN.id, { ...ARJUN_KYC, pan: "" }).ok).toBe(true) // PAN kept
+    const r = await kyc.approveKyc(ARJUN.id)
+    expect(r).toMatchObject({ ok: true })
+    if (r.ok) expect(r.vendor).toMatch(/Cashfree isn't set up/)
+    expect(kyc.isVerified(ARJUN.id)).toBe(true)
+  })
+
+  it("a new bank account after approval goes back for review", async () => {
+    expect(savePayoutDetails(ARJUN.id, { payee_name: "Arjun Mehta", ifsc_code: "HDFC0000142", account_number: "50100482919999", confirm_account_number: "50100482919999" }).ok).toBe(true)
+    expect(kyc.kycStatus(ARJUN.id)).toBe("submitted")
+    await kyc.approveKyc(ARJUN.id)
+    expect(kyc.isVerified(ARJUN.id)).toBe(true)
   })
 })
 
@@ -81,6 +135,7 @@ describe("invoice flow", () => {
     expect(inv.reportVenuePayment(VENUE, id, "12")).toMatchObject({ ok: false, status: 400 })
     expect(inv.reportVenuePayment(VENUE, id, "UTR123456").ok).toBe(true)
     expect(inv.settleInvoice(id, "PAYOUT1234")).toMatchObject({ ok: false, status: 409 })
+    expect(inv.confirmVenuePayment(id, { tds_amount: 2500 })).toMatchObject({ ok: false }) // over 20% of the fee
 
     const c = inv.confirmVenuePayment(id)
     expect(c).toMatchObject({ ok: true })
@@ -96,14 +151,131 @@ describe("invoice flow", () => {
     expect(inv.voidInvoice(id)).toMatchObject({ ok: false })
   })
 
+  it("notes TDS the venue deducted and takes it off the artist's payout", () => {
+    run("UPDATE events SET date = ?, fee_status = 'Pending' WHERE id = ?", new Date().toISOString(), "gig-arjun-saturday")
+    const r = inv.raiseInvoice(ARJUN, "gig-arjun-saturday") // ₹12,000
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const c = inv.confirmVenuePayment(r.id, { ref: "UTR987654", tds_amount: 1200, tds_section: "194J", tds_note: "16A to follow" })
+    expect(c.ok).toBe(true)
+    const row = get("SELECT * FROM gig_invoices WHERE id = ?", r.id)
+    expect(row).toMatchObject({ tds_amount: 1200, tds_section: "194J", amount_received: 10800, net_payout: 12000 - 2400 - 1200 })
+    const a = inv.artistInvoices(ARJUN.id).find((i) => i.id === r.id)!
+    expect(a).toMatchObject({ you_receive: 8400, tds_deducted: 1200 })
+    // Ticket payouts and TDS notes stay off the venue's screen; it sees what it was billed.
+    expect(inv.venueInvoices(VENUE).find((i) => i.id === r.id)).toMatchObject({ amount: 12000 })
+  })
+
   it("locks the commission rate at raising time", () => {
     setGstin("29ABCDE1234F1Z5")
     run("UPDATE events SET date = ? WHERE id = ?", new Date().toISOString(), NEXT_WEEK)
     const r = inv.raiseInvoice(ARJUN, NEXT_WEEK)
     expect(r.ok).toBe(true)
-    if (r.ok) expect(r.number).toMatch(/\/002$/)
+    if (r.ok) expect(r.number).toMatch(/\/003$/)
     expect(inv.artistInvoices(ARJUN.id).find((i) => i.event_id === NEXT_WEEK)?.you_receive).toBe(8000 - 1600 - 288)
     setGstin(null)
+  })
+})
+
+describe("commission per artist and per gig, GST, and ticketed gigs", () => {
+  const MAYA_GIG = "gig-bandra-tonight"
+  const setup = async () => {
+    run("UPDATE users SET payee_name = 'Maya Sen', upi_id = 'maya@ybl', account_number = '123456789012', ifsc_code = 'SBIN0001234' WHERE id = ?", MAYA.id)
+    expect(kyc.submitKyc(MAYA.id, { ...ARJUN_KYC, legal_name: "Maya Sen", pan: "ABCPS1234L", gst_registered: true, gstin: "27ABCPS1234L1Z2" }).ok).toBe(true)
+    await kyc.approveKyc(MAYA.id)
+    run("UPDATE events SET date = ?, venue_id = ?, artist_fee = 20000, fee_status = 'Pending' WHERE id = ?", new Date().toISOString(), VENUE, MAYA_GIG)
+  }
+
+  it("uses the gig's rate over the artist's over the default", async () => {
+    await setup()
+    run("UPDATE users SET commission_percent = 15, commission_gst = 0 WHERE id = ?", MAYA.id)
+    expect(inv.commissionFor(MAYA_GIG)).toEqual({ percent: 15, gst: false })
+    run("UPDATE events SET commission_percent = 10, commission_gst = 1 WHERE id = ?", MAYA_GIG)
+    expect(inv.commissionFor(MAYA_GIG)).toEqual({ percent: 10, gst: true })
+  })
+
+  it("adds a GST-registered artist's GST to the venue's bill and passes it on", () => {
+    const r = inv.raiseInvoice(MAYA, MAYA_GIG)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const row = get("SELECT * FROM gig_invoices WHERE id = ?", r.id)
+    // 20,000 + 3,600 artist GST; commission 10% = 2,000 + 360 GST on it.
+    expect(row).toMatchObject({ gross_amount: 20000, artist_gst: 3600, commission: 2000, commission_gst: 360, net_payout: 21240 })
+    expect(inv.venueInvoices(VENUE).find((i) => i.id === r.id)).toMatchObject({ amount: 23600, fee: 20000, gst: 3600 })
+    inv.voidInvoice(r.id)
+  })
+
+  it("pays a ticketed gig's artist from ticket sales, with no venue invoice", () => {
+    run("UPDATE events SET gig_type = 'ticketed' WHERE id = ?", MAYA_GIG)
+    expect(inv.invoiceableGigs(MAYA.id)).toEqual([])
+    expect(inv.raiseInvoice(MAYA, MAYA_GIG)).toMatchObject({ ok: false, status: 409 }) // no tickets yet
+    run(
+      `INSERT INTO audience_bookings (id, event_id, name, phone, num_people, total_amount, payment_status) VALUES
+        ('bk-e2e-1', ?, 'A', '9000000001', 2, 1398, 'paid'), ('bk-e2e-2', ?, 'B', '9000000002', 1, 699, 'paid'), ('bk-e2e-3', ?, 'C', '9000000003', 1, 699, 'pending')`,
+      MAYA_GIG, MAYA_GIG, MAYA_GIG,
+    )
+    expect(inv.invoiceableGigs(MAYA.id)).toMatchObject([{ id: MAYA_GIG, kind: "ticketed", tickets_sold: 3, you_receive: 2097 - 209.7 - 37.75 }])
+    const r = inv.raiseInvoice(MAYA, MAYA_GIG)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const row = get("SELECT * FROM gig_invoices WHERE id = ?", r.id)
+    // Already collected by us: straight to payout, our commission invoice raised, no artist GST on tickets.
+    expect(row).toMatchObject({ kind: "ticketed", status: "venue_paid", gross_amount: 2097, artist_gst: 0, tickets_sold: 3 })
+    expect(row.commission_invoice_number).toMatch(/^HYP\//)
+    expect(inv.venueInvoices(VENUE).some((i) => i.id === r.id)).toBe(false)
+    expect(inv.settleInvoice(r.id, "PAYOUT5678").ok).toBe(true)
+  })
+})
+
+describe("venues paying invoices online", () => {
+  it("adds the venue's fee on top, and paid marks the invoice received", async () => {
+    // A fresh fee invoice: Arjun's next-week gig moved to today with a new fee.
+    run("UPDATE events SET date = ?, artist_fee = 5000, fee_status = 'Pending', gig_type = 'fee' WHERE id = ?", new Date().toISOString(), "gig-arjun-friday-next")
+    run("UPDATE gig_invoices SET status = 'void' WHERE event_id = ? AND status = 'raised'", "gig-arjun-friday-next")
+    run("DELETE FROM gig_invoices WHERE event_id = ? AND status <> 'void'", "gig-arjun-friday-next")
+    const r = inv.raiseInvoice(ARJUN, "gig-arjun-friday-next")
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+
+    expect(online.onlineQuote(VENUE, 5000)).toEqual({ amount: 5000, fee_percent: 0, fee: 0, total: 5000 }) // none by default
+    run("UPDATE users SET online_fee_percent = 2 WHERE id = ?", VENUE)
+    expect(online.onlineQuote(VENUE, 5000)).toEqual({ amount: 5000, fee_percent: 2, fee: 100, total: 5100 })
+
+    expect(await online.startInvoicePayment("someone-else", r.id, "http://x")).toMatchObject({ ok: false, status: 404 })
+    const p = await online.startInvoicePayment(VENUE, r.id, "http://x")
+    expect(p).toMatchObject({ ok: true })
+    if (!p.ok) return
+    expect(p.payment_url).toContain("/dev-pay") // no Cashfree keys in tests
+    // A second tap reuses the same link.
+    expect(await online.startInvoicePayment(VENUE, r.id, "http://x")).toMatchObject({ id: p.id })
+    expect(get("SELECT total, fee FROM invoice_payments WHERE id = ?", p.id)).toEqual({ total: 5100, fee: 100 })
+
+    expect(online.settleInvoicePayment(p.id, "PAID")).toBe("paid")
+    const row = get("SELECT * FROM gig_invoices WHERE id = ?", r.id)
+    expect(row.status).toBe("venue_paid")
+    expect(row.commission_invoice_number).toMatch(/^HYP\//)
+    expect(row.venue_payment_ref).toBe(`Cashfree ${p.id}`)
+    expect(inv.venueInvoices(VENUE).find((i) => i.id === r.id)).toMatchObject({ status: "paid", paid_online: true, amount: 5000 })
+    expect(online.paidOnline([r.id]).get(r.id)).toEqual({ total: 5100, fee: 100 })
+
+    // Cashfree retries the webhook: nothing changes.
+    const number = row.commission_invoice_number
+    expect(online.settleInvoicePayment(p.id, "PAID")).toBe("paid")
+    expect(get("SELECT commission_invoice_number AS n FROM gig_invoices WHERE id = ?", r.id).n).toBe(number)
+    expect(await online.startInvoicePayment(VENUE, r.id, "http://x")).toMatchObject({ ok: false, status: 409 })
+    run("UPDATE users SET online_fee_percent = NULL WHERE id = ?", VENUE)
+  })
+
+  it("an abandoned checkout leaves the invoice to pay", async () => {
+    run("UPDATE events SET date = ?, fee_status = 'Pending' WHERE id = ?", new Date().toISOString(), "gig-arjun-saturday")
+    const open = get<{ id: string }>("SELECT id FROM gig_invoices WHERE event_id = ? AND status <> 'void'", "gig-arjun-saturday")
+    if (open) run("UPDATE gig_invoices SET status = 'void' WHERE id = ?", open.id)
+    const r = inv.raiseInvoice(ARJUN, "gig-arjun-saturday")
+    if (!r.ok) throw new Error(r.error)
+    const p = await online.startInvoicePayment(VENUE, r.id, "http://x")
+    if (!p.ok) throw new Error(p.error)
+    expect(online.settleInvoicePayment(p.id, "EXPIRED")).toBe("failed")
+    expect(get("SELECT status FROM gig_invoices WHERE id = ?", r.id).status).toBe("raised")
   })
 })
 
