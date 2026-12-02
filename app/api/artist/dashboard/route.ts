@@ -1,5 +1,6 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
+import { ensureArtistSlugs, urlList } from "@/lib/server/artists"
 import { all, get, run, transaction } from "@/lib/server/db"
 import { requireRole } from "@/lib/server/auth"
 import { normalizeInstagramHandle } from "@/lib/server/format"
@@ -32,9 +33,10 @@ export async function GET(req: Request) {
   const requestedEventId = url.searchParams.get("eventId")?.trim()
 
   const sessionUser = await requireRole("artist", "admin")
+  if (sessionUser?.role === "artist") ensureArtistSlugs()
   const artist = sessionUser
     ? get<any>(
-          `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio
+          `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos
              FROM users WHERE id = ?`,
           sessionUser.id
         )
@@ -322,6 +324,10 @@ export async function POST(req: Request) {
     const instagramHandle = String(body.instagram_handle ?? "").trim()
     const avatarUrl = String(body.avatar_url ?? "").trim()
     const bio = String(body.bio ?? "").trim()
+    // Portfolio for the public landing page, one URL per line; left alone when not sent.
+    const list = (v: unknown) => (v === undefined ? undefined : urlList(String(v)).slice(0, 24).join("\n") || null)
+    const videos = list(body.portfolio_videos)
+    const photos = list(body.portfolio_photos)
 
     if (!name) {
       return NextResponse.json({ error: "Artist name cannot be empty." }, { status: 400 })
@@ -329,14 +335,11 @@ export async function POST(req: Request) {
 
     const formattedInsta = normalizeInstagramHandle(instagramHandle)
 
-    run(
-      `UPDATE users SET name = ?, instagram_handle = ?, avatar_url = ?, bio = ? WHERE id = ?`,
-      name,
-      formattedInsta,
-      avatarUrl || null,
-      bio || null,
-      sessionUser.id
-    )
+    const sets = ["name = ?", "instagram_handle = ?", "avatar_url = ?", "bio = ?"]
+    const params: unknown[] = [name, formattedInsta, avatarUrl || null, bio || null]
+    if (videos !== undefined) sets.push("portfolio_videos = ?"), params.push(videos)
+    if (photos !== undefined) sets.push("portfolio_photos = ?"), params.push(photos)
+    run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)
 
     return NextResponse.json({ ok: true })
   }

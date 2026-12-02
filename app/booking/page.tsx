@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next"
-import Link from "next/link"
 import { Suspense } from "react"
 import Footer from "@/components/monkey/footer"
+import SiteHeader from "@/components/site-header"
 import { LEGAL } from "@/lib/legal"
 import BookingForm from "./booking-form"
 
@@ -22,15 +22,7 @@ export default function BookingPage() {
           className="pointer-events-none absolute inset-x-0 top-0 h-[70vh] bg-[radial-gradient(90%_70%_at_50%_0%,rgba(90,9,16,0.55)_0%,rgba(26,5,7,0.3)_45%,transparent_100%)]"
         />
 
-        <header className="relative z-10 flex items-center justify-between px-5 pt-7 sm:px-8 sm:pt-10">
-          <Link href="/" aria-label="Muse-ing home" className="logo-mark text-4xl leading-none text-[#F4EFE6] sm:text-5xl">
-            m<span className="text-[#F4EFE6]/45">-</span>
-          </Link>
-          <nav aria-label="Primary" className="flex items-center gap-2">
-            <Link href="/" className="pill-dark micro">Home</Link>
-            <Link href="/events" className="pill-dark micro max-sm:hidden">Gigs</Link>
-          </nav>
-        </header>
+        <SiteHeader />
 
         <div className="relative z-10 mx-auto grid max-w-5xl gap-14 px-5 pb-24 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[1fr_1.15fr] lg:gap-20">
           <section>

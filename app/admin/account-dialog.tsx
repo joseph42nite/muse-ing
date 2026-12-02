@@ -39,6 +39,21 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
       ],
     },
     {
+      title: "Landing page",
+      fields: [
+        { key: "avatar_url", label: "Photo URL", type: "url", wide: true },
+        {
+          key: "portfolio_videos",
+          label: "Videos",
+          type: "textarea",
+          wide: true,
+          placeholder: "https://www.youtube.com/watch?v=…",
+          hint: "One link per line. YouTube links play on the page; others show as links.",
+        },
+        { key: "portfolio_photos", label: "Photos", type: "textarea", wide: true, placeholder: "https://…/photo.jpg", hint: "One image URL per line." },
+      ],
+    },
+    {
       title: "Roster",
       fields: [
         { key: "average_fee", label: "Average fee (₹)", type: "number" },

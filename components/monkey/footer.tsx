@@ -17,6 +17,7 @@ const COLUMNS = [
   {
     title: "Artists",
     links: [
+      { label: "Our artists", href: "/artists" },
       { label: "Artist login", href: "/login" },
       { label: "Join as artist", to: 1 },
     ],

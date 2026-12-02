@@ -362,6 +362,10 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     category: ["text", 160],
     city: ["text", 60],
     instruments: ["text", 200],
+    // Public landing page (/artists/<slug>): photo and portfolio, one URL per line
+    avatar_url: ["text", 500],
+    portfolio_videos: ["text", 3000],
+    portfolio_photos: ["text", 3000],
     rating: ["int"],
     reliability_score: ["num"],
     average_fee: ["num"],

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { BOOKING_TYPES } from "@/lib/booking"
+import { get } from "@/lib/server/db"
 
 // Booking-form enquiries are filed as leads in the Hyphening ops portal. The form posts here and we
 // forward server-side, so the browser never has to talk to the ops host (no CORS) and the portal
@@ -42,19 +43,29 @@ export async function POST(req: Request) {
     }
   }
 
+  // From an artist's landing page: name the artist (looked up here, not taken from the browser).
+  const artistId = str(body.artistId, 64)
+  const artist = artistId
+    ? get<{ id: string; name: string; slug: string | null }>("SELECT id, name, slug FROM users WHERE id = ? AND role = 'artist'", artistId)
+    : undefined
+  const type = (BOOKING_TYPES as readonly string[]).includes(bookingType) ? bookingType : "Booking enquiry"
+
   const payload = {
     name,
     phone,
     email: email || undefined,
     source: "form",
     platform: "Other",
-    service: (BOOKING_TYPES as readonly string[]).includes(bookingType) ? bookingType : "Booking enquiry",
+    service: artist ? `Book ${artist.name}: ${type}` : type,
     campaign_name: tracking.utm_campaign || undefined,
     page_url: str(body.pageUrl, 500) || undefined,
     ...tracking,
     additional_data: {
       site: "muse-ing",
-      form: "booking",
+      form: artist ? "artist-booking" : "booking",
+      artist: artist?.name ?? null,
+      artist_id: artist?.id ?? null,
+      artist_page: artist?.slug ? `/artists/${artist.slug}` : null,
       booking_type: bookingType || null,
       city: str(body.city, 80) || null,
       event_date: str(body.eventDate, 20) || null,

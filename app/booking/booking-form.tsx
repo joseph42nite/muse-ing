@@ -24,12 +24,19 @@ const EMPTY = {
 
 const BUDGETS = ["Under ₹25,000", "₹25,000 – ₹50,000", "₹50,000 – ₹1,00,000", "₹1,00,000 – ₹2,50,000", "Above ₹2,50,000", "Not sure yet"]
 
-/** The booking enquiry form. Posts to /api/public/leads, which files it in the ops portal. */
-export default function BookingForm() {
+// On an artist's page you're booking them, so joining the roster or hosting a gig night don't apply.
+const ARTIST_TYPES = BOOKING_TYPES.filter((b) => b !== "Join as an artist" && b !== "Reserve a table at a gig")
+
+/**
+ * The booking enquiry form. Posts to /api/public/leads, which files it in the ops portal.
+ * Given an artist (on /artists/<slug>), the enquiry is for booking them.
+ */
+export default function BookingForm({ artist }: { artist?: { id: string; name: string } }) {
   const params = useSearchParams()
+  const types: readonly string[] = artist ? ARTIST_TYPES : BOOKING_TYPES
   const [form, setForm] = useState(() => {
     const t = params.get("type")
-    const match = BOOKING_TYPES.find((b) => b.toLowerCase().includes((t || "").toLowerCase()))
+    const match = types.find((b) => b.toLowerCase().includes((t || "").toLowerCase()))
     return { ...EMPTY, bookingType: t && match ? match : EMPTY.bookingType }
   })
   const [sending, setSending] = useState(false)
@@ -58,7 +65,7 @@ export default function BookingForm() {
       const res = await fetch("/api/public/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, tracking, pageUrl: window.location.href }),
+        body: JSON.stringify({ ...form, artistId: artist?.id, tracking, pageUrl: window.location.href }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || "Could not send that.")
@@ -77,7 +84,8 @@ export default function BookingForm() {
         <div className="dots mx-auto w-fit"><i /></div>
         <p className="title-x mt-5 text-3xl sm:text-4xl">Thanks, {sent}</p>
         <p className="mx-auto mt-3 max-w-xs text-sm text-[#F4EFE6]/70">
-          We&rsquo;ve got your enquiry and will call or WhatsApp you within one working day.
+          We&rsquo;ve got your enquiry{artist ? ` for ${artist.name}` : ""} and will call or WhatsApp you within one
+          working day.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link href="/events" className="btn-light">See upcoming gigs</Link>
@@ -93,15 +101,17 @@ export default function BookingForm() {
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
       <div>
-        <h2 className="title-x text-2xl sm:text-3xl">Tell us about it</h2>
+        <h2 className="title-x text-2xl sm:text-3xl">{artist ? `Book ${artist.name}` : "Tell us about it"}</h2>
         <p className="mt-2 text-xs text-[#F4EFE6]/50">Fields marked * are required.</p>
       </div>
 
       <label className="block">
-        <span className={label}>I want to *</span>
+        <span className={label}>{artist ? "For *" : "I want to *"}</span>
         <select value={form.bookingType} onChange={(e) => set("bookingType", e.target.value)} className={`${field} bg-transparent`}>
-          {BOOKING_TYPES.map((b) => (
-            <option key={b} value={b} className="bg-[#14131a] text-white">{b}</option>
+          {types.map((b) => (
+            <option key={b} value={b} className="bg-[#14131a] text-white">
+              {artist ? b.replace(/^Book an artist for an? (.)/i, (_, c: string) => c.toUpperCase()) : b}
+            </option>
           ))}
         </select>
       </label>

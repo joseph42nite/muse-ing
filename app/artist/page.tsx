@@ -773,6 +773,8 @@ export default function ArtistDashboardPage() {
               instagram_handle: artist?.instagram_handle || "",
               avatar_url: artist?.avatar_url || "",
               bio: artist?.bio || "",
+              portfolio_videos: artist?.portfolio_videos || "",
+              portfolio_photos: artist?.portfolio_photos || "",
             })
             setProfileOpen(true)
           }}
@@ -1474,7 +1476,7 @@ export default function ArtistDashboardPage() {
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
         title="Profile"
-        description="What the room sees on your stage page."
+        description="What the room sees on your stage page, and what bookers see on your landing page."
         submitLabel="Save"
         onSubmit={async () => {
           await artistPost({ action: "update_profile", ...profile })
@@ -1495,6 +1497,22 @@ export default function ArtistDashboardPage() {
         <Field label="Bio">
           <textarea className="admin-field min-h-[70px] resize-y" value={profile.bio ?? ""} onChange={setP("bio")} />
         </Field>
+        <Field label="Videos (one link per line; YouTube links play on your page)">
+          <textarea
+            className="admin-field min-h-[70px] resize-y"
+            value={profile.portfolio_videos ?? ""}
+            onChange={setP("portfolio_videos")}
+            placeholder="https://www.youtube.com/watch?v=…"
+          />
+        </Field>
+        <Field label="Photos (one image URL per line)">
+          <textarea className="admin-field min-h-[70px] resize-y" value={profile.portfolio_photos ?? ""} onChange={setP("portfolio_photos")} />
+        </Field>
+        {artist?.slug && (
+          <a href={`/artists/${artist.slug}`} target="_blank" rel="noreferrer" className="micro text-[#F4EFE6]/60 underline underline-offset-4 hover:text-white">
+            View your booking page
+          </a>
+        )}
       </FormDialog>
 
       <FormDialog

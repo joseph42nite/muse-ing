@@ -415,10 +415,16 @@ const ADDED_COLUMNS = [
   "ALTER TABLE gig_invoices ADD COLUMN amount_received REAL",
   // Our fee when this venue pays an artist's invoice online (percent, GST included; empty or 0 = none).
   "ALTER TABLE users ADD COLUMN online_fee_percent REAL",
+  // Artist landing pages (/artists/<slug>): the page address, and portfolio videos and photos
+  // (one URL per line). Slugs are filled in from the name by lib/server/artists.ts.
+  "ALTER TABLE users ADD COLUMN slug TEXT",
+  "CREATE UNIQUE INDEX IF NOT EXISTS users_slug_idx ON users (slug)",
+  "ALTER TABLE users ADD COLUMN portfolio_videos TEXT",
+  "ALTER TABLE users ADD COLUMN portfolio_photos TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 20
+const SCHEMA_VERSION = 21
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

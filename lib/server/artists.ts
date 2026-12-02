@@ -1,0 +1,160 @@
+// Public artist landing pages (/artists and /artists/<slug>). Only profile details meant for the
+// public leave here: never fees, ratings, notes, contact details or payout data.
+import { all, get, run } from "@/lib/server/db"
+
+const NOT_CANCELLED = "COALESCE(e.fee_status, '') <> 'Cancelled'"
+
+export const slugify = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "artist"
+
+/** Gives every artist without a slug one made from their name (maya-sen, maya-sen-2, …). */
+export function ensureArtistSlugs() {
+  const missing = all<{ id: string; name: string }>(
+    "SELECT id, name FROM users WHERE role = 'artist' AND (slug IS NULL OR slug = '') ORDER BY created_at",
+  )
+  if (!missing.length) return
+  const taken = new Set(all<{ slug: string }>("SELECT slug FROM users WHERE slug IS NOT NULL").map((r) => r.slug))
+  for (const a of missing) {
+    const base = slugify(a.name)
+    let slug = base
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
+    taken.add(slug)
+    run("UPDATE users SET slug = ? WHERE id = ?", slug, a.id)
+  }
+}
+
+/** Splits a "one URL per line" field (commas work too) into http(s) URLs. */
+export const urlList = (v: string | null | undefined) =>
+  (v ?? "")
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter((s) => /^https?:\/\/\S+$/i.test(s))
+
+/** The YouTube video id in a watch, youtu.be, shorts or embed link; null for anything else. */
+export function youtubeId(url: string): string | null {
+  try {
+    const u = new URL(url)
+    const host = u.hostname.replace(/^www\.|^m\./, "")
+    let id: string | null = null
+    if (host === "youtu.be") id = u.pathname.slice(1)
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      id = u.searchParams.get("v") ?? u.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/)?.[1] ?? null
+    }
+    return id && /^[\w-]{11}$/.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+export interface ArtistCard {
+  id: string
+  slug: string
+  name: string
+  avatar_url: string | null
+  category: string | null
+  city: string | null
+  next_gig: string | null
+}
+
+export function listPublicArtists(): ArtistCard[] {
+  ensureArtistSlugs()
+  return all<ArtistCard>(
+    `SELECT u.id, u.slug, u.name, u.avatar_url, u.category, u.city,
+            (SELECT MIN(e.date) FROM events e
+              WHERE e.artist_id = u.id AND e.is_listed = 1 AND ${NOT_CANCELLED} AND e.date >= ?) AS next_gig
+       FROM users u
+      WHERE u.role = 'artist'
+      ORDER BY next_gig IS NULL, next_gig, u.name`,
+    new Date().toISOString(),
+  )
+}
+
+export interface ArtistProfile {
+  id: string
+  slug: string
+  name: string
+  bio: string | null
+  avatar_url: string | null
+  instagram_handle: string | null
+  category: string | null
+  city: string | null
+  instruments: string | null
+  performances: number
+  videos: { url: string; youtube: string | null }[]
+  photos: string[]
+  upcoming: { id: string; title: string; date: string; location_name: string | null; ticket_price: number }[]
+  songs: { title: string; artist: string | null }[]
+}
+
+export function artistBySlug(slug: string): ArtistProfile | null {
+  ensureArtistSlugs()
+  const a = get<{
+    id: string
+    slug: string
+    name: string
+    bio: string | null
+    avatar_url: string | null
+    instagram_handle: string | null
+    category: string | null
+    city: string | null
+    instruments: string | null
+    total_performances: number | null
+    portfolio_videos: string | null
+    portfolio_photos: string | null
+  }>(
+    `SELECT id, slug, name, bio, avatar_url, instagram_handle, category, city, instruments, total_performances,
+            portfolio_videos, portfolio_photos
+       FROM users WHERE role = 'artist' AND slug = ?`,
+    slug.toLowerCase(),
+  )
+  if (!a) return null
+
+  const played = get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM events e WHERE e.artist_id = ? AND ${NOT_CANCELLED} AND e.date < ?`,
+    a.id,
+    new Date().toISOString(),
+  )?.n ?? 0
+
+  const upcoming = all<ArtistProfile["upcoming"][number]>(
+    `SELECT e.id, e.title, e.date, e.location_name, e.ticket_price FROM events e
+      WHERE e.artist_id = ? AND e.is_listed = 1 AND ${NOT_CANCELLED} AND e.date >= ?
+      ORDER BY e.date LIMIT 6`,
+    a.id,
+    new Date().toISOString(),
+  )
+
+  // Their repertoire: songs from their own setlists first, then what rooms asked them for most.
+  const songs = all<{ title: string; artist: string | null }>(
+    `SELECT sr.song_title AS title, MAX(sr.original_artist) AS artist
+       FROM song_requests sr JOIN events e ON e.id = sr.event_id
+      WHERE e.artist_id = ? AND sr.status IN ('confirmed', 'playing', 'played')
+      GROUP BY LOWER(TRIM(sr.song_title))
+      ORDER BY MAX(sr.source_type = 'artist_playlist') DESC, COUNT(*) DESC, SUM(sr.upvotes) DESC
+      LIMIT 24`,
+    a.id,
+  )
+
+  return {
+    id: a.id,
+    slug: a.slug,
+    name: a.name,
+    bio: a.bio,
+    avatar_url: a.avatar_url,
+    instagram_handle: a.instagram_handle,
+    category: a.category,
+    city: a.city,
+    instruments: a.instruments,
+    performances: Math.max(a.total_performances ?? 0, played),
+    videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url) })),
+    photos: urlList(a.portfolio_photos),
+    upcoming,
+    songs,
+  }
+}
