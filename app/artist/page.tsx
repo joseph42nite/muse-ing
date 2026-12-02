@@ -1297,7 +1297,7 @@ export default function ArtistDashboardPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{g.title}</p>
                       <p className="truncate text-[12px] text-[#F4EFE6]/45">
-                        {showDate(g.date)}
+                        Performed {showDate(g.date)}
                         {g.venue_name ? ` · ${g.venue_name}` : ""}
                         {g.kind === "ticketed" ? ` · ${g.tickets_sold} ticket${g.tickets_sold === 1 ? "" : "s"} sold` : ""} · you&apos;ll receive {rupees(g.you_receive)}
                       </p>
@@ -1332,7 +1332,7 @@ export default function ArtistDashboardPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{i.gig_title}</p>
                       <p className="truncate text-[12px] text-[#F4EFE6]/45">
-                        {showDate(i.gig_date)} · {i.venue_name}
+                        Performed {showDate(i.gig_date)} · {i.venue_name}
                       </p>
                     </div>
                     <div className="text-right">

@@ -17,7 +17,7 @@ export const LEGAL = {
   jurisdiction: env(process.env.NEXT_PUBLIC_LEGAL_JURISDICTION, "Bengaluru, Karnataka"),
   hours: "Monday to Saturday, 10:00 to 19:00 IST",
   /** Date the policies last changed; bump it when you edit them */
-  updated: "9 November 2026",
+  updated: "1 December 2026",
 }
 
 export const POLICY_LINKS = [

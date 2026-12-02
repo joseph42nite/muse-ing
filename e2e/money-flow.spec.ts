@@ -196,9 +196,14 @@ test("venue signs in on venue.localhost, sees the gig and the invoice, never the
   await expect(venue.locator("main")).toContainText("50200012345678")
   await expect(venue.locator("main")).not.toContainText("₹8,000") // the artist's share stays private
   const invoice = venue.getByTestId("venue-invoice").filter({ hasText: "Arjun Mehta" })
-  await invoice.getByRole("button", { name: "I've paid this" }).click()
-  await invoice.getByLabel("Bank reference (UTR)").fill("HDFCN52026111300001")
-  await invoice.getByRole("button", { name: "Save" }).click()
+  await expect(invoice).toContainText(/performed \d{1,2} \w{3} \d{4}/)
+  // Tick the gig, then report one bank transfer for the selection.
+  await invoice.getByRole("checkbox").check()
+  const bar = venue.getByTestId("venue-pay-bar")
+  await expect(bar).toContainText("1 invoice · ₹10,000")
+  await bar.getByRole("button", { name: "I've paid by bank transfer" }).click()
+  await bar.getByLabel("Bank reference (UTR)").fill("HDFCN52026111300001")
+  await bar.getByRole("button", { name: "Save" }).click()
   await expect(invoice).toContainText("Payment sent · ref HDFCN52026111300001")
 })
 

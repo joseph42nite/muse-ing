@@ -277,6 +277,15 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
   settled_at TEXT
 );
 CREATE INDEX IF NOT EXISTS invoice_payments_invoice_idx ON invoice_payments (invoice_id, status);
+-- The invoices one online payment covers (a venue can pay several at once, e.g. last month's gigs).
+-- invoice_payments.invoice_id is the first of them.
+CREATE TABLE IF NOT EXISTS invoice_payment_items (
+  payment_id TEXT NOT NULL REFERENCES invoice_payments(id) ON DELETE CASCADE,
+  invoice_id TEXT NOT NULL REFERENCES gig_invoices(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,
+  PRIMARY KEY (payment_id, invoice_id)
+);
+CREATE INDEX IF NOT EXISTS invoice_payment_items_invoice_idx ON invoice_payment_items (invoice_id);
 
 -- One row per tap on the live page's Follow button (it then opens the artist's Instagram).
 -- Counts taps, not confirmed Instagram follows.
@@ -409,7 +418,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 19
+const SCHEMA_VERSION = 20
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
@@ -418,6 +427,11 @@ const DATA_MIGRATIONS: { id: string; sql: string }[] = [
     id: "2026-11-list-imported-gigs",
     sql: `UPDATE events SET is_listed = 1
            WHERE external_ref LIKE 'hyphening:gig:%' AND is_listed = 0 AND COALESCE(fee_status, '') <> 'Cancelled'`,
+  },
+  {
+    // Online invoice payments made before one payment could cover several invoices.
+    id: "2026-11-invoice-payment-items",
+    sql: "INSERT OR IGNORE INTO invoice_payment_items (payment_id, invoice_id, amount) SELECT id, invoice_id, amount FROM invoice_payments",
   },
   {
     // Starting platform fee on tickets, tips and dedications; the admin can change it in Settings.

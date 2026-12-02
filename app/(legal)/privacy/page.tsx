@@ -27,6 +27,11 @@ export default function PrivacyPage() {
           bank or UPI details needed to pay you.
         </li>
         <li>
+          <strong>Booking enquiries:</strong> the name, phone, email, event details and message you send through our
+          booking form, plus the page you sent it from and any campaign tags in its link (such as utm_source), so we
+          know which of our ads or posts brought you to us.
+        </li>
+        <li>
           <strong>Payments:</strong> the amount, status and reference of each transaction. Card, UPI PIN and bank
           login details are entered on Cashfree&rsquo;s secure pages and never reach us.
         </li>
@@ -42,6 +47,7 @@ export default function PrivacyPage() {
         <li>to process payments, refunds and payouts to artists and promoters;</li>
         <li>to show your requests and dedications to the artist during the gig;</li>
         <li>to send you messages about your booking, such as confirmations or event changes;</li>
+        <li>to reply to a booking enquiry by call, WhatsApp or email and put together a quote;</li>
         <li>to prevent fraud, keep the service secure and meet legal and tax obligations.</li>
       </ul>
       <p>We do not sell your personal data, and we do not use it for third-party advertising.</p>

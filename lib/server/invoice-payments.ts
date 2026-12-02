@@ -1,6 +1,7 @@
 // A venue paying an artist's invoice online through Cashfree, instead of a bank transfer.
 //
-// startInvoicePayment() makes an invoice_payments row and a Cashfree payment link for the invoice total plus
+// startInvoicePayment() makes an invoice_payments row (covering one or more invoices) and a Cashfree payment
+// link for their total plus
 // our online fee (Admin → Venues → Online payment fee, GST included; none by default). When Cashfree reports
 // the link paid (webhook, or the invoices page asking on return), settleInvoicePayment() marks the invoice
 // received exactly as Admin → Invoices → Received would: our commission invoice is raised and the artist's
@@ -46,15 +47,25 @@ const devSimulation = () => process.env.NODE_ENV !== "production"
 
 export type StartResult = { ok: true; id: string; payment_url: string } | { ok: false; error: string; status: number }
 
-/** Makes (or reuses) a Cashfree link for one of the venue's open invoices. */
-export async function startInvoicePayment(venueId: string, invoiceId: string, origin: string): Promise<StartResult> {
-  const inv = get<GigInvoice & { artist_name: string }>(
-    "SELECT i.*, a.name AS artist_name FROM gig_invoices i JOIN users a ON a.id = i.artist_id WHERE i.id = ? AND i.venue_id = ? AND i.kind = 'fee'",
-    invoiceId,
-    venueId,
-  )
-  if (!inv) return { ok: false, error: "Invoice not found.", status: 404 }
-  if (inv.status !== "raised") return { ok: false, error: "This invoice is already paid.", status: 409 }
+/**
+ * Makes (or reuses) one Cashfree link for one or more of the venue's open invoices, e.g. all of last
+ * month's gigs. Our fee is on the total.
+ */
+export async function startInvoicePayment(venueId: string, invoiceIds: string | string[], origin: string): Promise<StartResult> {
+  const ids = [...new Set((Array.isArray(invoiceIds) ? invoiceIds : [invoiceIds]).map(String).filter(Boolean))].sort()
+  if (!ids.length) return { ok: false, error: "Choose the invoices to pay.", status: 400 }
+  if (ids.length > 50) return { ok: false, error: "Pay up to 50 invoices at a time.", status: 400 }
+  const invs: (GigInvoice & { artist_name: string })[] = []
+  for (const id of ids) {
+    const inv = get<GigInvoice & { artist_name: string }>(
+      "SELECT i.*, a.name AS artist_name FROM gig_invoices i JOIN users a ON a.id = i.artist_id WHERE i.id = ? AND i.venue_id = ? AND i.kind = 'fee'",
+      id,
+      venueId,
+    )
+    if (!inv) return { ok: false, error: "Invoice not found.", status: 404 }
+    if (inv.status !== "raised") return { ok: false, error: `Invoice ${inv.number} is already paid.`, status: 409 }
+    invs.push(inv)
+  }
   const venue = get<{ name: string; email: string; phone: string | null; poc_phone: string | null }>(
     "SELECT name, email, phone, poc_phone FROM users WHERE id = ?",
     venueId,
@@ -62,28 +73,34 @@ export async function startInvoicePayment(venueId: string, invoiceId: string, or
   const phone = last10(venue.phone || venue.poc_phone || "")
   if (phone.length !== 10) return { ok: false, error: "Your venue has no phone number on file. Ask the Muse-ing team to add one.", status: 400 }
 
-  const q = onlineQuote(venueId, invoiceTotal(inv))
-  // A double tap, or coming back to pay, reuses the link made in the last hour for the same total.
-  const open = get<{ id: string; link_url: string | null; created_at: string }>(
-    `SELECT id, link_url, created_at FROM invoice_payments
-      WHERE invoice_id = ? AND status = 'created' AND total = ? ORDER BY created_at DESC LIMIT 1`,
-    inv.id,
+  const q = onlineQuote(venueId, round2(invs.reduce((n, i) => n + invoiceTotal(i), 0)))
+  // A double tap, or coming back to pay, reuses the link made in the last hour for the same invoices and total.
+  const key = ids.join(",")
+  const open = all<{ id: string; link_url: string | null; created_at: string; ids: string }>(
+    `SELECT p.id, p.link_url, p.created_at,
+            (SELECT group_concat(invoice_id, ',') FROM (SELECT invoice_id FROM invoice_payment_items WHERE payment_id = p.id ORDER BY invoice_id)) AS ids
+       FROM invoice_payments p WHERE p.venue_id = ? AND p.status = 'created' AND p.total = ? ORDER BY p.created_at DESC`,
+    venueId,
     q.total,
-  )
+  ).find((p) => p.ids === key)
   if (open?.link_url && Date.now() - Date.parse(open.created_at) < (LINK_MINUTES - 5) * 60e3) {
     return { ok: true, id: open.id, payment_url: open.link_url }
   }
 
   const id = `ivp_${crypto.randomUUID().replace(/-/g, "")}`
-  run(
-    "INSERT INTO invoice_payments (id, invoice_id, venue_id, amount, fee_percent, fee, total) VALUES (?,?,?,?,?,?,?)",
-    id, inv.id, venueId, q.amount, q.fee_percent, q.fee, q.total,
-  )
+  transaction(() => {
+    run(
+      "INSERT INTO invoice_payments (id, invoice_id, venue_id, amount, fee_percent, fee, total) VALUES (?,?,?,?,?,?,?)",
+      id, ids[0], venueId, q.amount, q.fee_percent, q.fee, q.total,
+    )
+    for (const inv of invs) run("INSERT INTO invoice_payment_items (payment_id, invoice_id, amount) VALUES (?,?,?)", id, inv.id, invoiceTotal(inv))
+  })
+  const what = invs.length === 1 ? `Invoice ${invs[0].number} - ${invs[0].artist_name}` : `${invs.length} artist invoices (${invs.map((i) => i.number).join(", ")})`
   try {
     const link = await createPaymentLink({
       linkId: id,
       amountInr: q.total,
-      purpose: `Invoice ${inv.number} - ${inv.artist_name} - ${venue.name}`,
+      purpose: `${what} - ${venue.name}`,
       customer: { name: venue.name, phone, email: venue.email },
       returnUrl: `${origin}/venue/invoices?payment=${id}`,
       notifyUrl: `${process.env.NEXT_PUBLIC_SITE_URL || origin}/api/cashfree/webhook`,
@@ -117,14 +134,17 @@ export function settleInvoicePayment(id: string, linkStatus: string): InvoicePay
     if (next === "paid") {
       const r = run("UPDATE invoice_payments SET status = 'paid', settled_at = ? WHERE id = ? AND status <> 'paid'", new Date().toISOString(), id)
       if (!Number(r.changes)) return "paid"
-      const inv = get<{ status: string }>("SELECT status FROM gig_invoices WHERE id = ?", p.invoice_id)
-      if (inv?.status === "raised") {
-        run("UPDATE gig_invoices SET venue_reported_at = ? WHERE id = ?", new Date().toISOString(), p.invoice_id)
-        const c = confirmReceipt(p.invoice_id, { ref: `Cashfree ${id}` })
-        if (!c.ok) console.error(`[muse] invoice payment ${id} paid but the invoice couldn't be marked received: ${c.error}`)
-      } else {
-        // Paid twice (online after a bank transfer was confirmed, say): admin refunds it from Cashfree.
-        console.error(`[muse] invoice payment ${id} paid for invoice ${p.invoice_id}, which is already ${inv?.status}`)
+      // Every invoice the payment covers is received, each raising its own commission invoice.
+      for (const { invoice_id } of all<{ invoice_id: string }>("SELECT invoice_id FROM invoice_payment_items WHERE payment_id = ?", id)) {
+        const inv = get<{ status: string }>("SELECT status FROM gig_invoices WHERE id = ?", invoice_id)
+        if (inv?.status === "raised") {
+          run("UPDATE gig_invoices SET venue_reported_at = ? WHERE id = ?", new Date().toISOString(), invoice_id)
+          const c = confirmReceipt(invoice_id, { ref: `Cashfree ${id}` })
+          if (!c.ok) console.error(`[muse] invoice payment ${id} paid but invoice ${invoice_id} couldn't be marked received: ${c.error}`)
+        } else {
+          // Paid twice (online after a bank transfer was confirmed, say): admin refunds it from Cashfree.
+          console.error(`[muse] invoice payment ${id} paid for invoice ${invoice_id}, which is already ${inv?.status}`)
+        }
       }
       return "paid"
     }
@@ -151,16 +171,17 @@ export async function refreshOpenInvoicePayments(venueId: string) {
   }
 }
 
-/** Online payments per invoice, for the admin panel: what came in and our fee on it. */
+/** Online payments per invoice, for the admin panel: what came in for it and our fee on that share. */
 export function paidOnline(invoiceIds: string[]) {
   const out = new Map<string, { total: number; fee: number }>()
   if (!invoiceIds.length) return out
-  for (const r of all<{ invoice_id: string; total: number; fee: number }>(
-    `SELECT invoice_id, SUM(total) AS total, SUM(fee) AS fee FROM invoice_payments
-      WHERE status = 'paid' AND invoice_id IN (${invoiceIds.map(() => "?").join(",")}) GROUP BY invoice_id`,
+  for (const r of all<{ invoice_id: string; amount: number; fee: number }>(
+    `SELECT it.invoice_id, SUM(it.amount) AS amount, SUM(ROUND(it.amount * p.fee_percent / 100, 2)) AS fee
+       FROM invoice_payment_items it JOIN invoice_payments p ON p.id = it.payment_id
+      WHERE p.status = 'paid' AND it.invoice_id IN (${invoiceIds.map(() => "?").join(",")}) GROUP BY it.invoice_id`,
     ...invoiceIds,
   )) {
-    out.set(r.invoice_id, { total: Number(r.total), fee: Number(r.fee) })
+    out.set(r.invoice_id, { total: round2(Number(r.amount) + Number(r.fee)), fee: round2(Number(r.fee)) })
   }
   return out
 }

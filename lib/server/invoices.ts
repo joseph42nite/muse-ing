@@ -151,18 +151,30 @@ export function cantInvoice(g: GigForInvoice, today = istToday()): string | null
 /** The artist's next invoice number for the financial year: MI/2026-27/001. Numbers run per artist. */
 function nextArtistNumber(artistId: string, fy: string) {
   const prefix = `MI/${fy}/`
-  const n = get<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM gig_invoices WHERE artist_id = ? AND number LIKE ? ESCAPE '\\'",
-    artistId,
-    `${prefix}%`,
-  )!.n
+  // The highest number so far, not a count, so a number is never reused.
+  const n = Number(
+    get<{ n: number | null }>(
+      "SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM gig_invoices WHERE artist_id = ? AND substr(number, 1, ?) = ?",
+      prefix.length + 1,
+      artistId,
+      prefix.length,
+      prefix,
+    )?.n ?? 0,
+  )
   return `${prefix}${String(n + 1).padStart(3, "0")}`
 }
 
 /** Our next commission invoice number for the financial year: HYP/2026-27/0001. */
 function nextCommissionNumber(fy: string) {
   const prefix = `HYP/${fy}/`
-  const n = get<{ n: number }>("SELECT COUNT(*) AS n FROM gig_invoices WHERE commission_invoice_number LIKE ?", `${prefix}%`)!.n
+  const n = Number(
+    get<{ n: number | null }>(
+      "SELECT MAX(CAST(substr(commission_invoice_number, ?) AS INTEGER)) AS n FROM gig_invoices WHERE substr(commission_invoice_number, 1, ?) = ?",
+      prefix.length + 1,
+      prefix.length,
+      prefix,
+    )?.n ?? 0,
+  )
   return `${prefix}${String(n + 1).padStart(4, "0")}`
 }
 
@@ -210,15 +222,25 @@ export function raiseInvoice(user: { id: string; role: string }, eventId: string
 
 const cleanRef = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, 60)
 
-/** Step 2a: the venue tells us it has paid, with its bank reference (UTR). We still check the money arrived. */
-export function reportVenuePayment(venueId: string, invoiceId: string, ref: unknown): WriteResult {
-  const inv = get<GigInvoice>("SELECT * FROM gig_invoices WHERE id = ? AND venue_id = ?", invoiceId, venueId)
-  if (!inv) return bad("Invoice not found.", 404)
-  if (inv.status !== "raised") return bad("This invoice is already paid.", 409)
+/**
+ * Step 2a: the venue tells us it has paid one or more invoices by bank transfer, with the reference (UTR)
+ * of the transfer. We still check the money arrived. All or nothing.
+ */
+export function reportVenuePayment(venueId: string, invoiceIds: string | string[], ref: unknown): WriteResult {
+  const ids = [...new Set((Array.isArray(invoiceIds) ? invoiceIds : [invoiceIds]).map(String).filter(Boolean))]
+  if (!ids.length) return bad("Choose the invoices you paid.")
   const r = cleanRef(ref)
   if (r.length < 6) return bad("Enter the bank reference (UTR) of your payment.")
-  run("UPDATE gig_invoices SET venue_reported_at = ?, venue_payment_ref = ? WHERE id = ?", new Date().toISOString(), r, inv.id)
-  return { ok: true, id: inv.id }
+  return transaction(() => {
+    for (const id of ids) {
+      const inv = get<GigInvoice>("SELECT * FROM gig_invoices WHERE id = ? AND venue_id = ? AND kind = 'fee'", id, venueId)
+      if (!inv) return bad("Invoice not found.", 404)
+      if (inv.status !== "raised") return bad(`Invoice ${inv.number} is already paid.`, 409)
+    }
+    const now = new Date().toISOString()
+    for (const id of ids) run("UPDATE gig_invoices SET venue_reported_at = ?, venue_payment_ref = ? WHERE id = ?", now, r, id)
+    return { ok: true as const, id: ids[0] }
+  })
 }
 
 /** What the venue owes on an invoice: the fee plus the artist's GST. */

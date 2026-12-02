@@ -9,6 +9,7 @@ const COLUMNS = [
     title: "Explore",
     links: [
       { label: "Upcoming gigs", href: "/events" },
+      { label: "Book live music", href: "/booking" },
       { label: "Book a table", to: 1 },
       { label: "Venue login", href: "/login" },
     ],

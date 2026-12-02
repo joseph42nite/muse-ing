@@ -266,6 +266,41 @@ describe("venues paying invoices online", () => {
     run("UPDATE users SET online_fee_percent = NULL WHERE id = ?", VENUE)
   })
 
+  it("pays several invoices (a month's gigs) in one payment, and reports one transfer for several", async () => {
+    // Two fresh invoices to the venue: Maya's gig (back to a fee gig) and Arjun's Saturday.
+    run("UPDATE events SET gig_type = 'fee', fee_status = 'Pending', date = ? WHERE id IN ('gig-bandra-tonight', 'gig-arjun-saturday')", new Date().toISOString())
+    run("UPDATE gig_invoices SET status = 'void' WHERE event_id IN ('gig-bandra-tonight', 'gig-arjun-saturday') AND status = 'raised'")
+    run("DELETE FROM gig_invoices WHERE event_id IN ('gig-bandra-tonight', 'gig-arjun-saturday') AND status <> 'void'")
+    const a = inv.raiseInvoice(MAYA, "gig-bandra-tonight") // ₹20,000 + ₹3,600 Maya's GST
+    const b = inv.raiseInvoice(ARJUN, "gig-arjun-saturday") // ₹12,000
+    if (!a.ok || !b.ok) throw new Error("couldn't raise")
+    run("UPDATE users SET online_fee_percent = 1 WHERE id = ?", VENUE)
+
+    const p = await online.startInvoicePayment(VENUE, [a.id, b.id], "http://x")
+    if (!p.ok) throw new Error(p.error)
+    expect(get("SELECT amount, fee, total FROM invoice_payments WHERE id = ?", p.id)).toEqual({ amount: 35600, fee: 356, total: 35956 })
+    // Same invoices in any order reuse the link.
+    expect(await online.startInvoicePayment(VENUE, [b.id, a.id], "http://x")).toMatchObject({ id: p.id })
+    expect(online.settleInvoicePayment(p.id, "PAID")).toBe("paid")
+    for (const id of [a.id, b.id]) expect(get("SELECT status FROM gig_invoices WHERE id = ?", id).status).toBe("venue_paid")
+    const shares = online.paidOnline([a.id, b.id])
+    expect(shares.get(a.id)).toEqual({ total: 23836, fee: 236 })
+    expect(shares.get(b.id)).toEqual({ total: 12120, fee: 120 })
+    run("UPDATE users SET online_fee_percent = NULL WHERE id = ?", VENUE)
+
+    // Bank transfer for several: all or nothing.
+    run("UPDATE gig_invoices SET status = 'void' WHERE id IN (?, ?)", a.id, b.id)
+    run("DELETE FROM gig_invoices WHERE id IN (?, ?)", a.id, b.id)
+    run("UPDATE events SET fee_status = 'Pending' WHERE id IN ('gig-bandra-tonight', 'gig-arjun-saturday')")
+    const c = inv.raiseInvoice(MAYA, "gig-bandra-tonight")
+    const d = inv.raiseInvoice(ARJUN, "gig-arjun-saturday")
+    if (!c.ok || !d.ok) throw new Error("couldn't raise")
+    expect(inv.reportVenuePayment(VENUE, [c.id, "nope"], "UTR555555")).toMatchObject({ ok: false, status: 404 })
+    expect(get("SELECT venue_payment_ref AS r FROM gig_invoices WHERE id = ?", c.id).r).toBeNull()
+    expect(inv.reportVenuePayment(VENUE, [c.id, d.id], "UTR555555").ok).toBe(true)
+    for (const id of [c.id, d.id]) expect(get("SELECT venue_payment_ref AS r FROM gig_invoices WHERE id = ?", id).r).toBe("UTR555555")
+  })
+
   it("an abandoned checkout leaves the invoice to pay", async () => {
     run("UPDATE events SET date = ?, fee_status = 'Pending' WHERE id = ?", new Date().toISOString(), "gig-arjun-saturday")
     const open = get<{ id: string }>("SELECT id FROM gig_invoices WHERE event_id = ? AND status <> 'void'", "gig-arjun-saturday")

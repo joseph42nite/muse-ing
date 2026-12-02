@@ -50,6 +50,11 @@ export default function TermsPage() {
           may refuse entry for safety or conduct reasons.
         </li>
         <li>Tickets are personal and may not be resold for profit.</li>
+        <li>
+          A request sent through our booking form (to book a performer, host a gig or plan a private event) is an
+          enquiry, not a confirmed booking. It becomes a booking only once we agree the date, line-up and price with
+          you in writing and any advance asked for is paid.
+        </li>
       </ul>
 
       <h2>4. Song requests, dedications and tips</h2>
