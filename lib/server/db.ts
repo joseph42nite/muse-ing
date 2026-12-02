@@ -303,6 +303,26 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+-- Booking-form enquiries (/booking and /artists/<slug>). Also forwarded to the Hyphening ops portal;
+-- kept here so an artist can see the enquiries made for them.
+CREATE TABLE IF NOT EXISTS booking_enquiries (
+  id TEXT PRIMARY KEY,
+  artist_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  email TEXT,
+  booking_type TEXT,
+  city TEXT,
+  event_date TEXT,
+  guests TEXT,
+  budget TEXT,
+  venue TEXT,
+  message TEXT,
+  page_url TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS booking_enquiries_artist_idx ON booking_enquiries (artist_id, created_at);
+
 CREATE TABLE IF NOT EXISTS inquiries (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -426,10 +446,23 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 22
+const SCHEMA_VERSION = 23
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
+  {
+    // A reel link pasted into the Instagram handle field was cut down to "@reel". Clear such handles.
+    id: "2026-12-clear-reel-handles",
+    sql: `UPDATE users SET instagram_handle = NULL
+           WHERE LOWER(REPLACE(instagram_handle, '@', '')) IN ('reel', 'reels', 'p', 'tv')`,
+  },
+  {
+    // Anjana Issar's reel, asked for on 2026-12-02, so it plays on her booking page.
+    id: "2026-12-anjana-issar-reel",
+    sql: `UPDATE users
+             SET portfolio_videos = TRIM(COALESCE(portfolio_videos || char(10), '') || 'https://www.instagram.com/reel/DgXlyogTegp/')
+           WHERE role = 'artist' AND slug = 'anjana-issar' AND COALESCE(portfolio_videos, '') NOT LIKE '%DgXlyogTegp%'`,
+  },
   {
     // Test accounts stay off the public artist pages; Admin → Artists can show them again.
     id: "2026-12-hide-test-artists",

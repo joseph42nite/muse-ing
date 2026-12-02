@@ -6,7 +6,7 @@ import { ArrowUpRight, Instagram, MapPin, Mic2, Music } from "lucide-react"
 import Footer from "@/components/monkey/footer"
 import SiteHeader from "@/components/site-header"
 import BookingForm from "@/app/booking/booking-form"
-import { artistBySlug } from "@/lib/server/artists"
+import { artistBySlug, instagramUser } from "@/lib/server/artists"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -39,6 +39,7 @@ export default async function ArtistPage({ params }: Props) {
     a.city && { label: "Based in", value: a.city },
     a.performances > 0 && { label: "Gigs played", value: `${a.performances}+` },
   ].filter(Boolean) as { label: string; value: string }[]
+  const ig = instagramUser(a.instagram_handle)
   const youtube = a.videos.filter((v) => v.youtube)
   const instagram = a.videos.filter((v) => !v.youtube && v.instagram)
   const other = a.videos.filter((v) => !v.youtube && !v.instagram)
@@ -88,9 +89,9 @@ export default async function ArtistPage({ params }: Props) {
                   <MapPin className="h-3 w-3" /> {a.city}
                 </span>
               )}
-              {a.instagram_handle && (
-                <a href={`https://instagram.com/${a.instagram_handle.replace(/^@/, "")}`} target="_blank" rel="noreferrer" className="pill-dark micro">
-                  <Instagram className="h-3 w-3" /> {a.instagram_handle}
+              {ig && (
+                <a href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer" className="pill-dark micro">
+                  <Instagram className="h-3 w-3" /> @{ig}
                 </a>
               )}
             </div>
@@ -141,7 +142,7 @@ export default async function ArtistPage({ params }: Props) {
                     // Instagram's own embed player: the reel plays here, with a link back to the post.
                     <div key={v.url} className="overflow-hidden rounded-[20px] border border-white/10 bg-white">
                       <iframe
-                        src={`https://www.instagram.com/${v.instagram}/embed`}
+                        src={`https://www.instagram.com/${v.instagram}/embed/`}
                         title={`${a.name} on Instagram`}
                         loading="lazy"
                         allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"

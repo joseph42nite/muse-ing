@@ -1,9 +1,8 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
-import { ensureArtistSlugs, urlList } from "@/lib/server/artists"
+import { addUrl, artistEnquiries, ensureArtistSlugs, splitInstagramInput, urlList } from "@/lib/server/artists"
 import { all, get, run, transaction } from "@/lib/server/db"
 import { requireRole } from "@/lib/server/auth"
-import { normalizeInstagramHandle } from "@/lib/server/format"
 import { ownedSong, ownsEvent, toggleUpvote } from "@/lib/server/songs"
 import { extractYouTubeId } from "@/lib/youtube"
 import { needsPayoutDetails, payoutSummary, savePayoutDetails } from "@/lib/server/payout-details"
@@ -213,6 +212,8 @@ const artistMoney = (artistId: string) => ({
   invoices: artistInvoices(artistId),
   invoiceable: invoiceableGigs(artistId),
   kyc: kycSummary(artistId),
+  // Booking enquiries from their page (no client contact details or budget).
+  enquiries: artistEnquiries(artistId),
 })
 
 // Artists add their payout details before anything else; until then only those and their profile save.
@@ -327,17 +328,22 @@ export async function POST(req: Request) {
     const bio = String(body.bio ?? "").trim()
     // Portfolio for the public landing page, one URL per line; left alone when not sent.
     const list = (v: unknown) => (v === undefined ? undefined : urlList(String(v)).slice(0, 24).join("\n") || null)
-    const videos = list(body.portfolio_videos)
+    // A reel or post link pasted into the Instagram field goes into the videos instead.
+    const ig = splitInstagramInput(instagramHandle)
+    let videos = list(body.portfolio_videos)
+    if (ig.video) {
+      const current = videos !== undefined ? videos : get<{ v: string | null }>("SELECT portfolio_videos AS v FROM users WHERE id = ?", sessionUser.id)?.v
+      videos = addUrl(current, ig.video)
+    }
     const photos = list(body.portfolio_photos)
 
     if (!name) {
       return NextResponse.json({ error: "Artist name cannot be empty." }, { status: 400 })
     }
 
-    const formattedInsta = normalizeInstagramHandle(instagramHandle)
-
-    const sets = ["name = ?", "instagram_handle = ?", "avatar_url = ?", "bio = ?"]
-    const params: unknown[] = [name, formattedInsta, avatarUrl || null, bio || null]
+    const sets = ["name = ?", "avatar_url = ?", "bio = ?"]
+    const params: unknown[] = [name, avatarUrl || null, bio || null]
+    if (!ig.video) sets.push("instagram_handle = ?"), params.push(ig.handle ?? null)
     if (videos !== undefined) sets.push("portfolio_videos = ?"), params.push(videos)
     if (photos !== undefined) sets.push("portfolio_photos = ?"), params.push(photos)
     // Shown on their booking page; left alone when not sent.

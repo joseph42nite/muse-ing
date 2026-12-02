@@ -171,3 +171,63 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     songs,
   }
 }
+
+const IG_RESERVED = new Set(["reel", "reels", "p", "tv", "stories", "explore", "accounts", "direct"])
+
+/** The Instagram username in "@name", "name" or a profile link; null for post/reel links or junk. */
+export function instagramUser(handle: string | null | undefined): string | null {
+  let v = (handle ?? "").trim()
+  if (!v) return null
+  if (/^https?:\/\//i.test(v)) {
+    try {
+      const u = new URL(v)
+      if (!/^(www\.)?instagram\.com$/.test(u.hostname)) return null
+      v = u.pathname.split("/").filter(Boolean)[0] ?? ""
+    } catch {
+      return null
+    }
+  }
+  v = v.replace(/^@+/, "")
+  return /^[a-z0-9._]{1,30}$/i.test(v) && !IG_RESERVED.has(v.toLowerCase()) ? v : null
+}
+
+/**
+ * What goes in the Instagram handle field: a reel or post link pasted there belongs with the
+ * videos, so it's returned as `video` and the handle is left as it was.
+ */
+export function splitInstagramInput(raw: unknown): { handle?: string | null; video?: string } {
+  const v = String(raw ?? "").trim()
+  if (instagramPath(v)) return { video: v.split("?")[0] }
+  if (!v) return { handle: null }
+  const user = instagramUser(v)
+  return { handle: user ? `@${user}` : v.startsWith("@") ? v : `@${v}` }
+}
+
+/** Adds a URL to a "one URL per line" list unless it's already there. */
+export const addUrl = (list: string | null | undefined, url: string) => {
+  const urls = urlList(list)
+  return urls.some((u) => u.split("?")[0] === url.split("?")[0]) ? urls.join("\n") : [...urls, url].join("\n")
+}
+
+/**
+ * Booking enquiries made on an artist's page, as the artist sees them: what the event is, never the
+ * client's contact details or budget (Hyphening handles the client and the quote).
+ */
+export function artistEnquiries(artistId: string) {
+  return all<{
+    id: string
+    first_name: string
+    booking_type: string | null
+    city: string | null
+    event_date: string | null
+    guests: string | null
+    venue: string | null
+    message: string | null
+    created_at: string
+  }>(
+    `SELECT id, TRIM(SUBSTR(TRIM(name) || ' ', 1, INSTR(TRIM(name) || ' ', ' '))) AS first_name, booking_type, city,
+            event_date, guests, venue, message, created_at
+       FROM booking_enquiries WHERE artist_id = ? ORDER BY created_at DESC LIMIT 50`,
+    artistId,
+  )
+}

@@ -5,6 +5,7 @@ import { FEE_STATUSES, paymentGigs, paymentSummary } from "./payments"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
 import { payoutComplete } from "./payout-details"
+import { addUrl, splitInstagramInput } from "./artists"
 
 // Read models for the admin panel. Every function here is reached only through
 // app/api/admin/*, which checks requireRole("admin") first.
@@ -487,6 +488,12 @@ export function updateAccount(id: string, b: AccountInput): WriteResult {
   const user = get<{ role: string }>("SELECT role FROM users WHERE id = ?", id)
   if (!user || !isAccountRole(user.role)) return bad("Account not found.", 404)
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
+  // A reel or post link pasted into the Instagram field goes into the artist's videos instead.
+  const ig = b.instagram_handle !== undefined ? splitInstagramInput(b.instagram_handle) : undefined
+  if (ig?.video && user.role === "artist") {
+    const current = b.portfolio_videos !== undefined ? String(b.portfolio_videos ?? "") : get<{ v: string | null }>("SELECT portfolio_videos AS v FROM users WHERE id = ?", id)?.v
+    b = { ...b, portfolio_videos: addUrl(current, ig.video) }
+  }
   const sets: string[] = []
   const vals: (string | number | null)[] = []
   for (const [k, v] of profileFields(user.role, b)) sets.push(`${k} = ?`), vals.push(v)
@@ -503,10 +510,7 @@ export function updateAccount(id: string, b: AccountInput): WriteResult {
   }
   if (b.phone !== undefined) sets.push("phone = ?"), vals.push(text(b.phone, 30))
   if (b.bio !== undefined) sets.push("bio = ?"), vals.push(text(b.bio, 600))
-  if (b.instagram_handle !== undefined) {
-    const h = text(b.instagram_handle, 60)
-    sets.push("instagram_handle = ?"), vals.push(h ? "@" + h.replace(/^@+/, "") : null)
-  }
+  if (ig && !ig.video) sets.push("instagram_handle = ?"), vals.push(ig.handle ? text(ig.handle, 60) : null)
   const password = String(b.password ?? "")
   if (password) {
     if (password.length < 8) return bad("Password must be at least 8 characters.")

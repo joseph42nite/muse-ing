@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { BOOKING_TYPES } from "@/lib/booking"
-import { get } from "@/lib/server/db"
+import { get, run } from "@/lib/server/db"
 
 // Booking-form enquiries are filed as leads in the Hyphening ops portal. The form posts here and we
 // forward server-side, so the browser never has to talk to the ops host (no CORS) and the portal
@@ -77,6 +77,31 @@ export async function POST(req: Request) {
     },
   }
 
+  // Kept here too, so the artist sees enquiries made for them in their dashboard.
+  const id = crypto.randomUUID()
+  run(
+    `INSERT INTO booking_enquiries (id, artist_id, name, phone, email, booking_type, city, event_date, guests, budget, venue, message, page_url)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    artist?.id ?? null,
+    name,
+    phone,
+    email || null,
+    payload.additional_data.booking_type,
+    payload.additional_data.city,
+    payload.additional_data.event_date,
+    payload.additional_data.guests,
+    payload.additional_data.budget,
+    payload.additional_data.venue,
+    payload.additional_data.message,
+    payload.page_url ?? null,
+  )
+  // If the portal never got it, drop our copy too so a retry doesn't leave a duplicate.
+  const failed = () => {
+    run("DELETE FROM booking_enquiries WHERE id = ?", id)
+    return NextResponse.json({ error: "We couldn't send that just now. Please try again or call us." }, { status: 502 })
+  }
+
   try {
     const res = await fetch(LEAD_CAPTURE_URL, {
       method: "POST",
@@ -87,11 +112,11 @@ export async function POST(req: Request) {
     })
     if (!res.ok) {
       console.error("[leads] capture failed", res.status, await res.text().catch(() => ""))
-      return NextResponse.json({ error: "We couldn't send that just now. Please try again or call us." }, { status: 502 })
+      return failed()
     }
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error("[leads] capture error", err)
-    return NextResponse.json({ error: "We couldn't send that just now. Please try again or call us." }, { status: 502 })
+    return failed()
   }
 }

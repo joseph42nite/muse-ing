@@ -17,6 +17,8 @@ import {
   QrCode,
   Radio,
   CalendarDays,
+  Copy,
+  Inbox,
   Search,
   SkipForward,
   Trash2,
@@ -37,7 +39,7 @@ import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
 import { KycForm, kycLine, type KycSummary } from "./kyc-form"
 
-type View = "tonight" | "shows" | "money"
+type View = "tonight" | "shows" | "bookings" | "money"
 
 const rupees = (n: unknown) => `₹${Number(n || 0).toLocaleString("en-IN")}`
 const requester = (s: any) => (s?.source_type === "artist_playlist" ? null : s?.requester_name || null)
@@ -216,6 +218,7 @@ export default function ArtistDashboardPage() {
   const [needsAuth, setNeedsAuth] = useState(false)
   const [selectedEventId, setSelectedEventId] = useState("")
   const [view, setView] = useState<View>("tonight")
+  const [linkCopied, setLinkCopied] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   // Verification can wait: "Do this later" skips the onboarding step for this visit.
   const [kycLater, setKycLater] = useState(false)
@@ -534,7 +537,12 @@ export default function ArtistDashboardPage() {
     company = "Hyphening",
     tipFeePercent = 5,
     kyc = null as KycSummary | null,
+    enquiries = [] as any[],
   } = data || {}
+
+  // Their public booking page, and enquiries from the last week (the Bookings badge)
+  const bookingUrl = artist?.slug ? `${typeof window === "undefined" ? "" : window.location.origin}/artists/${artist.slug}` : ""
+  const recentEnquiries = enquiries.filter((q: any) => Date.now() - new Date(q.created_at).getTime() < 7 * 86400000).length
 
   // Running order: on stage first, paid dedications, then the artist's own order, then most loved; played last
   const setlist = [...artistPlaylist].sort((a: any, b: any) => {
@@ -695,6 +703,7 @@ export default function ArtistDashboardPage() {
   const nav: { id: View; label: string; icon: LucideIcon; badge?: string; alert?: boolean }[] = [
     { id: "tonight", label: "Tonight", icon: Radio, badge: waitingRequests.length ? String(waitingRequests.length) : undefined },
     { id: "shows", label: "Shows", icon: CalendarDays },
+    { id: "bookings", label: "Bookings", icon: Inbox, badge: recentEnquiries ? String(recentEnquiries) : undefined },
     {
       id: "money",
       label: "Money",
@@ -1210,6 +1219,79 @@ export default function ArtistDashboardPage() {
     </div>
   )
 
+  const bookings = (
+    <div className="space-y-8">
+      <PageHeader
+        title="Bookings"
+        subtitle="People who want to book you for their event. Our team calls them back, agrees the date and fee, and confirms with you."
+        actions={
+          bookingUrl ? (
+            <a href={bookingUrl} target="_blank" rel="noreferrer" className="btn-light btn-sm">
+              <ExternalLink className="h-3.5 w-3.5" /> Your booking page
+            </a>
+          ) : undefined
+        }
+      />
+      {bookingUrl && (
+        <Panel title="Your booking page">
+          <p className="fine text-[13px]!">
+            Share this link in your Instagram bio, on WhatsApp or with anyone who asks about booking you. It shows the
+            booking form first, then your bio, videos and photos (edit them in Profile).
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-full border border-white/10 bg-black/30 px-4 py-2.5 text-[12px] text-[#F4EFE6]/80">{bookingUrl}</code>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(bookingUrl).then(
+                  () => setLinkCopied(true),
+                  () => setLinkCopied(false),
+                )
+                setTimeout(() => setLinkCopied(false), 2000)
+              }}
+              className="btn-ghost btn-sm"
+            >
+              {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {linkCopied ? "Copied" : "Copy"}
+            </button>
+            <a href={bookingUrl} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">
+              Open <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </Panel>
+      )}
+      <Panel title="Enquiries" meta={<span className="micro text-[#F4EFE6]/45">{enquiries.length}</span>}>
+        {!enquiries.length ? (
+          <p className="fine text-[13px]!">No enquiries yet. Share your booking page to get some.</p>
+        ) : (
+          <ul className="divide-y divide-white/[0.07]">
+            {enquiries.map((q: any) => (
+              <li key={q.id} className="py-4 text-[13px]">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <p className="font-medium">
+                    {q.booking_type || "Booking enquiry"}
+                    {q.first_name ? <span className="text-[#F4EFE6]/55"> · from {q.first_name}</span> : null}
+                  </p>
+                  <span className="micro text-[#F4EFE6]/45">Received {showDate(q.created_at)}</span>
+                </div>
+                <p className="mt-1 text-[12px] text-[#F4EFE6]/55">
+                  {[
+                    q.event_date && `On ${new Date(q.event_date + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`,
+                    q.city,
+                    q.venue,
+                    q.guests && `${q.guests} guests`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Details to be confirmed"}
+                </p>
+                {q.message && <p className="mt-2 whitespace-pre-line text-[12.5px] text-[#F4EFE6]/75">&ldquo;{q.message}&rdquo;</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </div>
+  )
+
   const money = (
     <div className="space-y-8">
       <PageHeader
@@ -1460,6 +1542,7 @@ export default function ArtistDashboardPage() {
         )}
         {view === "tonight" && tonight}
         {view === "shows" && shows}
+        {view === "bookings" && bookings}
         {view === "money" && money}
       </main>
 
