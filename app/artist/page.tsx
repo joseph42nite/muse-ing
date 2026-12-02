@@ -773,6 +773,9 @@ export default function ArtistDashboardPage() {
               instagram_handle: artist?.instagram_handle || "",
               avatar_url: artist?.avatar_url || "",
               bio: artist?.bio || "",
+              category: artist?.category || "",
+              city: artist?.city || "",
+              instruments: artist?.instruments || "",
               portfolio_videos: artist?.portfolio_videos || "",
               portfolio_photos: artist?.portfolio_photos || "",
             })
@@ -1497,7 +1500,18 @@ export default function ArtistDashboardPage() {
         <Field label="Bio">
           <textarea className="admin-field min-h-[70px] resize-y" value={profile.bio ?? ""} onChange={setP("bio")} />
         </Field>
-        <Field label="Videos (one link per line; YouTube links play on your page)">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="What you play">
+            <input className="admin-field" value={profile.category ?? ""} onChange={setP("category")} placeholder="Bollywood & acoustic singer" />
+          </Field>
+          <Field label="City">
+            <input className="admin-field" value={profile.city ?? ""} onChange={setP("city")} placeholder="Bengaluru" />
+          </Field>
+        </div>
+        <Field label="Instruments">
+          <input className="admin-field" value={profile.instruments ?? ""} onChange={setP("instruments")} placeholder="Vocals, guitar" />
+        </Field>
+        <Field label="Videos (one link per line; YouTube and Instagram reels play on your page)">
           <textarea
             className="admin-field min-h-[70px] resize-y"
             value={profile.portfolio_videos ?? ""}

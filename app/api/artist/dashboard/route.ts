@@ -36,7 +36,8 @@ export async function GET(req: Request) {
   if (sessionUser?.role === "artist") ensureArtistSlugs()
   const artist = sessionUser
     ? get<any>(
-          `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos
+          `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos,
+                  category, city, instruments
              FROM users WHERE id = ?`,
           sessionUser.id
         )
@@ -339,6 +340,10 @@ export async function POST(req: Request) {
     const params: unknown[] = [name, formattedInsta, avatarUrl || null, bio || null]
     if (videos !== undefined) sets.push("portfolio_videos = ?"), params.push(videos)
     if (photos !== undefined) sets.push("portfolio_photos = ?"), params.push(photos)
+    // Shown on their booking page; left alone when not sent.
+    for (const [k, max] of [["category", 160], ["city", 60], ["instruments", 200]] as const) {
+      if (body[k] !== undefined) sets.push(`${k} = ?`), params.push(String(body[k] ?? "").trim().slice(0, max) || null)
+    }
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)
 
     return NextResponse.json({ ok: true })

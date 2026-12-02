@@ -41,6 +41,17 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
     {
       title: "Landing page",
       fields: [
+        {
+          key: "site_listed",
+          label: "On the website",
+          type: "select",
+          options: [
+            { value: "", label: "Shown on /artists" },
+            { value: "0", label: "Hidden" },
+          ],
+          hint: "Hidden artists have no public page.",
+          wide: true,
+        },
         { key: "avatar_url", label: "Photo URL", type: "url", wide: true },
         {
           key: "portfolio_videos",
@@ -48,7 +59,7 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
           type: "textarea",
           wide: true,
           placeholder: "https://www.youtube.com/watch?v=…",
-          hint: "One link per line. YouTube links play on the page; others show as links.",
+          hint: "One link per line. YouTube videos and Instagram reels/posts play on the page; others show as links.",
         },
         { key: "portfolio_photos", label: "Photos", type: "textarea", wide: true, placeholder: "https://…/photo.jpg", hint: "One image URL per line." },
       ],

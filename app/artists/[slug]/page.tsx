@@ -39,6 +39,9 @@ export default async function ArtistPage({ params }: Props) {
     a.city && { label: "Based in", value: a.city },
     a.performances > 0 && { label: "Gigs played", value: `${a.performances}+` },
   ].filter(Boolean) as { label: string; value: string }[]
+  const youtube = a.videos.filter((v) => v.youtube)
+  const instagram = a.videos.filter((v) => !v.youtube && v.instagram)
+  const other = a.videos.filter((v) => !v.youtube && !v.instagram)
 
   return (
     <>
@@ -116,9 +119,9 @@ export default async function ArtistPage({ params }: Props) {
           {a.videos.length > 0 && (
             <section aria-labelledby="videos">
               <h2 id="videos" className="title-x text-3xl sm:text-4xl">Watch</h2>
-              <div className="mt-8 grid gap-6 md:grid-cols-2">
-                {a.videos.map((v) =>
-                  v.youtube ? (
+              {youtube.length > 0 && (
+                <div className="mt-8 grid gap-6 md:grid-cols-2">
+                  {youtube.map((v) => (
                     <div key={v.url} className="relative aspect-video overflow-hidden rounded-[20px] border border-white/10 bg-black">
                       <iframe
                         src={`https://www.youtube-nocookie.com/embed/${v.youtube}`}
@@ -129,19 +132,36 @@ export default async function ArtistPage({ params }: Props) {
                         className="absolute inset-0 h-full w-full"
                       />
                     </div>
-                  ) : (
-                    <a
-                      key={v.url}
-                      href={v.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex aspect-video items-center justify-center gap-2 rounded-[20px] border border-white/10 bg-white/[0.03] text-sm text-[#F4EFE6]/75 transition hover:text-white"
-                    >
-                      Watch on {new URL(v.url).hostname.replace(/^www\./, "")} <ArrowUpRight className="h-4 w-4" />
+                  ))}
+                </div>
+              )}
+              {instagram.length > 0 && (
+                <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {instagram.map((v) => (
+                    // Instagram's own embed player: the reel plays here, with a link back to the post.
+                    <div key={v.url} className="overflow-hidden rounded-[20px] border border-white/10 bg-white">
+                      <iframe
+                        src={`https://www.instagram.com/${v.instagram}/embed`}
+                        title={`${a.name} on Instagram`}
+                        loading="lazy"
+                        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
+                        allowFullScreen
+                        scrolling="no"
+                        className="block h-[620px] w-full"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+              {other.length > 0 && (
+                <div className="mt-6 flex flex-wrap gap-3">
+                  {other.map((v) => (
+                    <a key={v.url} href={v.url} target="_blank" rel="noreferrer" className="pill-dark micro">
+                      Watch on {new URL(v.url).hostname.replace(/^www\./, "")} <ArrowUpRight className="h-3 w-3" />
                     </a>
-                  ),
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 

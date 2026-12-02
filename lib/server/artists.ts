@@ -53,6 +53,19 @@ export function youtubeId(url: string): string | null {
   }
 }
 
+/** The embed path for an Instagram reel, post or IGTV link ("reel/ABC123"); null for anything else. */
+export function instagramPath(url: string): string | null {
+  try {
+    const u = new URL(url)
+    if (!/^(www\.)?instagram\.com$/.test(u.hostname)) return null
+    const m = u.pathname.match(/^\/(?:[\w.]+\/)?(reels?|p|tv)\/([\w-]+)/)
+    if (!m) return null
+    return `${m[1] === "reels" ? "reel" : m[1]}/${m[2]}`
+  } catch {
+    return null
+  }
+}
+
 export interface ArtistCard {
   id: string
   slug: string
@@ -70,7 +83,7 @@ export function listPublicArtists(): ArtistCard[] {
             (SELECT MIN(e.date) FROM events e
               WHERE e.artist_id = u.id AND e.is_listed = 1 AND ${NOT_CANCELLED} AND e.date >= ?) AS next_gig
        FROM users u
-      WHERE u.role = 'artist'
+      WHERE u.role = 'artist' AND COALESCE(u.site_listed, 1) = 1
       ORDER BY next_gig IS NULL, next_gig, u.name`,
     new Date().toISOString(),
   )
@@ -87,7 +100,7 @@ export interface ArtistProfile {
   city: string | null
   instruments: string | null
   performances: number
-  videos: { url: string; youtube: string | null }[]
+  videos: { url: string; youtube: string | null; instagram: string | null }[]
   photos: string[]
   upcoming: { id: string; title: string; date: string; location_name: string | null; ticket_price: number }[]
   songs: { title: string; artist: string | null }[]
@@ -111,7 +124,7 @@ export function artistBySlug(slug: string): ArtistProfile | null {
   }>(
     `SELECT id, slug, name, bio, avatar_url, instagram_handle, category, city, instruments, total_performances,
             portfolio_videos, portfolio_photos
-       FROM users WHERE role = 'artist' AND slug = ?`,
+       FROM users WHERE role = 'artist' AND slug = ? AND COALESCE(site_listed, 1) = 1`,
     slug.toLowerCase(),
   )
   if (!a) return null
@@ -152,7 +165,7 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     city: a.city,
     instruments: a.instruments,
     performances: Math.max(a.total_performances ?? 0, played),
-    videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url) })),
+    videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url), instagram: instagramPath(url) })),
     photos: urlList(a.portfolio_photos),
     upcoming,
     songs,

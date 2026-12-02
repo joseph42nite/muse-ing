@@ -421,13 +421,21 @@ const ADDED_COLUMNS = [
   "CREATE UNIQUE INDEX IF NOT EXISTS users_slug_idx ON users (slug)",
   "ALTER TABLE users ADD COLUMN portfolio_videos TEXT",
   "ALTER TABLE users ADD COLUMN portfolio_photos TEXT",
+  // Whether the artist appears on /artists and has a public page: NULL or 1 shown, 0 hidden.
+  "ALTER TABLE users ADD COLUMN site_listed INTEGER",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 21
+const SCHEMA_VERSION = 22
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
+  {
+    // Test accounts stay off the public artist pages; Admin → Artists can show them again.
+    id: "2026-12-hide-test-artists",
+    sql: `UPDATE users SET site_listed = 0
+           WHERE role = 'artist' AND (LOWER(TRIM(name)) = 'test' OR LOWER(TRIM(name)) LIKE 'test %' OR LOWER(email) LIKE 'test@%')`,
+  },
   {
     // Hyphening gigs were first imported hidden from the website. Gigs show by default now.
     id: "2026-11-list-imported-gigs",

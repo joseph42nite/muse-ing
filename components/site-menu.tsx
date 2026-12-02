@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowUpRight, Mic2 } from "lucide-react"
+import { ArrowUpRight, Mic2, Users } from "lucide-react"
 
 /**
  * The site menu: a Liquid Glass button that opens a glass panel. On the landing, pass `onPick` so
@@ -36,7 +36,9 @@ export default function SiteMenu({ onPick, className = "" }: { onPick?: (t: Menu
     }
   }, [open])
 
-  const item = "glass-item title-x flex items-baseline justify-between gap-4 whitespace-nowrap rounded-[18px] px-4 py-3 text-left text-[17px]"
+  // Label with its hint underneath, so long hints wrap inside the panel instead of spilling out of it
+  const item = "glass-item title-x flex items-center justify-between gap-4 rounded-[18px] px-4 py-3 text-left text-[17px]"
+  const hint = (h: string) => <span className="micro mt-1 block font-normal text-[#F4EFE6]/45">{h}</span>
 
   return (
     <div ref={root} className={`relative ${className}`}>
@@ -78,8 +80,10 @@ export default function SiteMenu({ onPick, className = "" }: { onPick?: (t: Menu
               }}
               className={`${item} w-full`}
             >
-              {it.label}
-              <span className="micro shrink-0 font-normal text-[#F4EFE6]/45 max-sm:hidden">{it.hint}</span>
+              <span className="min-w-0">
+                {it.label}
+                {hint(it.hint)}
+              </span>
             </button>
           ) : (
             <Link
@@ -89,17 +93,26 @@ export default function SiteMenu({ onPick, className = "" }: { onPick?: (t: Menu
               onClick={() => setOpen(false)}
               className={item}
             >
-              {it.label}
-              <span className="micro shrink-0 font-normal text-[#F4EFE6]/45 max-sm:hidden">{it.hint}</span>
+              <span className="min-w-0">
+                {it.label}
+                {hint(it.hint)}
+              </span>
             </Link>
           ),
         )}
         <div className="mx-4 my-1.5 h-px bg-white/15" />
+        <Link href="/artists" onClick={() => setOpen(false)} className={item}>
+          <span className="min-w-0">
+            All artists
+            {hint("See their work and book one")}
+          </span>
+          <Users className="h-3.5 w-3.5 shrink-0 opacity-60" />
+        </Link>
         <Link href="/events" onClick={() => setOpen(false)} className={item}>
-          All events <ArrowUpRight className="h-3.5 w-3.5 self-center opacity-60" />
+          All events <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </Link>
         <Link href="/login" onClick={() => setOpen(false)} className={item}>
-          Artist login <Mic2 className="h-3.5 w-3.5 self-center opacity-60" />
+          Artist login <Mic2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </Link>
       </nav>
     </div>
