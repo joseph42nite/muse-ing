@@ -1,16 +1,22 @@
-// Builds the monkey's head data (mesh ray distances and painted skin maps) across a pool of
-// workers, one slice per core, so the slowest part of the landing's load runs in parallel and
-// off the main thread. Started as early as possible (experience.tsx) and shared once done.
+// The monkey's head data: the mesh's ray distances and his painted skin maps. It comes out the
+// same on every visit, so it is baked into static files (scripts/bake-head.mjs) that the landing
+// downloads; working it out takes several seconds of CPU even across a pool of workers. If the
+// baked files cannot be loaded or decoded, it is computed in the browser instead, one slice per
+// core, off the main thread. Started as early as possible (experience.tsx) and shared once done.
 import { normalFromHeight, paintSkinRows, SEG_H, SEG_W, SKIN_H, SKIN_W, traceHead } from "./head"
 import type { HeadTask } from "./head.worker"
+import { bakedUrl } from "./head-urls"
+
+/** A skin map: raw RGBA bytes when computed here, a decoded image when loaded from the baked files. */
+export type SkinMap = Uint8Array<ArrayBuffer> | ImageBitmap
 
 export interface HeadData {
   /** Ray distance of each head-mesh vertex, in SphereGeometry(1, SEG_W, SEG_H) order. */
   T: Float32Array
-  albedo: Uint8Array<ArrayBuffer>
-  normal: Uint8Array<ArrayBuffer>
-  rough: Uint8Array<ArrayBuffer>
-  fur: Uint8Array<ArrayBuffer>
+  albedo: SkinMap
+  normal: SkinMap
+  rough: SkinMap
+  fur: SkinMap
 }
 
 type Painted = ReturnType<typeof paintSkinRows>
@@ -71,8 +77,33 @@ function inline(): HeadData {
   return assemble(T, [paintSkinRows(T, 0, SKIN_H)])
 }
 
-/** The head data, built once and shared. Safe to call early and often. */
+/** Downloads the baked head. The maps are lossless, and decoded untouched so they match the computed ones exactly. */
+async function fromBaked(): Promise<HeadData> {
+  const get = async (file: string) => {
+    const res = await fetch(bakedUrl(file))
+    if (!res.ok) throw new Error(`${file}: ${res.status}`)
+    return res
+  }
+  const map = async (file: string) => {
+    const bitmap = await createImageBitmap(await (await get(file)).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" })
+    if (bitmap.width !== SKIN_W || bitmap.height !== SKIN_H) throw new Error(`${file}: wrong size`)
+    return bitmap
+  }
+  const [T, albedo, normal, rough, fur] = await Promise.all([
+    get("t.bin").then(async (res) => new Float32Array(await res.arrayBuffer())),
+    map("albedo.webp"),
+    map("normal.webp"),
+    map("rough.webp"),
+    map("fur.webp"),
+  ])
+  if (T.length !== (SEG_W + 1) * (SEG_H + 1)) throw new Error("t.bin: wrong size")
+  return { T, albedo, normal, rough, fur }
+}
+
+const compute = () => (typeof Worker === "undefined" ? Promise.resolve().then(inline) : inWorkers().catch(inline))
+
+/** The head data, loaded once and shared. Safe to call early and often. */
 export function loadHead(): Promise<HeadData> {
-  pending ??= (typeof Worker === "undefined" ? Promise.resolve().then(inline) : inWorkers().catch(inline))
+  pending ??= fromBaked().catch(compute)
   return pending
 }

@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "bake:head": "node scripts/bake-head.mjs",
+    "prebuild": "node scripts/bake-head.mjs --check",
     "build": "next build --webpack",
     "dev": "next dev --webpack",
     "lint": "eslint .",

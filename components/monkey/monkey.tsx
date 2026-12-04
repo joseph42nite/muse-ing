@@ -37,7 +37,7 @@ import {
   traceSurface,
   vnoise,
 } from "./head"
-import { loadHead, type HeadData } from "./head-client"
+import { loadHead, type HeadData, type SkinMap } from "./head-client"
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const hdr = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace)
@@ -145,8 +145,11 @@ function poreMap(size: number) {
   return t
 }
 
-function dataTex(arr: Uint8Array<ArrayBuffer>, W: number, H: number, o?: { srgb?: boolean }) {
-  const t = new THREE.DataTexture(arr, W, H, THREE.RGBAFormat)
+/** A skin map as a texture, from computed bytes or a baked image. Either way, row 0 of the map is v = 0. */
+function dataTex(src: SkinMap, W: number, H: number, o?: { srgb?: boolean }) {
+  const t = src instanceof Uint8Array ? new THREE.DataTexture(src, W, H, THREE.RGBAFormat) : new THREE.Texture(src)
+  t.flipY = false
+  t.premultiplyAlpha = false
   t.wrapS = THREE.RepeatWrapping
   t.wrapT = THREE.ClampToEdgeWrapping
   t.magFilter = THREE.LinearFilter

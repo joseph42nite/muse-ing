@@ -9,7 +9,10 @@ import Overlay from "./overlay"
 import { startSnap } from "./snap"
 import { clamp01, scroll } from "./store"
 
-const Stage = dynamic(() => import("./stage"), { ssr: false })
+const loadStage = () => import("./stage")
+const Stage = dynamic(loadStage, { ssr: false })
+// Start downloading the 3D scene as soon as this script runs, rather than after the page hydrates
+if (typeof window !== "undefined") void loadStage().catch(() => {})
 
 const SCROLL_LENGTH_VH = 560
 
@@ -32,7 +35,7 @@ export default function Experience() {
   useEffect(() => {
     const ok = canWebGL()
     setHasWebGL(ok)
-    // Start sculpting his head in the workers now, while three.js is still downloading
+    // Start fetching his head now, while three.js is still downloading
     if (ok) loadHead()
     else setReady(true)
   }, [])

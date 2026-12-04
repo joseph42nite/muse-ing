@@ -23,6 +23,16 @@ const nextConfig = {
   // venue portal (its /login is the shared sign-in on the Venue tab). These live here rather than in
   // proxy.ts because a proxy rewrite behind Nginx (X-Forwarded-Proto: https) is treated as external
   // and Next tries to proxy to https://localhost:3000, which fails.
+  // The baked monkey head (scripts/bake-head.mjs) is requested with its version in the URL, so
+  // browsers can keep it for good instead of re-checking it on every visit.
+  async headers() {
+    return [
+      {
+        source: "/muse/head/:file",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+    ]
+  },
   async rewrites() {
     return {
       beforeFiles: [

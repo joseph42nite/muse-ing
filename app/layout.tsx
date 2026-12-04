@@ -29,6 +29,8 @@ const newsreader = localFont({
   weight: "200 800",
   variable: "--font-logo",
   display: "swap",
+  // 450 KB, and only the "m-" wordmark in the inner pages' header uses it: not worth holding up every page for
+  preload: false,
   fallback: ["Georgia", "serif"],
 })
 

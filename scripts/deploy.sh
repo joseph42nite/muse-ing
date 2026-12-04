@@ -12,6 +12,8 @@ if [ "${1:-}" != "--skip-checks" ]; then
   echo "==> Typecheck and lint"
   npm run typecheck
   npm run lint
+  echo "==> Baked monkey head is up to date"
+  node scripts/bake-head.mjs --check
 fi
 
 echo "==> Copying code to $HOST:/srv/muse/app"
