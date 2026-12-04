@@ -133,7 +133,7 @@ export function KycForm({
           <textarea id="billing_address" className={cn(field, "min-h-[70px] resize-y")} value={f.billing_address} onChange={set("billing_address")} required />
         </Row>
         <div className="sm:col-span-2">
-          <label className="flex cursor-pointer items-center gap-3 text-[13px]">
+          <label className="flex cursor-pointer items-center gap-3 text-[15px]">
             <input
               type="checkbox"
               className="h-4 w-4 accent-[#F4EFE6]"
@@ -142,7 +142,7 @@ export function KycForm({
             />
             I&apos;m registered for GST
           </label>
-          <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/45">
+          <p className="mt-1.5 text-[13.5px] text-[#F4EFE6]/72">
             Most artists aren&apos;t. If you are, 18% GST is added to your gig invoices and passed on to you to file.
           </p>
         </div>
@@ -159,7 +159,7 @@ export function KycForm({
         </p>
       )}
 
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 p-3 text-[12.5px] leading-relaxed text-[#F4EFE6]/75">
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 p-3 text-[14.5px] leading-relaxed text-[#F4EFE6]/75">
         <input
           type="checkbox"
           className="mt-0.5 h-4 w-4 shrink-0 accent-[#F4EFE6]"
@@ -172,7 +172,7 @@ export function KycForm({
         </span>
       </label>
 
-      <p className="flex items-start gap-2 text-[12px] leading-relaxed text-[#F4EFE6]/55">
+      <p className="flex items-start gap-2 text-[14px] leading-relaxed text-[#F4EFE6]/78">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Your PAN is encrypted. It&apos;s used for invoices, tax (TDS) and to set up your payouts.
       </p>
@@ -198,11 +198,11 @@ export function KycForm({
 function Row({ id, label, hint, wide, children }: { id: string; label: string; hint?: string; wide?: boolean; children: React.ReactNode }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
-      <label htmlFor={id} className="micro block text-[#F4EFE6]/55">
+      <label htmlFor={id} className="micro block text-[#F4EFE6]/78">
         {label}
       </label>
       {children}
-      {hint && <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/45">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[13.5px] text-[#F4EFE6]/72">{hint}</p>}
     </div>
   )
 }

@@ -87,6 +87,26 @@ CREATE INDEX IF NOT EXISTS song_requests_event_idx ON song_requests (event_id, s
 CREATE INDEX IF NOT EXISTS song_requests_batch_idx ON song_requests (batch_id);
 CREATE INDEX IF NOT EXISTS song_requests_link_idx ON song_requests (payment_link_id);
 
+-- An artist's own song lists ("Retro Hindi", "English pop"), each song with its karaoke video.
+-- Loading one into a show copies its songs onto that show's setlist (lib/server/playlists.ts).
+CREATE TABLE IF NOT EXISTS artist_playlists (
+  id TEXT PRIMARY KEY,
+  artist_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS artist_playlists_artist_idx ON artist_playlists (artist_id);
+CREATE TABLE IF NOT EXISTS artist_playlist_songs (
+  id TEXT PRIMARY KEY,
+  playlist_id TEXT NOT NULL REFERENCES artist_playlists(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  song_title TEXT NOT NULL,
+  original_artist TEXT,
+  youtube_video_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS artist_playlist_songs_list_idx ON artist_playlist_songs (playlist_id, position);
+
 CREATE TABLE IF NOT EXISTS song_upvotes (
   request_id TEXT NOT NULL REFERENCES song_requests(id) ON DELETE CASCADE,
   voter_token TEXT NOT NULL,
@@ -443,10 +463,12 @@ const ADDED_COLUMNS = [
   "ALTER TABLE users ADD COLUMN portfolio_photos TEXT",
   // Whether the artist appears on /artists and has a public page: NULL or 1 shown, 0 hidden.
   "ALTER TABLE users ADD COLUMN site_listed INTEGER",
+  // The playlist last loaded into this show, to show its name beside the show.
+  "ALTER TABLE events ADD COLUMN playlist_id TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 23
+const SCHEMA_VERSION = 24
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

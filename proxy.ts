@@ -1,21 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server"
+import { ADMIN_HOSTS, VENUE_HOSTS, hostOf } from "@/lib/hosts"
 
-const hosts = (value: string | undefined, fallback: string) =>
-  (value || fallback)
-    .split(",")
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean)
-
-// admin.muse-ing.in serves the admin panel and venue.muse-ing.in the venue portal. The .localhost
-// names work the same way in development. Keep these in sync with next.config.mjs.
-const ADMIN_HOSTS = hosts(process.env.ADMIN_HOSTS, "admin.muse-ing.in,admin.localhost")
-const VENUE_HOSTS = hosts(process.env.VENUE_HOSTS, "venue.muse-ing.in,venue.localhost")
+// admin.muse-ing.in serves the admin panel and venue.muse-ing.in the venue portal (lib/hosts.ts).
 // When set (e.g. https://admin.muse-ing.in), /admin on the main site redirects there; the same for /venue.
 const ADMIN_ORIGIN = process.env.ADMIN_ORIGIN?.replace(/\/$/, "")
 const VENUE_ORIGIN = process.env.VENUE_ORIGIN?.replace(/\/$/, "")
-
-const hostOf = (req: NextRequest) =>
-  (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").split(",")[0].trim().split(":")[0].toLowerCase()
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + "/")
 
@@ -35,7 +24,7 @@ function toHome(req: NextRequest) {
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl
-  const host = hostOf(req)
+  const host = hostOf(req.headers)
 
   if (ADMIN_HOSTS.includes(host)) {
     // / and /login are rewritten to /admin and /admin-login in next.config.mjs (host-matched).

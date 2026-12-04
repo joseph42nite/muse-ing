@@ -3,7 +3,7 @@ export function GoogleButton({ label = "Continue with Google" }: { label?: strin
   return (
     <a
       href="/api/auth/google"
-      className="flex h-[46px] w-full items-center justify-center gap-3 rounded-full border border-[#F4EFE6]/25 bg-white/[0.04] text-[11px] font-bold uppercase tracking-[0.18em] text-[#F4EFE6] transition hover:border-[#F4EFE6]/60 hover:bg-white/[0.08]"
+      className="flex h-[50px] w-full items-center justify-center gap-3 rounded-full border border-[#F4EFE6]/25 bg-white/[0.04] text-[15px] font-semibold text-[#F4EFE6] transition hover:border-[#F4EFE6]/60 hover:bg-white/[0.08]"
     >
       <svg aria-hidden viewBox="0 0 48 48" className="h-[18px] w-[18px]">
         <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -19,7 +19,7 @@ export function GoogleButton({ label = "Continue with Google" }: { label?: strin
 /** "or" between the Google button and the email form. */
 export function OrDivider() {
   return (
-    <div className="flex items-center gap-3 text-[#F4EFE6]/40" aria-hidden>
+    <div className="flex items-center gap-3 text-[#F4EFE6]/68" aria-hidden>
       <span className="h-px flex-1 bg-white/10" />
       <span className="micro">or with email</span>
       <span className="h-px flex-1 bg-white/10" />

@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { CrossfadePlayer } from "@/components/crossfade-player"
 import {
   Tv,
   Sparkles,
@@ -21,7 +22,6 @@ function LedScreenContent() {
   const [videoId, setVideoId] = useState<string>("")
   const [activeSong, setActiveSong] = useState<any>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [muted, setMuted] = useState(false)
 
   useEffect(() => {
     const fetchState = async () => {
@@ -55,7 +55,6 @@ function LedScreenContent() {
         if (msg?.type === "LOAD_KARAOKE") {
           if (msg.videoId) setVideoId(msg.videoId)
           if (msg.song) setActiveSong(msg.song)
-          if (typeof msg.muted === "boolean") setMuted(msg.muted)
         }
       }
     }
@@ -124,14 +123,9 @@ function LedScreenContent() {
       <div className="flex-1 flex items-center justify-center px-8 py-2 relative z-10">
         <div className="w-full h-[72vh] rounded-3xl overflow-hidden border border-white/15 shadow-2xl bg-neutral-950 relative">
           {currentVideoId ? (
-            <iframe
-              key={`${currentVideoId}-${muted ? "muted" : "audio"}`}
-              src={`https://www.youtube.com/embed/${currentVideoId}?autoplay=1&mute=${muted ? 1 : 0}&rel=0&modestbranding=1`}
-              title="Venue LED Karaoke Player"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-              className="w-full h-full border-0"
-            />
+            // Picture only: the sound comes from the artist's dashboard, which this follows. Two players
+            // with sound on the same machine would play every song twice, slightly apart.
+            <CrossfadePlayer videoId={currentVideoId} playing muted title="Venue LED Karaoke Player" className="h-full w-full" />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center text-center p-8">
               <Tv className="w-16 h-16 text-purple-400 mb-3 opacity-60" />

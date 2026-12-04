@@ -98,7 +98,10 @@ export async function GET(req: Request) {
 
   const activeGig =
     (requestedEventId ? gigs.find((g) => g.id === requestedEventId) : null) ||
-    gigs[0] ||
+    // No show picked: tonight's (or one that started in the last 12 hours), else the next one coming up,
+    // else the most recent. Gigs are oldest first.
+    gigs.find((g) => new Date(g.date).getTime() >= Date.now() - 12 * 3600e3) ||
+    gigs[gigs.length - 1] ||
     null
 
   if (!activeGig) {

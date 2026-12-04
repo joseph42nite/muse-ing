@@ -19,6 +19,7 @@ import {
   CalendarDays,
   Copy,
   Inbox,
+  ListMusic,
   Search,
   SkipForward,
   Trash2,
@@ -31,6 +32,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import QrCodeModal from "@/components/qr-code-modal"
+import { CrossfadePlayer, type PlayerTick } from "@/components/crossfade-player"
+import { NoirCardPage } from "@/components/noir-card-page"
 import { extractYouTubeId } from "@/lib/youtube"
 import { cn } from "@/lib/utils"
 import { Field, FormDialog } from "../admin/admin-form"
@@ -38,8 +41,12 @@ import { PageHeader } from "../admin/admin-table"
 import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
 import { KycForm, kycLine, type KycSummary } from "./kyc-form"
+import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 
-type View = "tonight" | "shows" | "bookings" | "money"
+type View = "tonight" | "playlists" | "shows" | "bookings" | "money"
+
+/** How long one song fades into the next when the artist moves on mid-song. */
+const CROSSFADE_SECONDS = 5
 
 const rupees = (n: unknown) => `₹${Number(n || 0).toLocaleString("en-IN")}`
 const requester = (s: any) => (s?.source_type === "artist_playlist" ? null : s?.requester_name || null)
@@ -87,7 +94,7 @@ function Thumb({ song, size = "h-10 w-10" }: { song: any; size?: string }) {
       {src ? (
         <img src={src} alt="" className="h-full w-full object-cover" />
       ) : (
-        <div className="flex h-full w-full items-center justify-center text-[#F4EFE6]/30">
+        <div className="flex h-full w-full items-center justify-center text-[#F4EFE6]/60">
           <Music className="h-4 w-4" />
         </div>
       )}
@@ -99,10 +106,10 @@ function Tag({ children, tone = "line" }: { children: React.ReactNode; tone?: "l
   return (
     <span
       className={cn(
-        "micro inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[8.5px]!",
+        "micro inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11.5px]!",
         tone === "cream" && "bg-[#F4EFE6] text-[#14100a]",
         tone === "red" && "bg-[#D92323] text-white",
-        tone === "line" && "border border-[#F4EFE6]/25 text-[#F4EFE6]/70",
+        tone === "line" && "border border-[#F4EFE6]/25 text-[#F4EFE6]/88",
       )}
     >
       {children}
@@ -139,21 +146,21 @@ function SongRow({
           aria-label="Drag to reorder"
           onPointerDown={(e) => controls.start(e)}
           style={{ touchAction: "none" }}
-          className="-ml-1 flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-[#F4EFE6]/30 hover:text-[#F4EFE6] active:cursor-grabbing"
+          className="-ml-1 flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-[#F4EFE6]/60 hover:text-[#F4EFE6] active:cursor-grabbing"
         >
           <GripVertical className="h-4 w-4" />
         </button>
       ) : (
         <span className="hidden w-5 shrink-0 sm:block" />
       )}
-      <span className="micro hidden w-5 shrink-0 text-center text-[#F4EFE6]/40 sm:inline">{slot ?? ""}</span>
+      <span className="micro hidden w-5 shrink-0 text-center text-[#F4EFE6]/68 sm:inline">{slot ?? ""}</span>
       <Thumb song={song} />
       <div className="min-w-0 flex-1">
-        <p className={cn("truncate text-[14px] font-medium", played && "text-[#F4EFE6]/40 line-through")}>{song.song_title}</p>
+        <p className={cn("truncate text-[16px] font-medium", played && "text-[#F4EFE6]/68 line-through")}>{song.song_title}</p>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
           {isVip(song) && <Tag tone="cream">₹50</Tag>}
           {Number(song.upvotes) > 0 && <Tag>♥ {song.upvotes}</Tag>}
-          <span className="truncate text-[12px] text-[#F4EFE6]/50">
+          <span className="truncate text-[14px] text-[#F4EFE6]/75">
             {requester(song) ? `for ${requester(song)}` : song.original_artist}
           </span>
         </div>
@@ -168,7 +175,7 @@ function SongRow({
           className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#F4EFE6] px-3 text-[#14100a] transition hover:bg-white sm:px-4"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
-          <span className="micro hidden text-[9px]! sm:inline">Play</span>
+          <span className="micro hidden text-[11.5px]! sm:inline">Play</span>
         </button>
       )}
       <button
@@ -178,7 +185,7 @@ function SongRow({
         title={played ? "Played" : "Mark played"}
         className={cn(
           "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition",
-          played ? "border-transparent bg-[#F4EFE6]/15 text-[#F4EFE6]" : "border-[#F4EFE6]/20 text-[#F4EFE6]/60 hover:border-[#F4EFE6]/60 hover:text-white",
+          played ? "border-transparent bg-[#F4EFE6]/15 text-[#F4EFE6]" : "border-[#F4EFE6]/20 text-[#F4EFE6]/82 hover:border-[#F4EFE6]/60 hover:text-white",
         )}
       >
         <Check className="h-4 w-4" />
@@ -188,7 +195,7 @@ function SongRow({
           type="button"
           onClick={onRemove}
           aria-label="Remove from setlist"
-          className="hidden h-9 w-7 shrink-0 items-center justify-center text-[#F4EFE6]/25 transition hover:text-[#ff7a7a] sm:flex"
+          className="hidden h-9 w-7 shrink-0 items-center justify-center text-[#F4EFE6]/55 transition hover:text-[#ff7a7a] sm:flex"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -248,6 +255,11 @@ export default function ArtistDashboardPage() {
   const [newUrl, setNewUrl] = useState("")
   const [adding, setAdding] = useState(false)
 
+  // Playlists (their own song lists, loaded into a show's setlist)
+  const [playlists, setPlaylists] = useState<Playlist[]>([])
+  const [loadPick, setLoadPick] = useState("")
+  const [loadNote, setLoadNote] = useState<string | null>(null)
+
   // Payments
   const [settlingId, setSettlingId] = useState<string | null>(null)
 
@@ -256,7 +268,6 @@ export default function ArtistDashboardPage() {
   const [show, setShow] = useState<Record<string, string>>({})
 
   const autoMarked = useRef<Set<string>>(new Set())
-  const ytPlayer = useRef<any>(null)
   const lastReport = useRef(0)
   const activeRef = useRef<any>(null)
   activeRef.current = activeSong
@@ -292,6 +303,16 @@ export default function ArtistDashboardPage() {
     const t = setInterval(() => fetchDashboard(), 3500)
     return () => clearInterval(t)
   }, [fetchDashboard])
+
+  // Their playlists, once they're signed in (the first dashboard answer says so).
+  const signedIn = Boolean(data?.artist?.id)
+  useEffect(() => {
+    if (!signedIn) return
+    fetch("/api/artist/playlists", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => Array.isArray(j?.playlists) && setPlaylists(j.playlists))
+      .catch(() => {})
+  }, [signedIn])
 
   useEffect(() => {
     setMenuOpen(false)
@@ -344,69 +365,15 @@ export default function ArtistDashboardPage() {
     await markPlayed(song.id)
   }, [markPlayed])
 
-  // YouTube IFrame API: load once, then watch for the end of each video so it's marked played.
-  useEffect(() => {
-    if (!(window as any).YT) {
-      const tag = document.createElement("script")
-      tag.src = "https://www.youtube.com/iframe_api"
-      document.head.appendChild(tag)
-    }
+  // The stage player reports where it is, so the audience's lyrics can follow along.
+  const reportPlayback = useCallback(({ position, playing: isPlaying }: PlayerTick) => {
+    const id = activeRef.current?.id
+    const now = Date.now()
+    if (!id || now - lastReport.current < 2000) return
+    lastReport.current = now
+    patch({ action: "report_playback", request_id: id, position, playing: isPlaying })
   }, [])
-
-  const bindPlayer = useCallback(() => {
-    const iframe = document.getElementById("stage-active-player") as HTMLIFrameElement | null
-    if (!iframe?.contentWindow) return
-    iframe.contentWindow.postMessage(JSON.stringify({ event: "listening", id: "stage-active-player", channel: "widget" }), "*")
-    const YT = (window as any).YT
-    if (YT?.Player) {
-      try {
-        ytPlayer.current = new YT.Player(iframe, { events: { onStateChange: (e: any) => e?.data === 0 && autoMarkDone() } })
-      } catch {
-        // already bound
-      }
-    }
-  }, [autoMarkDone])
-
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      try {
-        const p = typeof e.data === "string" ? JSON.parse(e.data) : e.data
-        if (p?.event === "onStateChange" && String(p.info) === "0") autoMarkDone()
-        if (p?.event === "infoDelivery" && p.info) {
-          if (p.info.playerState === 0) autoMarkDone()
-          const { currentTime: cur, duration: dur } = p.info
-          if (typeof cur === "number" && typeof dur === "number" && dur > 5 && cur >= dur - 4) autoMarkDone()
-        }
-      } catch {
-        // not a YouTube message
-      }
-    }
-    window.addEventListener("message", onMessage)
-    return () => window.removeEventListener("message", onMessage)
-  }, [autoMarkDone])
-
-  useEffect(() => {
-    bindPlayer()
-    const t = setInterval(() => {
-      bindPlayer()
-      const p = ytPlayer.current
-      if (!p || typeof p.getCurrentTime !== "function") return
-      try {
-        const cur = p.getCurrentTime()
-        const dur = p.getDuration()
-        if (dur > 5 && cur >= dur - 4) autoMarkDone()
-        const id = activeRef.current?.id
-        const now = Date.now()
-        if (id && now - lastReport.current > 2000) {
-          lastReport.current = now
-          patch({ action: "report_playback", request_id: id, position: cur, playing: p.getPlayerState?.() === 1 })
-        }
-      } catch {
-        // player not ready
-      }
-    }, 1000)
-    return () => clearInterval(t)
-  }, [videoId, playing, bindPlayer, autoMarkDone])
+  const markOnStage = useCallback(() => setPlaying(true), [])
 
   // Suggested video search for the song on stage
   useEffect(() => {
@@ -513,6 +480,25 @@ export default function ArtistDashboardPage() {
     setView("tonight")
   }
 
+  // Copies a playlist's songs onto a show's setlist (songs already there are left alone).
+  const loadPlaylist = async (playlistId: string, eventId: string, showTitle: string) => {
+    try {
+      const r = await playlistPost({ action: "load_into_show", playlist_id: playlistId, event_id: eventId })
+      setPlaylists(r.playlists)
+      setLoadNote(loadedLine(r, showTitle))
+    } catch (e) {
+      setLoadNote(e instanceof Error ? e.message : "Couldn't load that playlist.")
+    }
+    setLoadPick("")
+    setTimeout(() => setLoadNote(null), 8000)
+    fetchDashboard()
+  }
+
+  const openNewShow = () => {
+    setShow({ title: "", location_name: "", date: new Date().toISOString().slice(0, 10), ticket_price: "499", playlist_id: "" })
+    setNewShowOpen(true)
+  }
+
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" })
     router.push("/login")
@@ -581,6 +567,16 @@ export default function ArtistDashboardPage() {
     }
   }, [data, activeSong])
 
+  // Next closes the song on stage (so it isn't offered again) and fades into the one after it.
+  const playNext = () => {
+    if (!nextSong) return
+    if (activeSong?.id && playing && activeSong.status !== "played") {
+      autoMarked.current.add(activeSong.id)
+      patch({ action: "mark_played", request_id: activeSong.id })
+    }
+    playSong(nextSong)
+  }
+
   const pendingTx = transactions.filter((t: any) => t.status === "pending")
   const paidTx = transactions.filter((t: any) => t.status === "paid")
   const waitingRequests = pendingBatches.filter((b: any) => (b.songs || []).some((s: any) => s.status === "pending_artist"))
@@ -589,13 +585,13 @@ export default function ArtistDashboardPage() {
 
   if (needsAuth) {
     return (
-      <div className="admin-noir flex items-center justify-center px-5">
+      <div className="admin-noir artist-clear flex items-center justify-center px-5">
         <div className="admin-panel w-full max-w-sm p-8">
           <div className="dots">
             <i />
           </div>
           <h1 className="title-x mt-4 text-[30px]">Artist portal</h1>
-          <p className="fine mt-3 text-[13px]!">Sign in to run tonight&apos;s stage.</p>
+          <p className="fine mt-3 text-[15px]!">Sign in to run tonight&apos;s stage.</p>
           <div className="mt-7 flex flex-col gap-2">
             <Link href="/login" className="btn-light justify-center">
               Sign in
@@ -608,8 +604,8 @@ export default function ArtistDashboardPage() {
 
   if (loading && !data) {
     return (
-      <div className="admin-noir flex items-center justify-center">
-        <p className="micro text-[#F4EFE6]/50">Loading tonight…</p>
+      <div className="admin-noir artist-clear flex items-center justify-center">
+        <p className="micro text-[#F4EFE6]/75">Loading tonight…</p>
       </div>
     )
   }
@@ -619,41 +615,33 @@ export default function ArtistDashboardPage() {
   // Every artist adds where to be paid before using the portal; the API refuses everything else until then.
   if (artist?.role === "artist" && artist.payout?.required) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(120%_80%_at_50%_0%,#5a0910_0%,#1a0507_55%,#070709_100%)] px-5 py-16 text-[#F4EFE6]">
-        <p aria-hidden className="title-x pointer-events-none absolute -bottom-[4vw] left-1/2 -translate-x-1/2 select-none whitespace-nowrap text-[42vw] leading-[0.8] opacity-[0.05]">
-          M-
+      <NoirCardPage width="max-w-[520px]" pad="py-16">
+        <p className="micro mt-6 text-[#F4EFE6]/82">One last step{artist.name ? `, ${artist.name}` : ""}</p>
+        <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
+          Where should
+          <br />
+          we pay you?
+        </h1>
+        <p className="fine mt-4 text-[15px]!">
+          Add your UPI ID and bank account to open your portal. This is where your gig fees, tips and dedications go.
         </p>
-        <div className="card-noir relative z-10 w-full max-w-[520px] px-6 py-9 sm:px-10 sm:py-11">
-          <div className="dots">
-            <i />
-          </div>
-          <p className="micro mt-6 text-[#F4EFE6]/60">One last step{artist.name ? `, ${artist.name}` : ""}</p>
-          <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
-            Where should
-            <br />
-            we pay you?
-          </h1>
-          <p className="fine mt-4 text-[13px]!">
-            Add your UPI ID and bank account to open your portal. This is where your gig fees, tips and dedications go.
-          </p>
-          <div className="mt-7">
-            <PayoutForm
-              tone="card"
-              saved={artist.payout}
-              fallbackName={artist.name}
-              submitLabel="Save and open my portal"
-              onSaved={() => fetchDashboard()}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="micro mt-6 block w-full text-center text-[#F4EFE6]/45 transition hover:text-white"
-          >
-            Sign out
-          </button>
+        <div className="mt-7">
+          <PayoutForm
+            tone="card"
+            saved={artist.payout}
+            fallbackName={artist.name}
+            submitLabel="Save and open my portal"
+            onSaved={() => fetchDashboard()}
+          />
         </div>
-      </div>
+        <button
+          type="button"
+          onClick={logout}
+          className="micro mt-6 block w-full text-center text-[#F4EFE6]/72 transition hover:text-white"
+        >
+          Sign out
+        </button>
+      </NoirCardPage>
     )
   }
 
@@ -663,36 +651,28 @@ export default function ArtistDashboardPage() {
   // work without it), but invoices and payouts don't.
   if (artist?.role === "artist" && kyc?.status === "none" && !kycLater) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[radial-gradient(120%_80%_at_50%_0%,#5a0910_0%,#1a0507_55%,#070709_100%)] px-5 py-16 text-[#F4EFE6]">
-        <p aria-hidden className="title-x pointer-events-none absolute -bottom-[4vw] left-1/2 -translate-x-1/2 select-none whitespace-nowrap text-[42vw] leading-[0.8] opacity-[0.05]">
-          M-
+      <NoirCardPage width="max-w-[560px]" pad="py-16" testId="kyc-onboarding">
+        <p className="micro mt-6 text-[#F4EFE6]/82">Step 2 of 2 · Get verified</p>
+        <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
+          Who are
+          <br />
+          we paying?
+        </h1>
+        <p className="fine mt-4 text-[15px]!">
+          {company} invoices venues in your name and pays you, so we need your PAN and address once. We&apos;ll check them and
+          you&apos;ll see the approval on your Money page.
         </p>
-        <div className="card-noir relative z-10 w-full max-w-[560px] px-6 py-9 sm:px-10 sm:py-11" data-testid="kyc-onboarding">
-          <div className="dots">
-            <i />
-          </div>
-          <p className="micro mt-6 text-[#F4EFE6]/60">Step 2 of 2 · Get verified</p>
-          <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
-            Who are
-            <br />
-            we paying?
-          </h1>
-          <p className="fine mt-4 text-[13px]!">
-            {company} invoices venues in your name and pays you, so we need your PAN and address once. We&apos;ll check them and
-            you&apos;ll see the approval on your Money page.
-          </p>
-          <div className="mt-7">
-            <KycForm tone="card" saved={kyc} fallbackName={artist.name} fallbackPhone={artist.phone} company={company} onSaved={() => fetchDashboard()} />
-          </div>
-          <button
-            type="button"
-            onClick={() => setKycLater(true)}
-            className="micro mt-6 block w-full text-center text-[#F4EFE6]/45 transition hover:text-white"
-          >
-            Do this later
-          </button>
+        <div className="mt-7">
+          <KycForm tone="card" saved={kyc} fallbackName={artist.name} fallbackPhone={artist.phone} company={company} onSaved={() => fetchDashboard()} />
         </div>
-      </div>
+        <button
+          type="button"
+          onClick={() => setKycLater(true)}
+          className="micro mt-6 block w-full text-center text-[#F4EFE6]/72 transition hover:text-white"
+        >
+          Do this later
+        </button>
+      </NoirCardPage>
     )
   }
 
@@ -702,6 +682,7 @@ export default function ArtistDashboardPage() {
 
   const nav: { id: View; label: string; icon: LucideIcon; badge?: string; alert?: boolean }[] = [
     { id: "tonight", label: "Tonight", icon: Radio, badge: waitingRequests.length ? String(waitingRequests.length) : undefined },
+    { id: "playlists", label: "Playlists", icon: ListMusic },
     { id: "shows", label: "Shows", icon: CalendarDays },
     { id: "bookings", label: "Bookings", icon: Inbox, badge: recentEnquiries ? String(recentEnquiries) : undefined },
     {
@@ -721,8 +702,8 @@ export default function ArtistDashboardPage() {
           type="button"
           onClick={() => setView(id)}
           className={cn(
-            "micro flex items-center gap-3 rounded-full px-4 py-3 text-[10px]! transition",
-            view === id ? "bg-[#F4EFE6] text-[#14100a]" : "text-[#F4EFE6]/65 hover:bg-white/[0.06] hover:text-white",
+            "micro flex items-center gap-3 rounded-full px-4 py-3 text-[12.5px]! transition",
+            view === id ? "bg-[#F4EFE6] text-[#14100a]" : "text-[#F4EFE6]/85 hover:bg-white/[0.06] hover:text-white",
           )}
         >
           <Icon className="h-4 w-4 shrink-0" />
@@ -730,7 +711,7 @@ export default function ArtistDashboardPage() {
           {badge && (
             <span
               className={cn(
-                "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[9px]",
+                "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11.5px]",
                 alert ? "bg-[#D92323] text-white" : view === id ? "bg-[#14100a] text-[#F4EFE6]" : "bg-[#F4EFE6]/15 text-[#F4EFE6]",
               )}
             >
@@ -744,7 +725,7 @@ export default function ArtistDashboardPage() {
 
   const stageTools = activeGig && (
     <div className="space-y-1">
-      <p className="micro px-4 pb-1 text-[#F4EFE6]/40">Stage</p>
+      <p className="micro px-4 pb-1 text-[#F4EFE6]/68">Stage</p>
       {[
         { label: ledOpen ? "LED screen on" : "Open LED screen", icon: Tv, onClick: openLedScreen },
         { label: "Table QR", icon: QrCode, onClick: () => setQrOpen(true) },
@@ -753,7 +734,7 @@ export default function ArtistDashboardPage() {
           key={label}
           type="button"
           onClick={onClick}
-          className="micro flex w-full items-center gap-3 rounded-full px-4 py-2.5 text-[10px]! text-[#F4EFE6]/65 transition hover:bg-white/[0.06] hover:text-white"
+          className="micro flex w-full items-center gap-3 rounded-full px-4 text-left py-2.5 text-[12.5px]! text-[#F4EFE6]/85 transition hover:bg-white/[0.06] hover:text-white"
         >
           <Icon className="h-4 w-4" /> {label}
         </button>
@@ -762,7 +743,7 @@ export default function ArtistDashboardPage() {
         href={`/live/${activeGig.id}`}
         target="_blank"
         rel="noreferrer"
-        className="micro flex items-center gap-3 rounded-full px-4 py-2.5 text-[10px]! text-[#F4EFE6]/65 transition hover:bg-white/[0.06] hover:text-white"
+        className="micro flex items-center gap-3 rounded-full px-4 py-2.5 text-[12.5px]! text-[#F4EFE6]/85 transition hover:bg-white/[0.06] hover:text-white"
       >
         <ExternalLink className="h-4 w-4" /> Audience view
       </a>
@@ -772,7 +753,7 @@ export default function ArtistDashboardPage() {
   const footer = (
     <div className="border-t border-white/10 pt-4">
       <p className="truncate text-xs text-[#F4EFE6]">{artist?.name}</p>
-      <p className="truncate text-[11px] text-[#F4EFE6]/45">{artist?.email}</p>
+      <p className="truncate text-[13px] text-[#F4EFE6]/72">{artist?.email}</p>
       <div className="mt-3 flex items-center gap-4">
         <button
           type="button"
@@ -790,11 +771,11 @@ export default function ArtistDashboardPage() {
             })
             setProfileOpen(true)
           }}
-          className="micro flex items-center gap-2 text-[#F4EFE6]/60 transition hover:text-white"
+          className="micro flex items-center gap-2 text-[#F4EFE6]/82 transition hover:text-white"
         >
           <UserCheck className="h-3.5 w-3.5" /> Profile
         </button>
-        <button type="button" onClick={logout} className="micro flex items-center gap-2 text-[#F4EFE6]/60 transition hover:text-white">
+        <button type="button" onClick={logout} className="micro flex items-center gap-2 text-[#F4EFE6]/82 transition hover:text-white">
           <LogOut className="h-3.5 w-3.5" /> Sign out
         </button>
       </div>
@@ -804,7 +785,7 @@ export default function ArtistDashboardPage() {
   const brand = (
     <Link href="/" className="block">
       <span className="title-x block text-[26px]">M-</span>
-      <span className="micro mt-1 block text-[#F4EFE6]/50">Artist</span>
+      <span className="micro mt-1 block text-[#F4EFE6]/75">Artist</span>
     </Link>
   )
 
@@ -820,11 +801,11 @@ export default function ArtistDashboardPage() {
       </div>
       <ul className="divide-y divide-white/[0.07]">
         {pendingTx.map((tx: any) => (
-          <li key={tx.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-[13px]">
+          <li key={tx.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-[15px]">
             <span className="title-x w-16 shrink-0 text-[18px]">{rupees(tx.amount)}</span>
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{tx.payer_name}</p>
-              <p className="truncate text-[12px] text-[#F4EFE6]/50">
+              <p className="truncate text-[14px] text-[#F4EFE6]/75">
                 {tx.type === "tip" ? "Tip" : tx.song_title || "Dedication"}
                 {tx.upi_utr && <span className="ml-2 font-mono">UTR {tx.upi_utr}</span>}
               </p>
@@ -860,45 +841,57 @@ export default function ArtistDashboardPage() {
       }
     >
       <h3 className="title-x truncate text-[24px] sm:text-[30px]">{activeSong?.song_title || "Pick a song"}</h3>
-      <p className="mt-2 truncate text-[13px] text-[#F4EFE6]/55">
+      <p className="mt-2 truncate text-[15px] text-[#F4EFE6]/78">
         {activeSong
           ? [activeSong.original_artist, requester(activeSong) && `for ${requester(activeSong)}`].filter(Boolean).join(" · ") || "Setlist"
           : "Hit play on any song below."}
       </p>
 
-      <div className="mt-5 aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
-        {videoId ? (
-          <iframe
-            id="stage-active-player"
-            key={`${videoId}-${muted}`}
-            onLoad={bindPlayer}
-            src={`https://www.youtube.com/embed/${videoId}?autoplay=${playing ? 1 : 0}&mute=${muted ? 1 : 0}&enablejsapi=1&rel=0&origin=${
-              typeof window !== "undefined" ? window.location.origin : ""
-            }`}
-            title={activeSong?.song_title || "Karaoke video"}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-            className="h-full w-full border-0"
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <Music className="h-6 w-6 text-[#F4EFE6]/30" />
+      <div className="relative mt-5 aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
+        {/* Always mounted, so the song playing can fade into the next one. */}
+        <CrossfadePlayer
+          videoId={videoId}
+          playing={playing}
+          muted={muted}
+          fadeSeconds={CROSSFADE_SECONDS}
+          title={activeSong?.song_title || "Karaoke video"}
+          className="h-full w-full"
+          onPlay={markOnStage}
+          onEnded={autoMarkDone}
+          onTick={reportPlayback}
+        />
+        {!videoId && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black text-center">
+            <Music className="h-6 w-6 text-[#F4EFE6]/60" />
             <p className="fine">{activeSong ? "No video for this song yet. Search for one below." : "Nothing loaded."}</p>
           </div>
         )}
       </div>
 
+      <p className="fine mt-3">
+        Seeing ads? The player uses the YouTube account signed in on this browser.{" "}
+        <a href="https://www.youtube.com/account" target="_blank" rel="noreferrer" className="text-[#F4EFE6] underline underline-offset-4 hover:text-white">
+          Sign in to YouTube
+        </a>{" "}
+        with your Premium account and they stop.
+      </p>
+
       {doneToast && (
-        <p className="mt-3 rounded-xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-3 py-2 text-[12.5px]">
+        <p className="mt-3 rounded-xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-3 py-2 text-[14.5px]">
           “{doneToast.title}” marked played.
         </p>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {nextSong && (
-          <button type="button" onClick={() => playSong(nextSong)} className="btn-light min-w-0 flex-1 justify-center sm:flex-none">
+          <button
+            type="button"
+            onClick={playNext}
+            title={onStage ? `Fades into the next song over ${CROSSFADE_SECONDS} seconds` : undefined}
+            className="btn-light min-w-0 flex-1 justify-center sm:flex-none"
+          >
             <SkipForward className="h-4 w-4 shrink-0" />
-            <span className="truncate">Next · {nextSong.song_title}</span>
+            <span className="truncate">Next: {nextSong.song_title}</span>
           </button>
         )}
         {activeSong?.id && activeSong.status !== "played" && (
@@ -911,7 +904,7 @@ export default function ArtistDashboardPage() {
           onClick={() => setMuted((m) => !m)}
           aria-label={muted ? "Unmute video" : "Mute video"}
           title={muted ? "Unmute video" : "Mute video (sing over it)"}
-          className={cn("btn-ghost w-[46px] justify-center px-0!", muted && "border-[#D92323]/60! text-[#ff7a7a]")}
+          className={cn("btn-ghost w-[50px] justify-center px-0!", muted && "border-[#D92323]/60! text-[#ff7a7a]")}
         >
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
         </button>
@@ -919,7 +912,7 @@ export default function ArtistDashboardPage() {
 
       {activeSong && (
         <form onSubmit={searchYouTube} className="mt-5 border-t border-white/10 pt-4">
-          <span className="micro block text-[#F4EFE6]/45">Wrong video? Search YouTube or paste a link</span>
+          <span className="micro block text-[#F4EFE6]/72">Wrong video? Search YouTube or paste a link</span>
           <div className="mt-1 flex items-center gap-2">
             <input value={ytQuery} onChange={(e) => setYtQuery(e.target.value)} className="admin-field flex-1" placeholder="Song name karaoke" />
             <button type="submit" disabled={ytSearching} aria-label="Search" className="btn-ghost btn-sm shrink-0">
@@ -946,18 +939,18 @@ export default function ArtistDashboardPage() {
                           className="h-10 w-16 shrink-0 rounded-md object-cover"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px]">{v.title}</span>
-                          <span className="block truncate text-[11px] text-[#F4EFE6]/45">
+                          <span className="block truncate text-[15px]">{v.title}</span>
+                          <span className="block truncate text-[13px] text-[#F4EFE6]/72">
                             {[v.channel, v.duration].filter(Boolean).join(" · ")}
                           </span>
                         </span>
-                        <Play className="h-3.5 w-3.5 shrink-0 text-[#F4EFE6]/60" />
+                        <Play className="h-3.5 w-3.5 shrink-0 text-[#F4EFE6]/82" />
                       </button>
                     </li>
                   ))}
                 </ul>
               )}
-              <button type="button" onClick={() => setYtResults(null)} className="micro mt-2 text-[#F4EFE6]/45 hover:text-white">
+              <button type="button" onClick={() => setYtResults(null)} className="micro mt-2 text-[#F4EFE6]/72 hover:text-white">
                 Close
               </button>
             </div>
@@ -970,10 +963,10 @@ export default function ArtistDashboardPage() {
   const requests = (
     <Panel
       title="Requests"
-      meta={<span className="micro text-[#F4EFE6]/45">{waitingRequests.length ? `${waitingRequests.length} waiting` : "All clear"}</span>}
+      meta={<span className="micro text-[#F4EFE6]/72">{waitingRequests.length ? `${waitingRequests.length} waiting` : "All clear"}</span>}
     >
       {!waitingRequests.length ? (
-        <p className="fine text-[13px]!">No requests waiting. New ones from the room show up here.</p>
+        <p className="fine text-[15px]!">No requests waiting. New ones from the room show up here.</p>
       ) : (
         <ul className="space-y-3">
           {waitingRequests.map((batch: any) => {
@@ -983,10 +976,10 @@ export default function ArtistDashboardPage() {
               <li key={batch.id} className={cn("rounded-2xl border p-3.5", paid ? "border-[#F4EFE6]/45 bg-[#F4EFE6]/[0.05]" : "border-white/[0.08]")}>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[13px] font-medium">{batch.requester_name || "Someone in the room"}</span>
+                    <span className="truncate text-[15px] font-medium">{batch.requester_name || "Someone in the room"}</span>
                     {paid && <Tag tone="cream">₹50 dedication</Tag>}
                   </div>
-                  <button type="button" onClick={() => passBatch(batch.id)} className="micro shrink-0 text-[#F4EFE6]/45 hover:text-[#ff7a7a]">
+                  <button type="button" onClick={() => passBatch(batch.id)} className="micro shrink-0 text-[#F4EFE6]/72 hover:text-[#ff7a7a]">
                     Pass
                   </button>
                 </div>
@@ -1000,10 +993,10 @@ export default function ArtistDashboardPage() {
                         className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/[0.08] px-3 py-2 text-left transition hover:border-[#F4EFE6]/60 hover:bg-white/[0.04]"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13.5px]">{s.song_title}</span>
-                          {s.original_artist && <span className="block truncate text-[11.5px] text-[#F4EFE6]/45">{s.original_artist}</span>}
+                          <span className="block truncate text-[15.5px]">{s.song_title}</span>
+                          {s.original_artist && <span className="block truncate text-[13.5px] text-[#F4EFE6]/72">{s.original_artist}</span>}
                         </span>
-                        <span className="micro flex items-center gap-1 text-[#F4EFE6]/50 group-hover:text-white">
+                        <span className="micro flex items-center gap-1 text-[#F4EFE6]/75 group-hover:text-white">
                           <Plus className="h-3.5 w-3.5" /> Accept
                         </span>
                       </button>
@@ -1011,7 +1004,7 @@ export default function ArtistDashboardPage() {
                         type="button"
                         onClick={() => declineSong(s.id)}
                         aria-label={`Decline ${s.song_title}`}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F4EFE6]/30 transition hover:text-[#ff7a7a]"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F4EFE6]/60 transition hover:text-[#ff7a7a]"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -1033,7 +1026,7 @@ export default function ArtistDashboardPage() {
       title="Running order"
       meta={
         <div className="flex items-center gap-4">
-          <span className="micro text-[#F4EFE6]/45">
+          <span className="micro text-[#F4EFE6]/72">
             {played} played · {queue.filter((s: any) => s.status !== "played").length} to go
           </span>
           <button type="button" onClick={() => setAddOpen((o) => !o)} className="btn-ghost btn-sm">
@@ -1059,9 +1052,44 @@ export default function ArtistDashboardPage() {
         </form>
       )}
 
+      {playlists.length > 0 ? (
+        <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-white/[0.08] p-4">
+          <Field label="Load one of your playlists into this show" className="block min-w-[200px] flex-1">
+            <select className="admin-field" value={loadPick} onChange={(e) => setLoadPick(e.target.value)}>
+              <option value="">Choose a playlist</option>
+              {playlists.map((p) => (
+                <option key={p.id} value={p.id} disabled={!p.songs.length}>
+                  {p.name} · {p.songs.length} song{p.songs.length === 1 ? "" : "s"}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <button
+            type="button"
+            disabled={!loadPick}
+            onClick={() => activeGig && loadPlaylist(loadPick, activeGig.id, activeGig.title)}
+            className="btn-light btn-sm disabled:opacity-50"
+          >
+            Load songs
+          </button>
+          <button type="button" onClick={() => setView("playlists")} className="btn-ghost btn-sm">
+            Edit playlists
+          </button>
+        </div>
+      ) : (
+        <p className="fine mb-5 px-2">
+          Play the same songs often?{" "}
+          <button type="button" onClick={() => setView("playlists")} className="text-[#F4EFE6] underline underline-offset-4 hover:text-white">
+            Make a playlist
+          </button>{" "}
+          once and load it into any show.
+        </p>
+      )}
+      {loadNote && <p className="mb-5 rounded-xl border border-[#F4EFE6]/20 bg-[#F4EFE6]/[0.07] px-4 py-3 text-[15px]">{loadNote}</p>}
+
       {crowdPicks.length > 0 && (
         <div className="mb-4">
-          <p className="micro mb-1 px-2 text-[#F4EFE6]/45">Accepted from the room</p>
+          <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Accepted from the room</p>
           {crowdPicks.map((s: any) => (
             <SongRow
               key={s.id}
@@ -1076,10 +1104,10 @@ export default function ArtistDashboardPage() {
       )}
 
       {!setlist.length ? (
-        <p className="fine px-2 text-[13px]!">No songs on tonight&apos;s setlist yet. Add a few to get started.</p>
+        <p className="fine px-2 text-[15px]!">No songs on tonight&apos;s setlist yet. Add a few to get started.</p>
       ) : (
         <>
-          {crowdPicks.length > 0 && <p className="micro mb-1 px-2 text-[#F4EFE6]/45">Your setlist</p>}
+          {crowdPicks.length > 0 && <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Your setlist</p>}
           <Reorder.Group as="div" axis="y" values={setlist} onReorder={reorder} className="space-y-0.5">
             {setlist.map((s: any, i: number) => (
               <SongRow
@@ -1115,7 +1143,7 @@ export default function ArtistDashboardPage() {
   const tonight = !activeGig ? (
     <div className="space-y-8">
       <PageHeader title="No show yet" subtitle="Add tonight's show to open the stage, take requests and put lyrics on the screen." />
-      <button type="button" onClick={() => setNewShowOpen(true)} className="btn-light">
+      <button type="button" onClick={openNewShow} className="btn-light">
         <Plus className="h-4 w-4" /> Add a show
       </button>
     </div>
@@ -1142,7 +1170,7 @@ export default function ArtistDashboardPage() {
         {stats.map((s) => {
           const inner = (
             <>
-              <p className="micro text-[#F4EFE6]/50">{s.label}</p>
+              <p className="micro text-[#F4EFE6]/75">{s.label}</p>
               <p className={cn("title-x mt-3 text-[24px]", s.alert && "text-[#ff7a7a]!")}>{s.value}</p>
             </>
           )
@@ -1174,33 +1202,29 @@ export default function ArtistDashboardPage() {
         title="Shows"
         subtitle="Every show you're booked for. Open one to run its stage."
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              setShow({ title: "", location_name: "", date: new Date().toISOString().slice(0, 10), ticket_price: "499" })
-              setNewShowOpen(true)
-            }}
-            className="btn-light btn-sm"
-          >
+          <button type="button" onClick={openNewShow} className="btn-light btn-sm">
             <Plus className="h-3.5 w-3.5" /> Add show
           </button>
         }
       />
-      <Panel title="All shows" meta={<span className="micro text-[#F4EFE6]/45">{gigs.length}</span>}>
+      <Panel title="All shows" meta={<span className="micro text-[#F4EFE6]/72">{gigs.length}</span>}>
         {!gigs.length ? (
-          <p className="fine text-[13px]!">No shows yet.</p>
+          <p className="fine text-[15px]!">No shows yet.</p>
         ) : (
           <ul className="divide-y divide-white/[0.07]">
             {gigs.map((g: any) => {
               const current = g.id === activeGig?.id
               return (
-                <li key={g.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3.5 text-[13px]">
-                  <span className="micro w-32 shrink-0 text-[#F4EFE6]/55">{showDate(g.date) || g.event_date_only}</span>
+                <li key={g.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 py-3.5 text-[15px]">
+                  <span className="micro w-32 shrink-0 text-[#F4EFE6]/78">{showDate(g.date) || g.event_date_only}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{g.title}</p>
-                    <p className="truncate text-[12px] text-[#F4EFE6]/45">{g.location_name}</p>
+                    <p className="truncate text-[14px] text-[#F4EFE6]/72">
+                      {g.location_name}
+                      {playlists.some((p) => p.id === g.playlist_id) && ` · Playlist: ${playlists.find((p) => p.id === g.playlist_id)?.name}`}
+                    </p>
                   </div>
-                  <span className="text-[12px] text-[#F4EFE6]/55">
+                  <span className="text-[14px] text-[#F4EFE6]/78">
                     ♥ {g.total_upvotes} · {g.dedications_count} dedications · {rupees(Number(g.tips_amount) + Number(g.dedications_amount))}
                   </span>
                   {current ? (
@@ -1234,12 +1258,12 @@ export default function ArtistDashboardPage() {
       />
       {bookingUrl && (
         <Panel title="Your booking page">
-          <p className="fine text-[13px]!">
+          <p className="fine text-[15px]!">
             Share this link in your Instagram bio, on WhatsApp or with anyone who asks about booking you. It shows the
             booking form first, then your bio, videos and photos (edit them in Profile).
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-full border border-white/10 bg-black/30 px-4 py-2.5 text-[12px] text-[#F4EFE6]/80">{bookingUrl}</code>
+            <code className="min-w-0 flex-1 truncate rounded-full border border-white/10 bg-black/30 px-4 py-2.5 text-[14px] text-[#F4EFE6]/80">{bookingUrl}</code>
             <button
               type="button"
               onClick={() => {
@@ -1259,21 +1283,21 @@ export default function ArtistDashboardPage() {
           </div>
         </Panel>
       )}
-      <Panel title="Enquiries" meta={<span className="micro text-[#F4EFE6]/45">{enquiries.length}</span>}>
+      <Panel title="Enquiries" meta={<span className="micro text-[#F4EFE6]/72">{enquiries.length}</span>}>
         {!enquiries.length ? (
-          <p className="fine text-[13px]!">No enquiries yet. Share your booking page to get some.</p>
+          <p className="fine text-[15px]!">No enquiries yet. Share your booking page to get some.</p>
         ) : (
           <ul className="divide-y divide-white/[0.07]">
             {enquiries.map((q: any) => (
-              <li key={q.id} className="py-4 text-[13px]">
+              <li key={q.id} className="py-4 text-[15px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <p className="font-medium">
                     {q.booking_type || "Booking enquiry"}
-                    {q.first_name ? <span className="text-[#F4EFE6]/55"> · from {q.first_name}</span> : null}
+                    {q.first_name ? <span className="text-[#F4EFE6]/78"> · from {q.first_name}</span> : null}
                   </p>
-                  <span className="micro text-[#F4EFE6]/45">Received {showDate(q.created_at)}</span>
+                  <span className="micro text-[#F4EFE6]/72">Received {showDate(q.created_at)}</span>
                 </div>
-                <p className="mt-1 text-[12px] text-[#F4EFE6]/55">
+                <p className="mt-1 text-[14px] text-[#F4EFE6]/78">
                   {[
                     q.event_date && `On ${new Date(q.event_date + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`,
                     q.city,
@@ -1283,7 +1307,7 @@ export default function ArtistDashboardPage() {
                     .filter(Boolean)
                     .join(" · ") || "Details to be confirmed"}
                 </p>
-                {q.message && <p className="mt-2 whitespace-pre-line text-[12.5px] text-[#F4EFE6]/75">&ldquo;{q.message}&rdquo;</p>}
+                {q.message && <p className="mt-2 whitespace-pre-line text-[14.5px] text-[#F4EFE6]/75">&ldquo;{q.message}&rdquo;</p>}
               </li>
             ))}
           </ul>
@@ -1306,7 +1330,7 @@ export default function ArtistDashboardPage() {
             <span
               data-testid="kyc-status"
               className={cn(
-                "micro rounded-full px-2.5 py-1 text-[9px]!",
+                "micro rounded-full px-2.5 py-1 text-[11.5px]!",
                 kycState.tone === "ok" ? "bg-[#F4EFE6] text-[#14100a]" : kycState.tone === "wait" ? "border border-[#F4EFE6]/30" : "bg-[#D92323] text-white",
               )}
             >
@@ -1314,10 +1338,10 @@ export default function ArtistDashboardPage() {
             </span>
           }
         >
-          <p className="fine text-[13px]!">{kycState.body}</p>
+          <p className="fine text-[15px]!">{kycState.body}</p>
           {kyc.status === "approved" || kyc.status === "submitted" ? (
             <>
-              <p className="mt-3 text-[12.5px] text-[#F4EFE6]/60">
+              <p className="mt-3 text-[14.5px] text-[#F4EFE6]/82">
                 {kyc.legal_name} · PAN {kyc.pan}
                 {kyc.gstin ? ` · GSTIN ${kyc.gstin}` : " · not GST-registered"}
               </p>
@@ -1347,9 +1371,9 @@ export default function ArtistDashboardPage() {
               { label: "Upvotes today", value: String(earnings.upvotes_today), note: "On your songs" },
             ].map((s) => (
               <div key={s.label} className="admin-panel p-4">
-                <p className="micro text-[#F4EFE6]/50">{s.label}</p>
+                <p className="micro text-[#F4EFE6]/75">{s.label}</p>
                 <p className="title-x mt-3 text-[20px] sm:text-[24px]">{s.value}</p>
-                <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">{s.note}</p>
+                <p className="mt-1.5 text-[13.5px] text-[#F4EFE6]/75">{s.note}</p>
               </div>
             ))}
           </div>
@@ -1363,27 +1387,27 @@ export default function ArtistDashboardPage() {
             <div className="mt-5 grid grid-cols-1 gap-4 border-t border-[#F4EFE6]/20 pt-4 sm:grid-cols-3">
               <p className="micro leading-[1.5]">
                 Gig fees <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_due)}</span>
-                <span className="block normal-case tracking-normal text-[#F4EFE6]/55">Venue has paid, payout next</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/78">Venue has paid, payout next</span>
               </p>
               <p className="micro leading-[1.5]">
                 Tips &amp; dedications <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.tips_due)}</span>
-                <span className="block normal-case tracking-normal text-[#F4EFE6]/55">After the {tipFeePercent}% fee on tips (GST included)</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/78">After the {tipFeePercent}% fee on tips (GST included)</span>
               </p>
               <p className="micro leading-[1.5]">
                 Waiting on venues <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_awaiting_venue)}</span>
-                <span className="block normal-case tracking-normal text-[#F4EFE6]/55">Invoiced, not paid to {company} yet</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/78">Invoiced, not paid to {company} yet</span>
               </p>
             </div>
           </section>
 
-          <Panel title="Gig invoices" meta={<span className="micro text-[#F4EFE6]/45">{invoices.length}</span>}>
+          <Panel title="Gig invoices" meta={<span className="micro text-[#F4EFE6]/72">{invoices.length}</span>}>
             {invoiceable.length > 0 && (
               <ul className="mb-4 space-y-2">
                 {invoiceable.map((g: any) => (
-                  <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 px-4 py-3 text-[13px]" data-testid="invoiceable-gig">
+                  <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 px-4 py-3 text-[15px]" data-testid="invoiceable-gig">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{g.title}</p>
-                      <p className="truncate text-[12px] text-[#F4EFE6]/45">
+                      <p className="truncate text-[14px] text-[#F4EFE6]/72">
                         Performed {showDate(g.date)}
                         {g.venue_name ? ` · ${g.venue_name}` : ""}
                         {g.kind === "ticketed" ? ` · ${g.tickets_sold} ticket${g.tickets_sold === 1 ? "" : "s"} sold` : ""} · you&apos;ll receive {rupees(g.you_receive)}
@@ -1408,23 +1432,23 @@ export default function ArtistDashboardPage() {
               </ul>
             )}
             {!invoices.length ? (
-              <p className="fine text-[13px]!">
+              <p className="fine text-[15px]!">
                 {invoiceable.length ? "Raise an invoice after each gig. The venue pays " + company + ", and " + company + " pays you." : "No invoices yet. Gigs with an agreed fee can be invoiced from the day of the gig."}
               </p>
             ) : (
               <ul className="divide-y divide-white/[0.07]">
                 {invoices.map((i: any) => (
-                  <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-[13px]" data-testid="artist-invoice">
-                    <span className="micro w-28 shrink-0 font-mono text-[#F4EFE6]/55">{i.number}</span>
+                  <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-[15px]" data-testid="artist-invoice">
+                    <span className="micro w-28 shrink-0 font-mono text-[#F4EFE6]/78">{i.number}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{i.gig_title}</p>
-                      <p className="truncate text-[12px] text-[#F4EFE6]/45">
+                      <p className="truncate text-[14px] text-[#F4EFE6]/72">
                         Performed {showDate(i.gig_date)} · {i.venue_name}
                       </p>
                     </div>
                     <div className="text-right">
                       <span className="block font-mono">{rupees(i.you_receive)}</span>
-                      <span className="micro block text-[#F4EFE6]/45">
+                      <span className="micro block text-[#F4EFE6]/72">
                         {i.status === "raised"
                           ? "Waiting on venue"
                           : i.status === "venue_paid"
@@ -1433,9 +1457,9 @@ export default function ArtistDashboardPage() {
                               : "Venue paid · payout next"
                             : "Paid to you"}
                       </span>
-                      {i.your_gst > 0 && <span className="block text-[11px] text-[#F4EFE6]/45">incl. your GST {rupees(i.your_gst)}</span>}
+                      {i.your_gst > 0 && <span className="block text-[13px] text-[#F4EFE6]/72">incl. your GST {rupees(i.your_gst)}</span>}
                       {i.tds_deducted > 0 && (
-                        <span className="block text-[11px] text-[#F4EFE6]/45" title="The venue deducted TDS against your PAN. Claim it in your tax return (it shows in your Form 26AS).">
+                        <span className="block text-[13px] text-[#F4EFE6]/72" title="The venue deducted TDS against your PAN. Claim it in your tax return (it shows in your Form 26AS).">
                           TDS by venue {rupees(i.tds_deducted)} · on your PAN
                         </span>
                       )}
@@ -1454,27 +1478,27 @@ export default function ArtistDashboardPage() {
           { label: "Tips", value: earningsSummary.tipRevenue },
         ].map((s) => (
           <div key={s.label} className="admin-panel p-4">
-            <p className="micro text-[#F4EFE6]/50">{s.label}</p>
+            <p className="micro text-[#F4EFE6]/75">{s.label}</p>
             <p className="title-x mt-3 text-[20px] sm:text-[24px]">{rupees(s.value)}</p>
           </div>
         ))}
       </div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <Panel title="Received" meta={<span className="micro text-[#F4EFE6]/45">{paidTx.length}</span>}>
+        <Panel title="Received" meta={<span className="micro text-[#F4EFE6]/72">{paidTx.length}</span>}>
           {!paidTx.length ? (
-            <p className="fine text-[13px]!">Nothing yet.</p>
+            <p className="fine text-[15px]!">Nothing yet.</p>
           ) : (
             <ul className="max-h-[480px] divide-y divide-white/[0.07] overflow-y-auto">
               {paidTx.map((tx: any) => (
-                <li key={tx.id} className="flex items-center gap-4 py-3 text-[13px]">
+                <li key={tx.id} className="flex items-center gap-4 py-3 text-[15px]">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{tx.payer_name}</p>
-                    <p className="truncate text-[12px] text-[#F4EFE6]/45">{tx.song_title || tx.note || (tx.type === "tip" ? "Tip" : "Dedication")}</p>
+                    <p className="truncate text-[14px] text-[#F4EFE6]/72">{tx.song_title || tx.note || (tx.type === "tip" ? "Tip" : "Dedication")}</p>
                   </div>
                   <div className="text-right">
                     <span className="block font-mono">{rupees(tx.net_amount ?? tx.amount)}</span>
                     {tx.payout_status && (
-                      <span className="micro block text-[#F4EFE6]/40">{tx.payout_status === "owed" ? "To be paid out" : "Paid out"}</span>
+                      <span className="micro block text-[#F4EFE6]/68">{tx.payout_status === "owed" ? "To be paid out" : "Paid out"}</span>
                     )}
                   </div>
                 </li>
@@ -1493,7 +1517,7 @@ export default function ArtistDashboardPage() {
   const setS = (k: string) => (e: { target: { value: string } }) => setShow((s) => ({ ...s, [k]: e.target.value }))
 
   return (
-    <div className="admin-noir">
+    <div className="admin-noir artist-clear">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col justify-between gap-8 overflow-y-auto glass-bar p-6 lg:flex">
         <div className="space-y-8">
           {brand}
@@ -1532,15 +1556,25 @@ export default function ArtistDashboardPage() {
           <button
             type="button"
             onClick={() => setView("money")}
-            className="mb-6 flex w-full items-center justify-between gap-4 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-left text-[13px]"
+            className="mb-6 flex w-full items-center justify-between gap-4 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-left text-[15px]"
           >
             <span>
-              <span className="font-medium">{kycState.title}.</span> <span className="text-[#F4EFE6]/65">{kycState.body}</span>
+              <span className="font-medium">{kycState.title}.</span> <span className="text-[#F4EFE6]/85">{kycState.body}</span>
             </span>
-            <span className="micro shrink-0 text-[#F4EFE6]/60">Open Money →</span>
+            <span className="micro shrink-0 text-[#F4EFE6]/82">Open Money →</span>
           </button>
         )}
-        {view === "tonight" && tonight}
+        {/* Tonight stays mounted (hidden) on the other pages, so the music keeps playing. */}
+        <div hidden={view !== "tonight"}>{tonight}</div>
+        {view === "playlists" && (
+          <PlaylistsView
+            playlists={playlists}
+            onChange={setPlaylists}
+            gigs={gigs}
+            activeGigId={activeGig?.id}
+            onLoaded={() => fetchDashboard()}
+          />
+        )}
         {view === "shows" && shows}
         {view === "bookings" && bookings}
         {view === "money" && money}
@@ -1606,7 +1640,7 @@ export default function ArtistDashboardPage() {
           <textarea className="admin-field min-h-[70px] resize-y" value={profile.portfolio_photos ?? ""} onChange={setP("portfolio_photos")} />
         </Field>
         {artist?.slug && (
-          <a href={`/artists/${artist.slug}`} target="_blank" rel="noreferrer" className="micro text-[#F4EFE6]/60 underline underline-offset-4 hover:text-white">
+          <a href={`/artists/${artist.slug}`} target="_blank" rel="noreferrer" className="micro text-[#F4EFE6]/82 underline underline-offset-4 hover:text-white">
             View your booking page
           </a>
         )}
@@ -1626,7 +1660,9 @@ export default function ArtistDashboardPage() {
             date: new Date(`${show.date}T20:30`).toISOString(),
             ticket_price: Number(show.ticket_price) || 0,
           })
-          if (json.id) switchShow(json.id)
+          if (!json.id) return
+          if (show.playlist_id) await loadPlaylist(show.playlist_id, json.id, show.title)
+          switchShow(json.id)
         }}
       >
         <Field label="Show name">
@@ -1643,6 +1679,18 @@ export default function ArtistDashboardPage() {
             <input type="number" min={0} className="admin-field" value={show.ticket_price ?? ""} onChange={setS("ticket_price")} />
           </Field>
         </div>
+        {playlists.length > 0 && (
+          <Field label="Playlist for this show (optional)" hint="Its songs become the show's setlist. You can add or change songs afterwards.">
+            <select className="admin-field" value={show.playlist_id ?? ""} onChange={setS("playlist_id")}>
+              <option value="">No playlist</option>
+              {playlists.map((p) => (
+                <option key={p.id} value={p.id} disabled={!p.songs.length}>
+                  {p.name} · {p.songs.length} song{p.songs.length === 1 ? "" : "s"}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
       </FormDialog>
     </div>
   )

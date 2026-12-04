@@ -566,3 +566,51 @@ a.card-noir:hover {
   color: #f4efe6;
   font-weight: 600;
 }
+
+/* Artist portal, sign-in and sign-up (.artist-clear): the same look with type sized for reading on a
+   dim stage. Labels are larger and less stretched, body text is brighter, and buttons read as plain
+   words instead of small spaced capitals. :has() also reaches dialogs, which render outside the page. */
+:root:has(.artist-clear) .micro {
+  font-size: 12.5px;
+  font-stretch: 100%;
+  font-variation-settings: "wdth" 100;
+  letter-spacing: 0.07em;
+}
+:root:has(.artist-clear) .fine {
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(244, 239, 230, 0.84);
+  text-shadow: none;
+}
+:root:has(.artist-clear) .btn-light,
+:root:has(.artist-clear) .btn-ghost,
+:root:has(.artist-clear) .btn-red {
+  height: 50px;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  text-transform: none;
+}
+:root:has(.artist-clear) .btn-sm {
+  height: 42px !important;
+  padding: 0 1.1rem !important;
+  font-size: 14.5px !important;
+}
+:root:has(.artist-clear) .admin-field,
+:root:has(.artist-clear) .field-noir {
+  font-size: 16px;
+  border-bottom-color: rgba(244, 239, 230, 0.4);
+}
+:root:has(.artist-clear) .admin-field::placeholder,
+:root:has(.artist-clear) .field-noir::placeholder {
+  color: rgba(244, 239, 230, 0.5);
+}
+:root:has(.artist-clear) label > .micro,
+:root:has(.artist-clear) label.micro {
+  color: rgba(244, 239, 230, 0.84);
+}
+:root:has(.artist-clear) label > .micro + * ~ span,
+:root:has(.artist-clear) [data-slot="dialog-description"] {
+  font-size: 14px;
+  color: rgba(244, 239, 230, 0.78);
+}

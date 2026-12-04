@@ -122,7 +122,7 @@ export function PayoutForm({
         </Row>
       </div>
 
-      <p className="flex items-start gap-2 text-[12px] leading-relaxed text-[#F4EFE6]/55">
+      <p className="flex items-start gap-2 text-[14px] leading-relaxed text-[#F4EFE6]/78">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         Your UPI ID and account number are encrypted, and only used to pay you for gigs, tips and dedications.
       </p>
@@ -166,12 +166,12 @@ function Row({
 }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
-      <label htmlFor={id} className="micro block text-[#F4EFE6]/55">
+      <label htmlFor={id} className="micro block text-[#F4EFE6]/78">
         {label}
-        {optional && <span className="text-[#F4EFE6]/35"> · optional</span>}
+        {optional && <span className="text-[#F4EFE6]/62"> · optional</span>}
       </label>
       {children}
-      {hint && <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/45">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[13.5px] text-[#F4EFE6]/72">{hint}</p>}
     </div>
   )
 }
