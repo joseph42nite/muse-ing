@@ -5,6 +5,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowRight, ArrowUpRight, ListMusic, Mic2, Users } from "lucide-react"
 import { PageHeader } from "@/app/admin/admin-table"
+import type { NamedEngagement } from "@/lib/server/engagement"
+import { ENGAGEMENT_KEY, EngagementTable } from "@/components/engagement-table"
 import { RenewBanner, type Subscription } from "./renew-banner"
 
 interface Gig {
@@ -33,6 +35,7 @@ interface Overview {
     expected_this_month: number
   } | null
   money: { to_pay: number; to_pay_count: number; paid_this_month: number; ticket_sales_this_month: number } | null
+  artists: NamedEngagement[]
 }
 
 const IST = "Asia/Kolkata"
@@ -228,6 +231,15 @@ export default function VenueOverview() {
               )}
             </section>
           </div>
+
+          {!data.locked && (
+            <section className="admin-panel p-5 sm:p-6">
+              <h2 className="micro text-[#F4EFE6]">How your room responds to each artist</h2>
+              <p className="fine mt-1">Every artist who has played here, most engaging first.</p>
+              <EngagementTable rows={data.artists} first="Artist" empty="This fills in after your first gig: song requests, upvotes, dedications and follows for each artist." />
+              {data.artists.length > 0 && <p className="mt-3 text-[11.5px] text-[#F4EFE6]/50">{ENGAGEMENT_KEY}</p>}
+            </section>
+          )}
         </>
       )}
     </div>

@@ -71,9 +71,10 @@ export default function SignUpForm({ googleEnabled }: { googleEnabled: boolean }
         </Field>
       </div>
 
-      <Field id="instagram_handle" label="Instagram" optional>
-        <input id="instagram_handle" value={f.instagram_handle} onChange={set("instagram_handle")} placeholder="@yourhandle" className="field-noir" autoComplete="off" />
-      </Field>
+      <Field id="instagram_handle" label="Instagram">
+      <input id="instagram_handle" value={f.instagram_handle} onChange={set("instagram_handle")} placeholder="@yourhandle" className="field-noir" autoComplete="off" autoCapitalize="none" required />
+      <span className="mt-1.5 block text-[14px] text-[#F4EFE6]/75">The room&apos;s Follow button opens it while you play, and it goes on your booking page.</span>
+    </Field>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="password" label="Password">

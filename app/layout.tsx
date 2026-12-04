@@ -5,6 +5,7 @@ import { Archivo } from "next/font/google"
 import "./globals.css"
 
 import { ThemeProvider } from "@/components/theme-provider"
+import { TrackView } from "@/components/track-view"
 
 const figtree = localFont({
   src: "../public/fonts/Figtree-Variable.ttf",
@@ -94,6 +95,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           {children}
+          <TrackView />
         </ThemeProvider>
       </body>
     </html>

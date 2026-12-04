@@ -3,7 +3,7 @@ export function GoogleButton({ label = "Continue with Google" }: { label?: strin
   return (
     <a
       href="/api/auth/google"
-      className="flex h-[50px] w-full items-center justify-center gap-3 rounded-full border border-[#F4EFE6]/25 bg-white/[0.04] text-[15px] font-semibold text-[#F4EFE6] transition hover:border-[#F4EFE6]/60 hover:bg-white/[0.08]"
+      className="btn-ghost w-full justify-center gap-3"
     >
       <svg aria-hidden viewBox="0 0 48 48" className="h-[18px] w-[18px]">
         <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -35,4 +35,15 @@ export const GOOGLE_ERRORS: Record<string, string> = {
   google_failed: "Google sign-in didn't work. Please try again.",
   google_unverified: "Your Google email isn't verified, so we can't use it. Use email and password instead.",
   google_not_artist: "This email belongs to a venue or team login. Sign in with your email and password.",
+}
+
+/** What a ?google= code means on the artist portal, after connecting Google to an existing account. */
+export const GOOGLE_LINK_NOTES: Record<string, { ok: boolean; text: string }> = {
+  linked: { ok: true, text: "Google is connected. From now on you can sign in with Continue with Google." },
+  unavailable: { ok: false, text: "Google sign-in isn't set up yet." },
+  cancelled: { ok: false, text: "Connecting Google was cancelled." },
+  expired: { ok: false, text: "That took too long or was opened in another tab. Please try again." },
+  failed: { ok: false, text: "Connecting Google didn't work. Please try again." },
+  unverified: { ok: false, text: "That Google email isn't verified, so we can't connect it." },
+  in_use: { ok: false, text: "That Google account already signs in to another Muse-ing account. Ask the Muse-ing team to merge them." },
 }

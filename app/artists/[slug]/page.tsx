@@ -37,8 +37,15 @@ export default async function ArtistPage({ params }: Props) {
     a.category && { label: "Plays", value: a.category },
     a.instruments && { label: "Instruments", value: a.instruments },
     a.city && { label: "Based in", value: a.city },
-    a.performances > 0 && { label: "Gigs played", value: `${a.performances}+` },
   ].filter(Boolean) as { label: string; value: string }[]
+  // Their track record with us, in numbers. Each one shows only once there's something to count.
+  const numbers = [
+    a.performances > 0 && { value: `${a.performances}${a.performances >= 10 ? "+" : ""}`, label: a.performances === 1 ? "Gig played" : "Gigs played" },
+    a.venues_played > 1 && { value: String(a.venues_played), label: "Venues played" },
+    a.song_count >= 5 && { value: `${a.song_count}${a.song_count >= 20 ? "+" : ""}`, label: "Songs they play" },
+    a.upcoming.length > 0 && { value: String(a.upcoming.length), label: a.upcoming.length === 1 ? "Gig coming up" : "Gigs coming up" },
+    a.playing_since && { value: String(a.playing_since), label: "On Muse-ing since" },
+  ].filter(Boolean) as { value: string; label: string }[]
   const ig = instagramUser(a.instagram_handle)
   const youtube = a.videos.filter((v) => v.youtube)
   const instagram = a.videos.filter((v) => !v.youtube && v.instagram)
@@ -83,6 +90,16 @@ export default async function ArtistPage({ params }: Props) {
 
           <section className="lg:col-start-1 lg:row-start-2">
             {a.bio && <p className="max-w-lg whitespace-pre-line lg:mt-6 text-[15px] leading-relaxed text-[#F4EFE6]/75">{a.bio}</p>}
+            {numbers.length > 0 && (
+              <dl className="mt-7 flex flex-wrap gap-x-9 gap-y-5" aria-label="Track record">
+                {numbers.map((n) => (
+                  <div key={n.label}>
+                    <dd className="title-x text-[30px] sm:text-[36px]">{n.value}</dd>
+                    <dt className="micro mt-2 text-[#F4EFE6]/60">{n.label}</dt>
+                  </div>
+                ))}
+              </dl>
+            )}
             <div className="mt-6 flex flex-wrap gap-2">
               {a.city && (
                 <span className="pill-dark micro">
@@ -91,7 +108,7 @@ export default async function ArtistPage({ params }: Props) {
               )}
               {ig && (
                 <a href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer" className="pill-dark micro">
-                  <Instagram className="h-3 w-3" /> @{ig}
+                  <Instagram className="h-3 w-3" /> Follow @{ig}
                 </a>
               )}
             </div>
@@ -106,7 +123,7 @@ export default async function ArtistPage({ params }: Props) {
         <div className="relative z-10 mx-auto max-w-6xl space-y-20 px-5 pb-24 pt-20 sm:px-8 sm:pt-28">
           {facts.length > 0 && (
             <section aria-label="Details">
-              <dl className="grid gap-px overflow-hidden rounded-[20px] border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="grid gap-px overflow-hidden rounded-[20px] border border-white/10 bg-white/10 sm:grid-cols-3">
                 {facts.map((f) => (
                   <div key={f.label} className="bg-[#0b0a0e] p-6">
                     <dt className="micro text-[#F4EFE6]/45">{f.label}</dt>

@@ -5,7 +5,7 @@
 // /api/auth/google/callback, which swaps the code for tokens server to server, reads the verified
 // profile and signs them in (googleSignIn below), creating an artist account the first time.
 import crypto from "node:crypto"
-import { get, run } from "./db"
+import { get, run, transaction } from "./db"
 
 export const STATE_COOKIE = "muse_google_state"
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -32,7 +32,10 @@ export function authUrl(state: string, origin: string) {
   return `${AUTH_URL}?${q}`
 }
 
-export const newState = () => crypto.randomBytes(24).toString("base64url")
+/** A state that starts with this is "connect Google to the account I'm signed in to", not a sign-in. */
+export const LINK_PREFIX = "link."
+export const newState = (link = false) => (link ? LINK_PREFIX : "") + crypto.randomBytes(24).toString("base64url")
+export const isLinkState = (state: string | null | undefined) => Boolean(state?.startsWith(LINK_PREFIX))
 
 /** Constant-time compare of the state Google returned with the one in our cookie. */
 export function stateMatches(fromGoogle: string | null, fromCookie: string | undefined) {
@@ -112,4 +115,49 @@ export function googleSignIn(p: GoogleProfile): SignInResult {
     `google$${crypto.randomBytes(16).toString("hex")}`,
   )
   return { ok: true, userId: id, created: true }
+}
+
+export type LinkResult = { ok: true } | { ok: false; code: "unverified" | "in_use" }
+
+// What an artist account can own. An account with none of it, made by Google sign-in, is a leftover.
+const OWNED = [
+  "SELECT 1 FROM events WHERE artist_id = ? OR created_by = ?",
+  "SELECT 1 FROM artist_transactions WHERE artist_id = ?",
+  "SELECT 1 FROM gateway_payments WHERE artist_id = ?",
+  "SELECT 1 FROM gig_invoices WHERE artist_id = ?",
+  "SELECT 1 FROM artist_follows WHERE artist_id = ?",
+  "SELECT 1 FROM booking_enquiries WHERE artist_id = ?",
+  "SELECT 1 FROM artist_playlists WHERE artist_id = ?",
+]
+
+/** True for an artist account that Google sign-in created and nobody has used: no password, shows, money, details or playlists. */
+function isUnusedGoogleAccount(userId: string) {
+  const u = get<{ role: string; password_hash: string; upi_id: string | null; account_number: string | null; kyc_status: string | null }>(
+    "SELECT role, password_hash, upi_id, account_number, kyc_status FROM users WHERE id = ?",
+    userId,
+  )
+  if (!u || u.role !== "artist" || !u.password_hash.startsWith("google$")) return false
+  if (u.upi_id || u.account_number || (u.kyc_status && u.kyc_status !== "none")) return false
+  return !OWNED.some((sql) => get(sql, ...Array((sql.match(/\?/g) || []).length).fill(userId)))
+}
+
+/**
+ * Connects a Google account to the artist who is signed in, so they can use "Continue with Google"
+ * from then on. Their email, password and everything they own stay as they are.
+ *
+ * If that Google account already opened its own artist account by signing in before connecting, and
+ * that account was never used, it is removed so the Google account can point here instead. A Google
+ * account that belongs to a login someone has used is refused.
+ */
+export function linkGoogle(userId: string, p: GoogleProfile): LinkResult {
+  if (!p.email_verified) return { ok: false, code: "unverified" }
+  return transaction(() => {
+    const holder = get<{ id: string }>("SELECT id FROM users WHERE google_sub = ?", p.sub)
+    if (holder && holder.id !== userId) {
+      if (!isUnusedGoogleAccount(holder.id)) return { ok: false as const, code: "in_use" as const }
+      run("DELETE FROM users WHERE id = ?", holder.id)
+    }
+    run("UPDATE users SET google_sub = ?, avatar_url = COALESCE(avatar_url, ?) WHERE id = ?", p.sub, p.picture ?? null, userId)
+    return { ok: true as const }
+  })
 }

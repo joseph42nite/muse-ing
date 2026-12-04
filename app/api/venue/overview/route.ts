@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { all } from "@/lib/server/db"
 import { forbidden, requireRole } from "@/lib/server/auth"
 import { venueMoney } from "@/lib/server/invoices"
+import { venueArtistEngagement } from "@/lib/server/engagement"
 import { istToday, venueSubscription } from "@/lib/server/subscriptions"
 
 interface GigRow {
@@ -49,7 +50,7 @@ export async function GET() {
 
   const tonight = gigs.filter((g) => istDay(g.date) === today)
   if (locked) {
-    return NextResponse.json({ venue: { name: user.name }, subscription, locked, tonight, upcoming: [], stats: null, money: null })
+    return NextResponse.json({ venue: { name: user.name }, subscription, locked, tonight, upcoming: [], stats: null, money: null, artists: [] })
   }
 
   const live = gigs.filter((g) => !g.cancelled)
@@ -73,5 +74,7 @@ export async function GET() {
     },
     // Artists' invoices to pay and ticket sales (lib/server/invoices.ts). Tips never show here.
     money: venueMoney(user.id, today),
+    // How the room joined in for each artist who has played here (lib/server/engagement.ts). No tips.
+    artists: venueArtistEngagement(user.id),
   })
 }

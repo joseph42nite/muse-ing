@@ -100,6 +100,11 @@ export interface ArtistProfile {
   city: string | null
   instruments: string | null
   performances: number
+  /** Different places they've played, and the year of their first gig with us (null before any). */
+  venues_played: number
+  playing_since: number | null
+  /** Different songs on their setlists and accepted requests. */
+  song_count: number
   videos: { url: string; youtube: string | null; instagram: string | null }[]
   photos: string[]
   upcoming: { id: string; title: string; date: string; location_name: string | null; ticket_price: number }[]
@@ -129,10 +134,20 @@ export function artistBySlug(slug: string): ArtistProfile | null {
   )
   if (!a) return null
 
-  const played = get<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM events e WHERE e.artist_id = ? AND ${NOT_CANCELLED} AND e.date < ?`,
+  const past = get<{ n: number; venues: number; first: string | null }>(
+    `SELECT COUNT(*) AS n,
+            COUNT(DISTINCT COALESCE(e.venue_id, LOWER(TRIM(e.location_name)))) AS venues,
+            MIN(e.date) AS first
+       FROM events e WHERE e.artist_id = ? AND ${NOT_CANCELLED} AND e.date < ?`,
     a.id,
     new Date().toISOString(),
+  )
+  const played = past?.n ?? 0
+  const songCount = get<{ n: number }>(
+    `SELECT COUNT(DISTINCT LOWER(TRIM(sr.song_title))) AS n
+       FROM song_requests sr JOIN events e ON e.id = sr.event_id
+      WHERE e.artist_id = ? AND sr.status IN ('confirmed', 'playing', 'played')`,
+    a.id,
   )?.n ?? 0
 
   const upcoming = all<ArtistProfile["upcoming"][number]>(
@@ -165,6 +180,9 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     city: a.city,
     instruments: a.instruments,
     performances: Math.max(a.total_performances ?? 0, played),
+    venues_played: past?.venues ?? 0,
+    playing_since: past?.first ? new Date(past.first).getFullYear() : null,
+    song_count: songCount,
     videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url), instagram: instagramPath(url) })),
     photos: urlList(a.portfolio_photos),
     upcoming,
@@ -178,6 +196,8 @@ const IG_RESERVED = new Set(["reel", "reels", "p", "tv", "stories", "explore", "
 export function instagramUser(handle: string | null | undefined): string | null {
   let v = (handle ?? "").trim()
   if (!v) return null
+  // "instagram.com/name", as people type it, is the same as the full link.
+  if (/^(www\.)?instagram\.com\//i.test(v)) v = `https://${v}`
   if (/^https?:\/\//i.test(v)) {
     try {
       const u = new URL(v)

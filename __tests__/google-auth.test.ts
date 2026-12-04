@@ -146,6 +146,44 @@ describe("routes", () => {
   })
 })
 
+describe("connecting Google to an existing artist", () => {
+  it("links it, keeping their email, password and data, and then signs them in with Google", () => {
+    const id = user("artist", `${uid()}@artists.muse-ing.in`)
+    const p = profile()
+    expect(google.linkGoogle(id, p)).toEqual({ ok: true })
+    const row = get<{ email: string; password_hash: string }>("SELECT email, password_hash FROM users WHERE id = ?", id)!
+    expect(row.email).toMatch(/@artists\.muse-ing\.in$/)
+    expect(verifyPassword("password123", row.password_hash)).toBe(true)
+    expect(google.googleSignIn(p)).toEqual({ ok: true, userId: id, created: false })
+  })
+
+  it("takes over from an unused account that Google sign-in made earlier", () => {
+    const p = profile()
+    const stray = google.googleSignIn(p)
+    const id = user("artist", `${uid()}@artists.muse-ing.in`)
+    expect(google.linkGoogle(id, p)).toEqual({ ok: true })
+    expect(get("SELECT 1 FROM users WHERE id = ?", stray.ok && stray.userId)).toBeUndefined()
+    expect(google.googleSignIn(p)).toEqual({ ok: true, userId: id, created: false })
+  })
+
+  it("refuses a Google account that signs in to a login someone has used, and unverified emails", () => {
+    const p = profile()
+    const other = user("artist", p.email)
+    google.googleSignIn(p) // links to `other`, which has a password
+    const id = user("artist", `${uid()}@artists.muse-ing.in`)
+    expect(google.linkGoogle(id, p)).toEqual({ ok: false, code: "in_use" })
+    expect(get("SELECT 1 FROM users WHERE id = ?", other)).toBeDefined()
+    expect(google.linkGoogle(id, profile({ email_verified: false }))).toEqual({ ok: false, code: "unverified" })
+  })
+
+  it("only starts for a signed-in artist, and marks the state so the callback links instead of signing in", async () => {
+    const signedOut = await start.GET(new Request("https://muse-ing.in/api/auth/google?link=1"))
+    expect(signedOut.headers.get("location")).toBe("https://muse-ing.in/login")
+    expect(google.isLinkState(google.newState(true))).toBe(true)
+    expect(google.isLinkState(google.newState())).toBe(false)
+  })
+})
+
 describe("sign-up", () => {
   const signup = require("../app/api/auth/signup/route")
   const post = (body: object) =>

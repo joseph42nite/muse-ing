@@ -86,6 +86,8 @@ The artist Login and Sign up pages show "Continue with Google" once `GOOGLE_CLIE
 
 Google only signs in artists: a new email becomes an artist account, an artist with the same email gets Google linked to it, and admin, venue and promoter emails are refused (they use their password).
 
+**Artists who already have an account.** Nothing is migrated: Google is a second way into the same account. If their account email is their Google email, the first "Continue with Google" links it. If it isn't (for example an imported `name@artists.muse-ing.in` login), they sign in once with their email and password and press **Connect Google** (a prompt at the top of the portal, and in Profile); from then on Google opens that account. If they pressed "Continue with Google" first and landed in a new empty account, connecting from their real account removes the empty one. A Google account that belongs to a login someone has used is refused, so two real accounts are never merged by accident.
+
 ## Venue portal (venue.muse-ing.in)
 
 Works like the admin host: on a host in `VENUE_HOSTS` (default `venue.muse-ing.in,venue.localhost`), `/` is the venue portal and `/login` is a venue-only sign-in (other accounts are turned away); other public pages redirect to `/`. Venues can still sign in at `muse-ing.in/login?as=venue`. Locally, open http://venue.localhost:3000 (demo login `venue@museing.com`, the demo password).

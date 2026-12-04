@@ -567,34 +567,76 @@ a.card-noir:hover {
   font-weight: 600;
 }
 
-/* Artist portal, sign-in and sign-up (.artist-clear): the same look with type sized for reading on a
-   dim stage. Labels are larger and less stretched, body text is brighter, and buttons read as plain
-   words instead of small spaced capitals. :has() also reaches dialogs, which render outside the page. */
+/* Artist portal, sign-in and sign-up (.artist-clear): the landing's type, sized for reading on a dim
+   stage (design.md §9). Labels and buttons speak in the title's voice, Archivo heavy and wide in
+   capitals, only larger; body text is bigger and brighter. :has() also reaches dialogs, which render
+   outside the page. */
 :root:has(.artist-clear) .micro {
   font-size: 12.5px;
-  font-stretch: 100%;
-  font-variation-settings: "wdth" 100;
-  letter-spacing: 0.07em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 :root:has(.artist-clear) .fine {
   font-size: 15px;
   line-height: 1.55;
-  color: rgba(244, 239, 230, 0.84);
+  color: rgba(244, 239, 230, 0.86);
   text-shadow: none;
 }
 :root:has(.artist-clear) .btn-light,
 :root:has(.artist-clear) .btn-ghost,
 :root:has(.artist-clear) .btn-red {
   height: 50px;
-  font-size: 15.5px;
-  font-weight: 650;
-  letter-spacing: 0.005em;
-  text-transform: none;
+  padding: 0 1.5rem;
+  font-family: var(--font-display), "Arial Black", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  font-stretch: 112%;
+  font-variation-settings: "wdth" 112;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* The primary: flat cream with ink type, the strongest contrast on the page */
+:root:has(.artist-clear) .btn-light {
+  background: #f4efe6;
+  color: #0b0a0e;
+}
+:root:has(.artist-clear) .btn-light:hover {
+  background: #ffffff;
+}
+/* The secondary: glass tinted dark (as .glass-thick), so cream type holds on any panel */
+:root:has(.artist-clear) .btn-ghost {
+  color: #f4efe6;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.06)),
+    rgba(16, 14, 20, 0.72);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(244, 239, 230, 0.55),
+    0 12px 30px -18px rgba(0, 0, 0, 0.7);
+}
+:root:has(.artist-clear) .btn-ghost::before,
+:root:has(.artist-clear) .btn-ghost::after {
+  display: none;
+}
+:root:has(.artist-clear) .btn-ghost:hover {
+  background: rgba(244, 239, 230, 0.16);
+  box-shadow: inset 0 0 0 1.5px #f4efe6, 0 12px 30px -18px rgba(0, 0, 0, 0.7);
+}
+:root:has(.artist-clear) .btn-light svg,
+:root:has(.artist-clear) .btn-ghost svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  stroke-width: 2.6;
 }
 :root:has(.artist-clear) .btn-sm {
-  height: 42px !important;
-  padding: 0 1.1rem !important;
-  font-size: 14.5px !important;
+  height: 44px !important;
+  padding: 0 1.15rem !important;
+  font-size: 12.5px !important;
+}
+:root:has(.artist-clear) .btn-light:disabled,
+:root:has(.artist-clear) .btn-ghost:disabled {
+  cursor: not-allowed;
 }
 :root:has(.artist-clear) .admin-field,
 :root:has(.artist-clear) .field-noir {
@@ -607,7 +649,7 @@ a.card-noir:hover {
 }
 :root:has(.artist-clear) label > .micro,
 :root:has(.artist-clear) label.micro {
-  color: rgba(244, 239, 230, 0.84);
+  color: rgba(244, 239, 230, 0.86);
 }
 :root:has(.artist-clear) label > .micro + * ~ span,
 :root:has(.artist-clear) [data-slot="dialog-description"] {

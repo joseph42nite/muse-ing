@@ -1,6 +1,6 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
-import { addUrl, artistEnquiries, ensureArtistSlugs, splitInstagramInput, urlList } from "@/lib/server/artists"
+import { addUrl, artistEnquiries, ensureArtistSlugs, instagramPath, instagramUser, splitInstagramInput, urlList, youtubeId } from "@/lib/server/artists"
 import { all, get, run, transaction } from "@/lib/server/db"
 import { requireRole } from "@/lib/server/auth"
 import { ownedSong, ownsEvent, toggleUpvote } from "@/lib/server/songs"
@@ -9,6 +9,7 @@ import { needsPayoutDetails, payoutSummary, savePayoutDetails } from "@/lib/serv
 import { artistEarnings, artistInvoices, invoiceableGigs, raiseInvoice } from "@/lib/server/invoices"
 import { companyName, tipFeePercent } from "@/lib/server/settings"
 import { kycSummary, submitKyc } from "@/lib/server/kyc"
+import { googleEnabled } from "@/lib/server/google"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
   const artist = sessionUser
     ? get<any>(
           `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos,
-                  category, city, instruments
+                  category, city, instruments, google_sub IS NOT NULL AS google_linked
              FROM users WHERE id = ?`,
           sessionUser.id
         )
@@ -47,6 +48,11 @@ export async function GET(req: Request) {
   }
   // Masked: the full UPI ID and account number never go back to the browser.
   artist.payout = payoutSummary(artist.id)
+  // Whether they can connect a Google account for sign-in (Profile, and a one-time nudge).
+  artist.google_linked = Boolean(artist.google_linked)
+  artist.google_available = googleEnabled()
+  // Every artist adds their Instagram before anything else (the room's Follow button opens it).
+  artist.instagram_required = artist.role === "artist" && !instagramUser(artist.instagram_handle)
 
   const transactions = all<any>(
     `SELECT * FROM artist_transactions WHERE artist_id = ? ORDER BY created_at DESC`,
@@ -220,7 +226,7 @@ const artistMoney = (artistId: string) => ({
 })
 
 // Artists add their payout details before anything else; until then only those and their profile save.
-const OPEN_WITHOUT_PAYOUT = new Set(["update_bank_details", "update_profile"])
+const OPEN_WITHOUT_PAYOUT = new Set(["update_bank_details", "update_profile", "set_instagram"])
 function payoutGate(user: { id: string; role: string }, action: string) {
   if (user.role !== "artist" || OPEN_WITHOUT_PAYOUT.has(action) || !needsPayoutDetails(user.id)) return null
   return NextResponse.json(
@@ -355,6 +361,27 @@ export async function POST(req: Request) {
     }
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)
 
+    return NextResponse.json({ ok: true })
+  }
+
+  // 3b. The first step for every artist: their Instagram profile, and optionally a few reels for
+  //     their booking page. The profile is what the live page's Follow button opens.
+  if (action === "set_instagram") {
+    const user = instagramUser(String(body.instagram_handle ?? ""))
+    if (!user) {
+      return NextResponse.json(
+        { error: "Enter your Instagram username (like @yourname) or your profile link. A reel link goes in the boxes below." },
+        { status: 400 },
+      )
+    }
+    const links: string[] = (Array.isArray(body.videos) ? body.videos : []).map((v: unknown) => String(v ?? "").trim()).filter(Boolean).slice(0, 6)
+    const bad = links.find((l) => !instagramPath(l) && !youtubeId(l))
+    if (bad) {
+      return NextResponse.json({ error: `"${bad.slice(0, 60)}" isn't an Instagram reel or YouTube link. Use Share → Copy link on the reel.` }, { status: 400 })
+    }
+    let videos = get<{ v: string | null }>("SELECT portfolio_videos AS v FROM users WHERE id = ?", sessionUser.id)?.v ?? null
+    for (const l of links) videos = addUrl(videos, l.split("?")[0])
+    run("UPDATE users SET instagram_handle = ?, portfolio_videos = ? WHERE id = ?", `@${user}`, videos || null, sessionUser.id)
     return NextResponse.json({ ok: true })
   }
 

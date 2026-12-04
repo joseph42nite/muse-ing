@@ -34,6 +34,7 @@ import {
 import QrCodeModal from "@/components/qr-code-modal"
 import { CrossfadePlayer, type PlayerTick } from "@/components/crossfade-player"
 import { NoirCardPage } from "@/components/noir-card-page"
+import { GOOGLE_LINK_NOTES } from "@/components/google-button"
 import { extractYouTubeId } from "@/lib/youtube"
 import { cn } from "@/lib/utils"
 import { Field, FormDialog } from "../admin/admin-form"
@@ -41,6 +42,7 @@ import { PageHeader } from "../admin/admin-table"
 import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
 import { KycForm, kycLine, type KycSummary } from "./kyc-form"
+import { InstagramStep } from "./instagram-step"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 
 type View = "tonight" | "playlists" | "shows" | "bookings" | "money"
@@ -172,10 +174,10 @@ function SongRow({
           type="button"
           onClick={onPlay}
           aria-label={`Play ${song.song_title}`}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#F4EFE6] px-3 text-[#14100a] transition hover:bg-white sm:px-4"
+          className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#F4EFE6] px-3 text-[#0b0a0e] transition hover:bg-white sm:px-4"
         >
           <Play className="h-3.5 w-3.5 fill-current" />
-          <span className="micro hidden text-[11.5px]! sm:inline">Play</span>
+          <span className="micro hidden sm:inline">Play</span>
         </button>
       )}
       <button
@@ -259,6 +261,24 @@ export default function ArtistDashboardPage() {
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [loadPick, setLoadPick] = useState("")
   const [loadNote, setLoadNote] = useState<string | null>(null)
+
+  // Connecting a Google account for sign-in: what just happened (?google=...), and whether the nudge was put away
+  const [googleNote, setGoogleNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [googleNudgeOff, setGoogleNudgeOff] = useState(true)
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const note = GOOGLE_LINK_NOTES[url.searchParams.get("google") ?? ""]
+    if (note) {
+      setGoogleNote(note)
+      url.searchParams.delete("google")
+      window.history.replaceState(null, "", url.pathname + url.search)
+    }
+    setGoogleNudgeOff(window.localStorage.getItem("muse_google_nudge_off") === "1")
+  }, [])
+  const dismissGoogleNudge = () => {
+    window.localStorage.setItem("muse_google_nudge_off", "1")
+    setGoogleNudgeOff(true)
+  }
 
   // Payments
   const [settlingId, setSettlingId] = useState<string | null>(null)
@@ -610,13 +630,29 @@ export default function ArtistDashboardPage() {
     )
   }
 
-  /* ── Payout details first ── */
+  /* ── Step 1: Instagram ── */
+
+  // Required before anything else: it's where the room's Follow button and their booking page point.
+  if (artist?.instagram_required) {
+    return (
+      <InstagramStep
+        name={artist.name}
+        onSignOut={logout}
+        onSave={async (handle, videos) => {
+          await artistPost({ action: "set_instagram", instagram_handle: handle, videos })
+          await fetchDashboard()
+        }}
+      />
+    )
+  }
+
+  /* ── Payout details next ── */
 
   // Every artist adds where to be paid before using the portal; the API refuses everything else until then.
   if (artist?.role === "artist" && artist.payout?.required) {
     return (
       <NoirCardPage width="max-w-[520px]" pad="py-16">
-        <p className="micro mt-6 text-[#F4EFE6]/82">One last step{artist.name ? `, ${artist.name}` : ""}</p>
+        <p className="micro mt-6 text-[#F4EFE6]/82">Step 2 · Getting paid</p>
         <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
           Where should
           <br />
@@ -652,7 +688,7 @@ export default function ArtistDashboardPage() {
   if (artist?.role === "artist" && kyc?.status === "none" && !kycLater) {
     return (
       <NoirCardPage width="max-w-[560px]" pad="py-16" testId="kyc-onboarding">
-        <p className="micro mt-6 text-[#F4EFE6]/82">Step 2 of 2 · Get verified</p>
+        <p className="micro mt-6 text-[#F4EFE6]/82">Step 3 · Get verified</p>
         <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
           Who are
           <br />
@@ -677,6 +713,8 @@ export default function ArtistDashboardPage() {
   }
 
   const kycState = artist?.role === "artist" && kyc ? kycLine(kyc, company) : null
+  // Artists who still sign in with a password can connect Google (once its keys are set on the server).
+  const canLinkGoogle = artist?.role === "artist" && artist.google_available && !artist.google_linked
 
   /* ── Shell ── */
 
@@ -771,11 +809,11 @@ export default function ArtistDashboardPage() {
             })
             setProfileOpen(true)
           }}
-          className="micro flex items-center gap-2 text-[#F4EFE6]/82 transition hover:text-white"
+          className="micro flex items-center gap-2 whitespace-nowrap text-[#F4EFE6]/82 transition hover:text-white"
         >
           <UserCheck className="h-3.5 w-3.5" /> Profile
         </button>
-        <button type="button" onClick={logout} className="micro flex items-center gap-2 text-[#F4EFE6]/82 transition hover:text-white">
+        <button type="button" onClick={logout} className="micro flex items-center gap-2 whitespace-nowrap text-[#F4EFE6]/82 transition hover:text-white">
           <LogOut className="h-3.5 w-3.5" /> Sign out
         </button>
       </div>
@@ -1552,6 +1590,36 @@ export default function ArtistDashboardPage() {
       )}
 
       <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">
+        {googleNote && (
+          <div
+            role="status"
+            className={cn(
+              "mb-6 flex items-center justify-between gap-4 rounded-2xl border px-4 py-3 text-[15px]",
+              googleNote.ok ? "border-[#F4EFE6]/20 bg-[#F4EFE6]/[0.07]" : "border-[#D92323]/40 bg-[#D92323]/10 text-[#ffb3b3]",
+            )}
+          >
+            <span>{googleNote.text}</span>
+            <button type="button" onClick={() => setGoogleNote(null)} aria-label="Dismiss" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-white/10">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+        {canLinkGoogle && !googleNudgeOff && !googleNote && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-[15px]">
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">Sign in with Google from now on.</span>{" "}
+              <span className="text-[#F4EFE6]/85">Connect your Google account once. Your shows, playlists and payments stay exactly as they are.</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <a href="/api/auth/google?link=1" className="btn-light btn-sm">
+                Connect Google
+              </a>
+              <button type="button" onClick={dismissGoogleNudge} className="btn-ghost btn-sm">
+                Not now
+              </button>
+            </span>
+          </div>
+        )}
         {kycState && kyc?.status !== "approved" && view !== "money" && (
           <button
             type="button"
@@ -1639,6 +1707,19 @@ export default function ArtistDashboardPage() {
         <Field label="Photos (one image URL per line)">
           <textarea className="admin-field min-h-[70px] resize-y" value={profile.portfolio_photos ?? ""} onChange={setP("portfolio_photos")} />
         </Field>
+        {artist?.role === "artist" && artist.google_available && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3">
+            <span className="text-[15px]">
+              <span className="micro block text-[#F4EFE6]/86">Google sign-in</span>
+              {artist.google_linked ? "Connected. You can sign in with Continue with Google." : "Not connected. You sign in with your email and password."}
+            </span>
+            {!artist.google_linked && (
+              <a href="/api/auth/google?link=1" className="btn-ghost btn-sm">
+                Connect Google
+              </a>
+            )}
+          </div>
+        )}
         {artist?.slug && (
           <a href={`/artists/${artist.slug}`} target="_blank" rel="noreferrer" className="micro text-[#F4EFE6]/82 underline underline-offset-4 hover:text-white">
             View your booking page

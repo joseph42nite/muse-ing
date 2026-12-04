@@ -1,6 +1,8 @@
-# Muse-ing landing page design
+# Muse-ing design
 
 The landing page at `/` is a scroll-driven 3D film. A cyber-veteran monkey in a black suit, sunglasses and a smoking cigarette plays a slung guitar in a red studio. As you scroll, the camera moves through five shots. Copy, the list of upcoming gigs and a booking form appear over the scene. A normal page footer follows the film.
+
+This guide starts from the landing page, because every other screen borrows from it: the login and sign-up cards, the artist, venue and admin portals (section 9) all use its type, its cream-on-ink colour and its buttons.
 
 The art direction follows a fashion-runway landing reference: low worm's-eye angles, a saturated red studio, and heavy extra-wide uppercase titles that decode in. Everything in the scene is Muse-ing's own: the character, the guitar, the smoke and the copy.
 
@@ -35,7 +37,8 @@ The page does not use Framer Motion. All motion comes from one damped scroll val
 - **Scroll mapping:** `t = scrollY / (runway height − viewport height)`, clamped to 0..1. `t` is measured over the runway only, so scrolling into the footer doesn't move the film.
 - **Damping:** `scroll.target` holds the raw value. `scroll.value` follows it with `damp(…, 4.5)` and is what everything reads.
 - **Windows:** `win(t, a, b, c, d)` fades a block in over a→b, holds it, and fades it out over c→d. `smooth(a, b, t)` is a smoothstep.
-- **Jumps:** the menu and footer links call `jump(p)`, which smooth-scrolls to film position `p`. For example, `jump(1)` goes to the booking form.
+- **One scene per gesture:** `components/monkey/snap.ts` pages the film. A wheel flick, a swipe or an arrow key glides to the next scene's stop (`STOPS` in `store.ts`, plus the far end of the gig row), the camera bobs gently as it lands, and further scrolling is held off for 320 ms so a hard flick can't fly past a scene. A scroll left resting between scenes (the scrollbar, Home/End) glides on to the next stop in the direction it was going. Lists and form cards that can scroll themselves scroll first. Past the runway (the footer) nothing snaps.
+- **Jumps:** the menu and footer links call `jump(p)`, which glides to film position `p` with the same motion. For example, `jump(1)` goes to the booking form.
 - **Without WebGL:** the canvas isn't mounted and the overlay still works.
 
 ---
@@ -84,6 +87,8 @@ The camera keyframes are `CAMERA_KEYS` in `components/monkey/store.ts`, calibrat
 ## 4. The character
 
 The monkey is built entirely in code in `components/monkey/monkey.tsx`. There are no model files.
+
+His head is worked out once and baked: `scripts/bake-head.mjs` (`npm run bake:head`) writes the mesh distances and painted skin maps to `public/muse/head/`, and the landing downloads them (`head-client.ts`) instead of spending seconds of CPU on every visit. If the baked files can't be loaded, the browser computes them in workers. After editing `head.ts`, bake again; the build checks that the bake is current.
 
 | Part | Design |
 | --- | --- |
@@ -140,11 +145,16 @@ The lighting on the monkey is fixed. Restyle the studio with the backdrop, floor
 
 ## 6. Typography
 
+Two families do all the work. **Archivo** (variable width, `--font-display`) is the voice: titles, labels and, in the portals, buttons, always in capitals. **Figtree** is the body: sentences, names, numbers in running text.
+
 | Class | Use | Spec |
 | --- | --- | --- |
 | `.title-x` | Section titles, menu items, the footer wordmark | Archivo 800, `wdth` 125, uppercase, line height 0.92, tracking −0.015em, cream, soft dark shadow |
 | `.micro` | Labels, pills, card metadata | Archivo 700, `wdth` 112, 9.5px, tracking 0.14em, uppercase |
-| `.fine` | Body copy | 11.5px, line height 1.55, cream at 62%, soft dark shadow |
+| `.fine` | Body copy | Figtree, 11.5px, line height 1.55, cream at 62%, soft dark shadow |
+| `.btn-light`, `.btn-ghost` | Buttons on the landing | Figtree 700 / 600, 11px, tracking 0.18em / 0.16em, uppercase, 46px tall |
+
+These are the landing's sizes, set for a few words floating over a film. Screens people work in use the same classes at the reading scale in section 9.
 
 **Title sizes:**
 - Scenes 3 and 4: 30px on phones, 38px on desktop.
@@ -171,7 +181,9 @@ The lighting on the monkey is fixed. Restyle the studio with the backdrop, floor
 | Studio red | See the backdrop and floor in section 5 | The scene itself |
 | Footer red | Radial `#5a0910` → `#1a0507` → `#070709` | Footer background, continuing the studio |
 
-There is no amber or yellow on the landing. Accents and hovers are cream or white so they hold contrast against the red. Muted text uses cream at reduced opacity (45–70%) rather than a second hue.
+There is no amber or yellow on the landing. Accents and hovers are cream or white so they hold contrast against the red. Muted text uses cream at reduced opacity (45–70%) rather than a second hue. In the artist portal the floor is 70% (section 9).
+
+**Buttons:** one cream primary per group (`.btn-light`, ink type on cream) and glass secondaries (`.btn-ghost`, cream type). Red (`.btn-red`, `#D92323`) is only for live, clash and destructive states.
 
 ---
 
@@ -223,7 +235,40 @@ Every glass surface has five layers:
 - **Reduced transparency:** glass becomes a solid dark surface (`rgba(20,18,24,0.96)`) with no blur.
 - **Reduced motion:** springs and scaling turn off and only fades remain.
 
-## 9. Interface around the film
+## 9. Portals, login and sign-up
+
+The screens people work in are the landing turned down: the same cream on ink, the same three dots over a title, the same card and buttons, with no film behind them.
+
+| Screen | Shell |
+| --- | --- |
+| Login, sign-up, an artist's first steps (payout, verification) | `components/noir-card-page.tsx`: the footer-red gradient, a faint giant **M-** behind one `.card-noir` |
+| Artist portal (`/artist`) | `.admin-noir` page, `.glass-bar` side rail (a top bar and drawer on phones), `.admin-panel` content panels |
+| Admin and venue portals | `components/portal-shell.tsx` with the same rail and panels (`app/admin/admin-noir.css`) |
+
+### The reading scale (`.artist-clear`)
+
+Artists use their portal mid-show, on a dim stage, at arm's length. The landing's 9.5px labels and 11px spaced buttons don't survive that, so anything inside `.artist-clear` (the artist portal, login, sign-up and their dialogs) keeps the landing's voice at a size that reads. The rules are at the end of `app/globals.css`.
+
+| Element | Landing | Reading scale |
+| --- | --- | --- |
+| `.micro` labels | Archivo 700, 9.5px, tracking 0.14em | Archivo 800, 12.5px, tracking 0.08em |
+| `.fine` body | 11.5px, cream 62% | 15px, cream 86%, no shadow |
+| Buttons | Figtree, 11px, tracking 0.18em, 46px tall | **Archivo 800, `wdth` 112, uppercase, 13.5px, tracking 0.06em, 50px tall** |
+| Small buttons (`.btn-sm`) | 10px, 36px tall | 12.5px, 44px tall |
+| Fields | 14px, underline at 20% | 16px, underline at 40% |
+| Running text and list rows | — | 15–16px for names and song titles, 13.5px or more for the line under them |
+| Muted text | cream 45–70% | cream 70% or more |
+
+Buttons at the reading scale:
+
+- **Primary (`.btn-light`):** flat cream `#F4EFE6` with ink `#0b0a0e` type, white on hover. One per group; it's the next thing to do ("Next: song", "Create playlist", "Load into this show").
+- **Secondary (`.btn-ghost`):** dark tinted glass (`rgba(16,14,20,0.72)`) with a 1.5px cream outline at 55% and cream type; the outline goes solid on hover. The clear glass of the landing is too pale for type on a panel.
+- **Wording:** a verb and its object in capitals ("Add song", "Load songs"), never an icon alone unless it has an `aria-label` and a title. Icons inside buttons are 16px at stroke 2.6.
+- **Size:** every tap target is at least 40px tall.
+
+Button text is the title's typeface on purpose: the titles are the clearest thing on the page, so buttons speak the same way. Don't set buttons in mixed-case Figtree; at these sizes it goes thin on the cream.
+
+## 10. Interface around the film
 
 - **Header:**
   - One menu button at the top right, 28px from the edges on phones and 48px / 40px on desktop. It's the shared `components/site-menu.tsx`, also on the loading screen.
@@ -248,17 +293,18 @@ Every glass surface has five layers:
 
 ---
 
-## 10. Loading screen
+## 11. Loading screen
 
-`components/muse-loading-screen.tsx` is the one loading screen for the whole site: `app/loading.tsx` while a route loads, the live portal's intro, and the landing while the studio and his head are built (`isLoading={!ready}`, label "Sculpting the studio").
+`components/muse-loading-screen.tsx` is the one loading screen for the whole site: `app/loading.tsx` while a route loads, the live portal's intro, and the landing while the studio is built (`isLoading={!ready}`, label "Sculpting the studio").
 
 - **Scene:** a cut of scene 1. The studio-red backdrop gradient with a floor glow. No film grain, to match the rest of the site.
 - **Title:** **MUSE-ING** decodes in left to right. Unresolved letters are cream blocks the size of their letter, flickering through the landing's █▓▒░ opacities, so nothing reflows. It then folds to **M-** (USE and ING fade, then close up), with **LIVE MUSIC** under it. The word is sized `clamp(40px, 14vw, 220px)` so it fits in one line at any width.
-- **Chrome:** the three dots, the centre tag and the site menu along the top. A cream hairline progress bar along the bottom, with the label and percentage on the left and Muse-ing's features cycling on the right.
-- **Timing:** decode 0.9 s, fold at 1.35 s, a minimum time on screen (2.2–2.6 s), then a 0.45 s fade. Progress fills to 90% and completes when loading ends. If one loader replaces another within 0.4 s, the new one carries on from the old one's time instead of restarting.
+- **Progress:** a thin cream ring around **M-** (a faint full circle with a brighter arc that fills clockwise from the top), fading in once the title has folded. Under LIVE MUSIC, the label and the percentage ("Tuning the room 64%").
+- **Chrome:** the three dots, the centre tag and the site menu along the top. Muse-ing's features cycle along the bottom, one a second.
+- **Timing:** decode 0.9 s, fold at 1.35 s, a minimum time on screen (2.2–2.6 s), then a 0.45 s fade. The ring fills to 90% and completes when loading ends. If one loader replaces another within 0.4 s, the new one carries on from the old one's time instead of restarting.
 - Reduced motion shows **M-** straight away.
 
-## 11. Responsive rules
+## 12. Responsive rules
 
 - **Gutters:** 20px on phones (`px-5`), 32px from `sm` (`px-8`).
 - **Overflow:** no horizontal page scroll at any width. The footer wordmark uses `whitespace-nowrap` and is sized to fit.
@@ -268,7 +314,7 @@ Every glass surface has five layers:
 
 ---
 
-## 12. Files
+## 13. Files
 
 | File | Role |
 | --- | --- |
@@ -278,22 +324,26 @@ Every glass surface has five layers:
 | `components/monkey/stage.tsx` | Canvas, camera rig, lights, glass, bloom |
 | `components/monkey/studio.tsx` | Backdrop, floor, light bars, dust, the MUSE-ING back title |
 | `components/monkey/monkey.tsx` | The character: sculpt, materials, rig, walk, guitar play, smash |
+| `components/monkey/head.ts`, `head-client.ts`, `head.worker.ts`, `scripts/bake-head.mjs` | His head: the sculpt and skin, loading the baked files, and baking them |
+| `components/monkey/snap.ts` | One scene per scroll gesture |
 | `components/monkey/smoke.tsx` | Cigarette smoke and the exhale |
 | `components/monkey/overlay.tsx` | Header, menu, scene copy, decode titles, gigs, form, bottom bar |
 | `components/monkey/footer.tsx` | Page footer |
-| `components/muse-loading-screen.tsx` | The site loading screen (section 10) |
-| `components/monkey/street.tsx` | An unused cyberpunk street set, kept for later |
-| `components/site-menu.tsx` | The Liquid Glass menu (sections 8 and 9) |
-| `app/globals.css` | `.title-x`, `.micro`, `.fine`, `.dots`, `.rise*`, `.pill-dark`, `.card-noir`, `.btn-light`, `.btn-ghost`, `.field-noir`, `.glass*` |
+| `components/muse-loading-screen.tsx` | The site loading screen (section 11) |
+| `components/site-menu.tsx` | The Liquid Glass menu (sections 8 and 10) |
+| `components/noir-card-page.tsx` | The card page for login, sign-up and first steps (section 9) |
+| `app/globals.css` | `.title-x`, `.micro`, `.fine`, `.dots`, `.rise*`, `.pill-dark`, `.card-noir`, `.btn-light`, `.btn-ghost`, `.field-noir`, `.glass*`, and the `.artist-clear` reading scale |
+| `app/admin/admin-noir.css` | The portals' dark page, panels, fields, `.btn-sm` and `.btn-red` |
 
 ---
 
-## 13. Guardrails
+## 14. Guardrails
 
 - Don't change the lights on the monkey.
 - Keep the single black suit; there's no outfit switcher.
 - No amber or yellow on the landing; accents stay cream or white.
 - Liquid Glass is for controls and navigation only, never content. Use the shared classes (section 8) rather than one-off blur styles.
 - The walk must never glide. Anything that moves with the world reads `travel.z`.
+- Artist-facing screens sit inside `.artist-clear` and follow the reading scale (section 9): no text under 12.5px, muted text at 70% or more, buttons in Archivo capitals.
 - Keep scenes few and well placed. Add copy inside an existing scene before adding a scroll section.
 - Check every change on phone and desktop widths with no console errors. The page takes 30–50 s to load in the in-app browser.

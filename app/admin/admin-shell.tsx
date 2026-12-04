@@ -14,11 +14,13 @@ import {
   Settings,
   TicketPercent,
   FileText,
+  Activity,
 } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 
 const nav: PortalNavItem[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
+  { href: "/admin/insights", label: "Insights", icon: Activity },
   { href: "/admin/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/admin/events", label: "Events", icon: Ticket },
   { href: "/admin/artists", label: "Artists", icon: Mic2 },

@@ -107,6 +107,16 @@ CREATE TABLE IF NOT EXISTS artist_playlist_songs (
 );
 CREATE INDEX IF NOT EXISTS artist_playlist_songs_list_idx ON artist_playlist_songs (playlist_id, position);
 
+-- Site traffic, as counts only: views of each public page per day (IST), and under path '*' the
+-- number of browsers that opened the site that day. No visitor is identified (lib/server/traffic.ts).
+CREATE TABLE IF NOT EXISTS page_views (
+  day TEXT NOT NULL,
+  path TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  visitors INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, path)
+);
+
 CREATE TABLE IF NOT EXISTS song_upvotes (
   request_id TEXT NOT NULL REFERENCES song_requests(id) ON DELETE CASCADE,
   voter_token TEXT NOT NULL,
@@ -468,7 +478,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 24
+const SCHEMA_VERSION = 25
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
