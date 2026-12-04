@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight, Music } from "lucide-react"
+import { buttonClass } from "@/components/button"
 
 export const metadata: Metadata = { title: "Page not found | Muse-ing", robots: { index: false } }
 
@@ -43,10 +44,10 @@ export default function NotFound() {
           This page isn&apos;t playing tonight. It may have moved, or the link has a typo. Find a gig instead.
         </p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
-          <Link href="/events" className="btn-light">
+          <Link href="/events" className={buttonClass()}>
             See upcoming gigs <ArrowRight className="h-4 w-4" />
           </Link>
-          <Link href="/" className="btn-ghost">
+          <Link href="/" className={buttonClass({ variant: "secondary" })}>
             <Music className="h-4 w-4" /> Home
           </Link>
         </div>

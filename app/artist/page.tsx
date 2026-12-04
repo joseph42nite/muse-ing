@@ -43,7 +43,9 @@ import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
 import { KycForm, kycLine, type KycSummary } from "./kyc-form"
 import { InstagramStep } from "./instagram-step"
+import { DirectionsLink, GigCalendar } from "./gig-calendar"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
+import { Button, buttonClass } from "@/components/button"
 
 type View = "tonight" | "playlists" | "shows" | "bookings" | "money"
 
@@ -235,6 +237,9 @@ export default function ArtistDashboardPage() {
   const [qrOpen, setQrOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [newShowOpen, setNewShowOpen] = useState(false)
+  // Shows as a month calendar or a plain list; enquiries filtered by what's still ahead
+  const [showsMode, setShowsMode] = useState<"calendar" | "list">("calendar")
+  const [enquiryFilter, setEnquiryFilter] = useState<"all" | "new" | "ahead">("all")
 
   // Stage
   const [activeSong, setActiveSong] = useState<any>(null)
@@ -548,7 +553,11 @@ export default function ArtistDashboardPage() {
 
   // Their public booking page, and enquiries from the last week (the Bookings badge)
   const bookingUrl = artist?.slug ? `${typeof window === "undefined" ? "" : window.location.origin}/artists/${artist.slug}` : ""
-  const recentEnquiries = enquiries.filter((q: any) => Date.now() - new Date(q.created_at).getTime() < 7 * 86400000).length
+  const isNewEnquiry = (q: any) => Date.now() - new Date(q.created_at).getTime() < 7 * 86400000
+  const recentEnquiries = enquiries.filter(isNewEnquiry).length
+  // Enquiries whose event date hasn't passed (ones with no date yet count as still to come)
+  const aheadEnquiries = enquiries.filter((q: any) => !q.event_date || q.event_date >= new Date().toISOString().slice(0, 10))
+  const shownEnquiries = enquiryFilter === "new" ? enquiries.filter(isNewEnquiry) : enquiryFilter === "ahead" ? aheadEnquiries : enquiries
 
   // Running order: on stage first, paid dedications, then the artist's own order, then most loved; played last
   const setlist = [...artistPlaylist].sort((a: any, b: any) => {
@@ -613,7 +622,7 @@ export default function ArtistDashboardPage() {
           <h1 className="title-x mt-4 text-[30px]">Artist portal</h1>
           <p className="fine mt-3 text-[15px]!">Sign in to run tonight&apos;s stage.</p>
           <div className="mt-7 flex flex-col gap-2">
-            <Link href="/login" className="btn-light justify-center">
+            <Link href="/login" className={buttonClass({}, "justify-center")}>
               Sign in
             </Link>
           </div>
@@ -722,7 +731,7 @@ export default function ArtistDashboardPage() {
     { id: "tonight", label: "Tonight", icon: Radio, badge: waitingRequests.length ? String(waitingRequests.length) : undefined },
     { id: "playlists", label: "Playlists", icon: ListMusic },
     { id: "shows", label: "Shows", icon: CalendarDays },
-    { id: "bookings", label: "Bookings", icon: Inbox, badge: recentEnquiries ? String(recentEnquiries) : undefined },
+    { id: "bookings", label: "Enquiries", icon: Inbox, badge: recentEnquiries ? String(recentEnquiries) : undefined },
     {
       id: "money",
       label: "Money",
@@ -849,12 +858,12 @@ export default function ArtistDashboardPage() {
               </p>
             </div>
             <div className="flex gap-2">
-              <button type="button" disabled={settlingId === tx.id} onClick={() => settle(tx.id, true)} className="btn-light btn-sm disabled:opacity-50">
+              <Button size="sm" type="button" disabled={settlingId === tx.id} onClick={() => settle(tx.id, true)}>
                 Received
-              </button>
-              <button type="button" disabled={settlingId === tx.id} onClick={() => settle(tx.id, false)} className="btn-ghost btn-sm disabled:opacity-50">
+              </Button>
+              <Button variant="secondary" size="sm" type="button" disabled={settlingId === tx.id} onClick={() => settle(tx.id, false)}>
                 Not received
-              </button>
+              </Button>
             </div>
           </li>
         ))}
@@ -922,30 +931,31 @@ export default function ArtistDashboardPage() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {nextSong && (
-          <button
+          <Button
             type="button"
             onClick={playNext}
             title={onStage ? `Fades into the next song over ${CROSSFADE_SECONDS} seconds` : undefined}
-            className="btn-light min-w-0 flex-1 justify-center sm:flex-none"
+            className="min-w-0 flex-1 justify-center sm:flex-none"
           >
             <SkipForward className="h-4 w-4 shrink-0" />
             <span className="truncate">Next: {nextSong.song_title}</span>
-          </button>
+          </Button>
         )}
         {activeSong?.id && activeSong.status !== "played" && (
-          <button type="button" onClick={() => markPlayed(activeSong.id)} className="btn-ghost">
+          <Button variant="secondary" type="button" onClick={() => markPlayed(activeSong.id)}>
             <Check className="h-4 w-4" /> Done
-          </button>
+          </Button>
         )}
-        <button
+        <Button
           type="button"
+          variant="secondary"
           onClick={() => setMuted((m) => !m)}
           aria-label={muted ? "Unmute video" : "Mute video"}
           title={muted ? "Unmute video" : "Mute video (sing over it)"}
-          className={cn("btn-ghost w-[50px] justify-center px-0!", muted && "border-[#D92323]/60! text-[#ff7a7a]")}
+          className={cn("w-12 px-0", muted && "text-[#ff7a7a] shadow-[inset_0_0_0_1.5px_#D92323]")}
         >
-          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-        </button>
+          {muted ? <VolumeX /> : <Volume2 />}
+        </Button>
       </div>
 
       {activeSong && (
@@ -953,9 +963,9 @@ export default function ArtistDashboardPage() {
           <span className="micro block text-[#F4EFE6]/72">Wrong video? Search YouTube or paste a link</span>
           <div className="mt-1 flex items-center gap-2">
             <input value={ytQuery} onChange={(e) => setYtQuery(e.target.value)} className="admin-field flex-1" placeholder="Song name karaoke" />
-            <button type="submit" disabled={ytSearching} aria-label="Search" className="btn-ghost btn-sm shrink-0">
+            <Button variant="secondary" size="sm" type="submit" disabled={ytSearching} aria-label="Search" className="shrink-0">
               <Search className="h-3.5 w-3.5" /> {ytSearching ? "…" : "Find"}
-            </button>
+            </Button>
           </div>
           {ytResults && (
             <div className="mt-3">
@@ -1067,9 +1077,9 @@ export default function ArtistDashboardPage() {
           <span className="micro text-[#F4EFE6]/72">
             {played} played · {queue.filter((s: any) => s.status !== "played").length} to go
           </span>
-          <button type="button" onClick={() => setAddOpen((o) => !o)} className="btn-ghost btn-sm">
+          <Button variant="secondary" size="sm" type="button" onClick={() => setAddOpen((o) => !o)}>
             {addOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {addOpen ? "Close" : "Add song"}
-          </button>
+          </Button>
         </div>
       }
     >
@@ -1084,9 +1094,9 @@ export default function ArtistDashboardPage() {
           <Field label="YouTube link (optional)">
             <input className="admin-field" value={newUrl} onChange={(e) => setNewUrl(e.target.value)} />
           </Field>
-          <button type="submit" disabled={adding} className="btn-light btn-sm disabled:opacity-60">
+          <Button size="sm" type="submit" disabled={adding}>
             {adding ? "Adding…" : "Add"}
-          </button>
+          </Button>
         </form>
       )}
 
@@ -1102,17 +1112,16 @@ export default function ArtistDashboardPage() {
               ))}
             </select>
           </Field>
-          <button
+          <Button size="sm"
             type="button"
             disabled={!loadPick}
             onClick={() => activeGig && loadPlaylist(loadPick, activeGig.id, activeGig.title)}
-            className="btn-light btn-sm disabled:opacity-50"
-          >
+>
             Load songs
-          </button>
-          <button type="button" onClick={() => setView("playlists")} className="btn-ghost btn-sm">
+          </Button>
+          <Button variant="secondary" size="sm" type="button" onClick={() => setView("playlists")}>
             Edit playlists
-          </button>
+          </Button>
         </div>
       ) : (
         <p className="fine mb-5 px-2">
@@ -1181,9 +1190,9 @@ export default function ArtistDashboardPage() {
   const tonight = !activeGig ? (
     <div className="space-y-8">
       <PageHeader title="No show yet" subtitle="Add tonight's show to open the stage, take requests and put lyrics on the screen." />
-      <button type="button" onClick={openNewShow} className="btn-light">
+      <Button type="button" onClick={openNewShow}>
         <Plus className="h-4 w-4" /> Add a show
-      </button>
+      </Button>
     </div>
   ) : (
     <div className="space-y-6">
@@ -1192,12 +1201,12 @@ export default function ArtistDashboardPage() {
         subtitle={[showDate(activeGig.date), activeGig.location_name].filter(Boolean).join(" · ")}
         actions={
           <>
-            <button type="button" onClick={openLedScreen} className="btn-light btn-sm">
+            <Button size="sm" type="button" onClick={openLedScreen}>
               <Tv className="h-3.5 w-3.5" /> {ledOpen ? "LED screen on" : "LED screen"}
-            </button>
-            <button type="button" onClick={() => setQrOpen(true)} className="btn-ghost btn-sm">
+            </Button>
+            <Button variant="secondary" size="sm" type="button" onClick={() => setQrOpen(true)}>
               <QrCode className="h-3.5 w-3.5" /> Table QR
-            </button>
+            </Button>
           </>
         }
       />
@@ -1238,13 +1247,34 @@ export default function ArtistDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Shows"
-        subtitle="Every show you're booked for. Open one to run its stage."
+        subtitle="Every show you're booked for, with where it is. Pick a day to see the venue and get directions, or open a show to run its stage."
         actions={
-          <button type="button" onClick={openNewShow} className="btn-light btn-sm">
-            <Plus className="h-3.5 w-3.5" /> Add show
-          </button>
+          <>
+            <div role="group" aria-label="View" className="flex rounded-full border border-[#F4EFE6]/30 p-1">
+              {(["calendar", "list"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setShowsMode(m)}
+                  aria-pressed={showsMode === m}
+                  className={cn(
+                    "micro flex h-8 items-center gap-1.5 rounded-full px-3.5 transition",
+                    showsMode === m ? "bg-[#F4EFE6] text-[#0b0a0e]" : "text-[#F4EFE6]/85 hover:text-white",
+                  )}
+                >
+                  {m === "calendar" ? <CalendarDays className="h-3.5 w-3.5" /> : <ListMusic className="h-3.5 w-3.5" />}
+                  {m === "calendar" ? "Calendar" : "List"}
+                </button>
+              ))}
+            </div>
+            <Button size="sm" type="button" onClick={openNewShow}>
+              <Plus className="h-3.5 w-3.5" /> Add show
+            </Button>
+          </>
         }
       />
+      {showsMode === "calendar" && <GigCalendar gigs={gigs} activeGigId={activeGig?.id} onOpen={switchShow} />}
+      {showsMode === "list" && (
       <Panel title="All shows" meta={<span className="micro text-[#F4EFE6]/72">{gigs.length}</span>}>
         {!gigs.length ? (
           <p className="fine text-[15px]!">No shows yet.</p>
@@ -1258,19 +1288,20 @@ export default function ArtistDashboardPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{g.title}</p>
                     <p className="truncate text-[14px] text-[#F4EFE6]/72">
-                      {g.location_name}
+                      {g.location_name || g.venue_name}
                       {playlists.some((p) => p.id === g.playlist_id) && ` · Playlist: ${playlists.find((p) => p.id === g.playlist_id)?.name}`}
                     </p>
                   </div>
                   <span className="text-[14px] text-[#F4EFE6]/78">
                     ♥ {g.total_upvotes} · {g.dedications_count} dedications · {rupees(Number(g.tips_amount) + Number(g.dedications_amount))}
                   </span>
+                  <DirectionsLink gig={g} />
                   {current ? (
                     <Tag tone="red">Open now</Tag>
                   ) : (
-                    <button type="button" onClick={() => switchShow(g.id)} className="btn-ghost btn-sm">
+                    <Button variant="secondary" size="sm" type="button" onClick={() => switchShow(g.id)}>
                       Open
-                    </button>
+                    </Button>
                   )}
                 </li>
               )
@@ -1278,66 +1309,81 @@ export default function ArtistDashboardPage() {
           </ul>
         )}
       </Panel>
+      )}
     </div>
   )
 
   const bookings = (
     <div className="space-y-8">
       <PageHeader
-        title="Bookings"
-        subtitle="People who want to book you for their event. Our team calls them back, agrees the date and fee, and confirms with you."
+        title="Enquiries"
+        subtitle="Everyone who has asked to book you for their event. Our team calls them back, agrees the date and fee, and confirms with you."
         actions={
           bookingUrl ? (
-            <a href={bookingUrl} target="_blank" rel="noreferrer" className="btn-light btn-sm">
+            <a href={bookingUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
               <ExternalLink className="h-3.5 w-3.5" /> Your booking page
             </a>
           ) : undefined
         }
       />
-      {bookingUrl && (
-        <Panel title="Your booking page">
-          <p className="fine text-[15px]!">
-            Share this link in your Instagram bio, on WhatsApp or with anyone who asks about booking you. It shows the
-            booking form first, then your bio, videos and photos (edit them in Profile).
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-full border border-white/10 bg-black/30 px-4 py-2.5 text-[14px] text-[#F4EFE6]/80">{bookingUrl}</code>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(bookingUrl).then(
-                  () => setLinkCopied(true),
-                  () => setLinkCopied(false),
-                )
-                setTimeout(() => setLinkCopied(false), 2000)
-              }}
-              className="btn-ghost btn-sm"
-            >
-              {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {linkCopied ? "Copied" : "Copy"}
-            </button>
-            <a href={bookingUrl} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">
-              Open <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: "All enquiries", value: enquiries.length },
+          { label: "New this week", value: recentEnquiries },
+          { label: "Event still to come", value: aheadEnquiries.length },
+        ].map((c) => (
+          <div key={c.label} className="admin-panel p-4">
+            <p className="micro text-[#F4EFE6]/78">{c.label}</p>
+            <p className="title-x mt-3 text-[24px]">{c.value}</p>
           </div>
-        </Panel>
-      )}
-      <Panel title="Enquiries" meta={<span className="micro text-[#F4EFE6]/72">{enquiries.length}</span>}>
+        ))}
+      </div>
+      <Panel
+        title="Enquiries"
+        meta={
+          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["all", "All"],
+                ["new", "New this week"],
+                ["ahead", "Still to come"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setEnquiryFilter(id)}
+                aria-pressed={enquiryFilter === id}
+                className={cn(
+                  "micro h-8 rounded-full border px-3.5 transition",
+                  enquiryFilter === id ? "border-[#F4EFE6] bg-[#F4EFE6] text-[#0b0a0e]" : "border-[#F4EFE6]/30 text-[#F4EFE6]/85 hover:border-[#F4EFE6]",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        }
+      >
         {!enquiries.length ? (
-          <p className="fine text-[15px]!">No enquiries yet. Share your booking page to get some.</p>
+          <p className="fine text-[15px]!">No enquiries yet. Share your booking page below to get some.</p>
+        ) : !shownEnquiries.length ? (
+          <p className="fine text-[15px]!">None in this view.</p>
         ) : (
           <ul className="divide-y divide-white/[0.07]">
-            {enquiries.map((q: any) => (
+            {shownEnquiries.map((q: any) => (
               <li key={q.id} className="py-4 text-[15px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <p className="font-medium">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {isNewEnquiry(q) && <Tag tone="red">New</Tag>}
                     {q.booking_type || "Booking enquiry"}
-                    {q.first_name ? <span className="text-[#F4EFE6]/78"> · from {q.first_name}</span> : null}
+                    {q.first_name ? <span className="font-normal text-[#F4EFE6]/78">from {q.first_name}</span> : null}
                   </p>
                   <span className="micro text-[#F4EFE6]/72">Received {showDate(q.created_at)}</span>
                 </div>
-                <p className="mt-1 text-[14px] text-[#F4EFE6]/78">
+                <p className="mt-1.5 text-[15px] text-[#F4EFE6]/85">
                   {[
-                    q.event_date && `On ${new Date(q.event_date + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`,
+                    q.event_date && `On ${new Date(q.event_date + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}`,
                     q.city,
                     q.venue,
                     q.guests && `${q.guests} guests`,
@@ -1351,6 +1397,32 @@ export default function ArtistDashboardPage() {
           </ul>
         )}
       </Panel>
+      {bookingUrl && (
+        <Panel title="Your booking page">
+          <p className="fine text-[15px]!">
+            Share this link in your Instagram bio, on WhatsApp or with anyone who asks about booking you. It shows the
+            booking form first, then your bio, videos and photos (edit them in Profile).
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded-full border border-white/10 bg-black/30 px-4 py-2.5 text-[14px] text-[#F4EFE6]/80">{bookingUrl}</code>
+            <Button variant="secondary" size="sm"
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(bookingUrl).then(
+                  () => setLinkCopied(true),
+                  () => setLinkCopied(false),
+                )
+                setTimeout(() => setLinkCopied(false), 2000)
+              }}
+>
+              {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {linkCopied ? "Copied" : "Copy"}
+            </Button>
+            <a href={bookingUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>
+              Open <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </Panel>
+      )}
     </div>
   )
 
@@ -1388,9 +1460,9 @@ export default function ArtistDashboardPage() {
                   <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => { setKycEditing(false); fetchDashboard() }} submitLabel="Send changes for approval" />
                 </div>
               ) : (
-                <button type="button" onClick={() => setKycEditing(true)} className="btn-ghost btn-sm mt-4">
+                <Button variant="secondary" size="sm" type="button" onClick={() => setKycEditing(true)} className="mt-4">
                   Change details
-                </button>
+                </Button>
               )}
             </>
           ) : (
@@ -1451,9 +1523,8 @@ export default function ArtistDashboardPage() {
                         {g.kind === "ticketed" ? ` · ${g.tickets_sold} ticket${g.tickets_sold === 1 ? "" : "s"} sold` : ""} · you&apos;ll receive {rupees(g.you_receive)}
                       </p>
                     </div>
-                    <button
+                    <Button size="sm"
                       type="button"
-                      className="btn-light btn-sm"
                       onClick={async () => {
                         try {
                           await artistPost({ action: "raise_invoice", event_id: g.id })
@@ -1462,9 +1533,9 @@ export default function ArtistDashboardPage() {
                         }
                         fetchDashboard(selectedEventId || undefined)
                       }}
-                    >
+>
                       {g.kind === "ticketed" ? "Ask for payout" : "Raise invoice"}
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -1611,12 +1682,12 @@ export default function ArtistDashboardPage() {
               <span className="text-[#F4EFE6]/85">Connect your Google account once. Your shows, playlists and payments stay exactly as they are.</span>
             </span>
             <span className="flex shrink-0 items-center gap-2">
-              <a href="/api/auth/google?link=1" className="btn-light btn-sm">
+              <a href="/api/auth/google?link=1" className={buttonClass({ size: "sm" })}>
                 Connect Google
               </a>
-              <button type="button" onClick={dismissGoogleNudge} className="btn-ghost btn-sm">
+              <Button variant="secondary" size="sm" type="button" onClick={dismissGoogleNudge}>
                 Not now
-              </button>
+              </Button>
             </span>
           </div>
         )}
@@ -1714,7 +1785,7 @@ export default function ArtistDashboardPage() {
               {artist.google_linked ? "Connected. You can sign in with Continue with Google." : "Not connected. You sign in with your email and password."}
             </span>
             {!artist.google_linked && (
-              <a href="/api/auth/google?link=1" className="btn-ghost btn-sm">
+              <a href="/api/auth/google?link=1" className={buttonClass({ variant: "secondary", size: "sm" })}>
                 Connect Google
               </a>
             )}

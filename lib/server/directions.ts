@@ -1,14 +1,25 @@
 import { get, run } from "./db"
 
+export interface Place {
+  location_name: string | null
+  map_link: string | null
+  address: string | null
+  venue_name: string | null
+}
+
 /** Where an event's Directions button points: the venue's own map link, else a map search for it. */
 export function directionsUrl(eventId: string): string | null {
-  const ev = get<{ location_name: string | null; map_link: string | null; address: string | null; venue_name: string | null }>(
+  const ev = get<Place>(
     `SELECT e.location_name, v.map_link, v.address, v.name AS venue_name
        FROM events e LEFT JOIN users v ON v.id = e.venue_id
       WHERE e.id = ?`,
     eventId,
   )
-  if (!ev) return null
+  return ev ? mapUrl(ev) : null
+}
+
+/** The Google Maps address for a place: the map link set on the venue in admin, else a search for it. */
+export function mapUrl(ev: Place): string | null {
   const link = ev.map_link?.trim()
   if (link && /^https?:\/\//i.test(link)) return link
   // "Toit Brewhouse, Indiranagar • Bengaluru" searches better as "Toit Brewhouse, Indiranagar, Bengaluru".

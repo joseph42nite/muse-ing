@@ -8,6 +8,7 @@ import { PageHeader } from "@/app/admin/admin-table"
 import type { NamedEngagement } from "@/lib/server/engagement"
 import { ENGAGEMENT_KEY, EngagementTable } from "@/components/engagement-table"
 import { RenewBanner, type Subscription } from "./renew-banner"
+import { buttonClass } from "@/components/button"
 
 interface Gig {
   id: string
@@ -105,7 +106,7 @@ function Tonight({ gigs }: { gigs: Gig[] }) {
               Setlist <span className="block text-[18px] text-[#F4EFE6]">{plural(g.songs, "song")}</span>
             </p>
           </div>
-          <Link href="/venue/gigs" className="btn-light mt-6">
+          <Link href="/venue/gigs" className={buttonClass({}, "mt-6")}>
             <Users className="h-4 w-4" /> Open the door list
           </Link>
         </section>
@@ -224,7 +225,7 @@ export default function VenueOverview() {
                           ? `Ends in ${plural(sub.days_left ?? 0, "day")}`
                           : "Active"}
                   </p>
-                  <Link href="/venue/billing" className="btn-ghost mt-5">
+                  <Link href="/venue/billing" className={buttonClass({ variant: "secondary" }, "mt-5")}>
                     Billing <ArrowRight className="h-4 w-4" />
                   </Link>
                 </>

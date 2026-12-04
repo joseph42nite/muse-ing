@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { adminWrite, ErrorNote, Field } from "./admin-form"
 import { dateTime } from "./use-admin-data"
+import { Button } from "@/components/button"
 
 interface KycDetail {
   id: string
@@ -129,23 +130,23 @@ export function KycDialog({ artistId, onClose, onChanged }: { artistId: string |
             )}
             {error && <ErrorNote>{error}</ErrorNote>}
             <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <button type="button" onClick={onClose} className="btn-ghost btn-sm">
+              <Button variant="secondary" size="sm" type="button" onClick={onClose}>
                 Close
-              </button>
+              </Button>
               {d.status !== "none" &&
                 (rejecting ? (
-                  <button type="button" disabled={busy} onClick={() => act("reject")} className="btn-ghost btn-sm text-[#ff9a9a]">
+                  <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => act("reject")} className="text-[#ff9a9a]">
                     Send back
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="button" onClick={() => setRejecting(true)} className="btn-ghost btn-sm">
+                  <Button variant="secondary" size="sm" type="button" onClick={() => setRejecting(true)}>
                     Send back…
-                  </button>
+                  </Button>
                 ))}
               {(d.status === "submitted" || (d.status === "approved" && d.cashfree_vendor_status?.startsWith("ERROR"))) && (
-                <button type="button" disabled={busy} onClick={() => act("approve")} className="btn-light btn-sm disabled:opacity-60">
+                <Button size="sm" type="button" disabled={busy} onClick={() => act("approve")}>
                   {busy ? "Saving…" : d.status === "approved" ? "Retry Cashfree" : "Approve"}
-                </button>
+                </Button>
               )}
             </div>
           </div>

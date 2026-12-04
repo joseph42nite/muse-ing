@@ -247,7 +247,7 @@ export function artistEnquiries(artistId: string) {
   }>(
     `SELECT id, TRIM(SUBSTR(TRIM(name) || ' ', 1, INSTR(TRIM(name) || ' ', ' '))) AS first_name, booking_type, city,
             event_date, guests, venue, message, created_at
-       FROM booking_enquiries WHERE artist_id = ? ORDER BY created_at DESC LIMIT 50`,
+       FROM booking_enquiries WHERE artist_id = ? ORDER BY created_at DESC LIMIT 500`,
     artistId,
   )
 }

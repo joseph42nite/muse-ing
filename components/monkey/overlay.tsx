@@ -1,5 +1,6 @@
 "use client"
 
+import { Button, buttonClass } from "@/components/button"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { ArrowRight, ArrowUpRight, MapPin } from "lucide-react"
@@ -354,9 +355,9 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
             <div className="py-10 text-center">
               <p className="title-x text-3xl">Thanks, {sent}</p>
               <p className="mt-2 text-sm text-white/90">We&apos;ve got your request and will be in touch shortly.</p>
-              <button type="button" onClick={() => setSent(null)} className="btn-ghost mt-6">
+              <Button variant="secondary" type="button" onClick={() => setSent(null)} className="mt-6">
                 Send another
-              </button>
+              </Button>
             </div>
           ) : (
             <form onSubmit={submit} className="mx-auto mt-6 max-w-md space-y-5">
@@ -383,11 +384,11 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
               />
               {error && <p className="text-center text-xs font-medium text-[#F4EFE6]">{error}</p>}
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                <button type="submit" disabled={sending} className="btn-light px-10 disabled:opacity-60">
+                <Button type="submit" disabled={sending} className="px-10">
                   {sending ? "Sending…" : "Send"}
-                </button>
+                </Button>
                 {inquiry === "reserve" && form.eventId && (
-                  <Link href={`/book/${form.eventId}`} className="btn-ghost">
+                  <Link href={`/book/${form.eventId}`} className={buttonClass({ variant: "secondary" })}>
                     Direct ticket checkout <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 )}

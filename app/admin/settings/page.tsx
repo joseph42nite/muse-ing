@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { PageHeader } from "../admin-table"
 import { useAdminData } from "../use-admin-data"
 import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
+import { Button } from "@/components/button"
 
 interface Account {
   account_name: string
@@ -176,9 +177,9 @@ export default function SettingsPage() {
             />
           </Field>
           {saveError && <ErrorNote>{saveError}</ErrorNote>}
-          <button type="submit" disabled={saving} className="btn-light btn-sm disabled:opacity-60">
+          <Button size="sm" type="submit" disabled={saving}>
             {saving ? "Saving…" : "Save"}
-          </button>
+          </Button>
         </form>
       )}
     </div>

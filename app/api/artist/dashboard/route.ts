@@ -10,6 +10,7 @@ import { artistEarnings, artistInvoices, invoiceableGigs, raiseInvoice } from "@
 import { companyName, tipFeePercent } from "@/lib/server/settings"
 import { kycSummary, submitKyc } from "@/lib/server/kyc"
 import { googleEnabled } from "@/lib/server/google"
+import { mapUrl } from "@/lib/server/directions"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -80,21 +81,26 @@ export async function GET(req: Request) {
   }
 
   const gigsRaw = all<any>(
-    `SELECT e.*,
+    `SELECT e.*, v.name AS venue_name, v.address AS venue_address, v.map_link AS venue_map_link,
             COALESCE((SELECT SUM(upvotes) FROM song_requests WHERE event_id = e.id), 0) AS total_upvotes,
             COALESCE((SELECT COUNT(*) FROM song_requests WHERE event_id = e.id AND (dedication_payment_status = 'paid' OR wants_dedication = 1)), 0) AS dedications_count,
             COALESCE((SELECT COUNT(*) FROM artist_transactions WHERE event_id = e.id AND type = 'tip' AND status = 'paid'), 0) AS tips_count,
             COALESCE((SELECT SUM(amount - platform_fee) FROM artist_transactions WHERE event_id = e.id AND artist_id = e.artist_id AND type = 'tip' AND status = 'paid'), 0) AS tips_amount,
             COALESCE((SELECT SUM(amount - platform_fee) FROM artist_transactions WHERE event_id = e.id AND artist_id = e.artist_id AND type = 'dedication' AND status = 'paid'), 0) AS dedications_amount
        FROM events e
+       LEFT JOIN users v ON v.id = e.venue_id
       WHERE (? = 'admin' OR e.artist_id = ?)
       ORDER BY e.date ASC`,
     artist.role,
     artist.id
   )
 
-  const gigs = gigsRaw.map((g) => ({
+  // Each gig carries where it is and a Google Maps link (the venue's own map link from admin when
+  // there is one), so the artist can get directions from their calendar.
+  const gigs = gigsRaw.map(({ venue_map_link, ...g }) => ({
     ...g,
+    cancelled: g.fee_status === "Cancelled",
+    directions_url: mapUrl({ location_name: g.location_name, map_link: venue_map_link, address: g.venue_address, venue_name: g.venue_name }),
     total_upvotes: Number(g.total_upvotes || 0),
     dedications_count: Number(g.dedications_count || 0),
     tips_count: Number(g.tips_count || 0),

@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { BOOKING_TYPES } from "@/lib/booking"
+import { Button, buttonClass } from "@/components/button"
 
 const TRACKING_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "gbraid", "wbraid"]
 
@@ -88,8 +89,8 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
           working day.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link href="/events" className="btn-light">See upcoming gigs</Link>
-          <button type="button" onClick={() => setSent(null)} className="btn-ghost">Send another</button>
+          <Link href="/events" className={buttonClass()}>See upcoming gigs</Link>
+          <Button variant="secondary" type="button" onClick={() => setSent(null)}>Send another</Button>
         </div>
       </div>
     )
@@ -202,9 +203,9 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
 
       {error && <p role="alert" className="text-sm font-medium text-[#ff9a8a]">{error}</p>}
 
-      <button type="submit" disabled={sending} className="btn-light w-full justify-center disabled:opacity-60">
+      <Button block type="submit" disabled={sending}>
         {sending ? "Sending…" : "Send enquiry"}
-      </button>
+      </Button>
     </form>
   )
 }

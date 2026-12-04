@@ -4,6 +4,7 @@ import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import { ArrowRight, Check, Clock, Music, X } from "lucide-react"
+import { buttonClass } from "@/components/button"
 
 type State = "checking" | "paid" | "pending" | "failed"
 
@@ -68,19 +69,19 @@ function Status() {
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         {state === "paid" ? (
           <>
-            <Link href={`/live/${encodeURIComponent(eventId)}`} className="btn-light">
+            <Link href={`/live/${encodeURIComponent(eventId)}`} className={buttonClass()}>
               <Music className="h-4 w-4" /> Open the live room
             </Link>
-            <Link href={gig} className="btn-ghost">
+            <Link href={gig} className={buttonClass({ variant: "secondary" })}>
               Gig details
             </Link>
           </>
         ) : state === "failed" ? (
-          <Link href={`/book/${encodeURIComponent(eventId)}`} className="btn-light">
+          <Link href={`/book/${encodeURIComponent(eventId)}`} className={buttonClass()}>
             Try again <ArrowRight className="h-4 w-4" />
           </Link>
         ) : (
-          <Link href={gig} className="btn-ghost">
+          <Link href={gig} className={buttonClass({ variant: "secondary" })}>
             Back to the gig
           </Link>
         )}

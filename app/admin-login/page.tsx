@@ -3,6 +3,7 @@
 import type React from "react"
 import { useState } from "react"
 import { ShieldCheck } from "lucide-react"
+import { Button } from "@/components/button"
 
 // Served at /login on the admin host (see proxy.ts). Only admins get past it.
 export default function AdminLoginPage() {
@@ -80,9 +81,9 @@ export default function AdminLoginPage() {
             />
           </label>
           {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-2.5 text-xs text-[#ff9a9a]">{error}</p>}
-          <button type="submit" className="btn-light mt-2 w-full justify-center disabled:opacity-60" disabled={busy}>
+          <Button block type="submit" className="mt-2" disabled={busy}>
             {busy ? "Signing in…" : "Sign in"}
-          </button>
+          </Button>
         </form>
       </div>
     </div>

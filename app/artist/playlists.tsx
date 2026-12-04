@@ -8,6 +8,7 @@ import { extractYouTubeId } from "@/lib/youtube"
 import { cn } from "@/lib/utils"
 import { ErrorNote, Field } from "../admin/admin-form"
 import { PageHeader } from "../admin/admin-table"
+import { Button } from "@/components/button"
 
 export type { Playlist }
 
@@ -77,9 +78,9 @@ function VideoSearch({ query, onQuery, onPick }: { query: string; onQuery: (q: s
           placeholder="Search YouTube, or paste a link"
           aria-label="Search YouTube, or paste a link"
         />
-        <button type="button" onClick={search} disabled={busy} className="btn-ghost btn-sm shrink-0">
+        <Button variant="secondary" size="sm" type="button" onClick={search} disabled={busy} className="shrink-0">
           <Search className="h-4 w-4" /> {busy ? "Searching…" : "Search"}
-        </button>
+        </Button>
       </div>
       {results &&
         (!results.length ? (
@@ -157,16 +158,16 @@ function SongLine({
             <ExternalLink className="h-4 w-4" />
           </a>
         )}
-        <button
+        <Button variant="secondary" size="sm"
           type="button"
           onClick={() => {
             setQuery(`${song.song_title} ${song.original_artist || ""} karaoke`.replace(/\s+/g, " ").trim())
             setFinding((f) => !f)
           }}
-          className="btn-ghost btn-sm shrink-0"
+          className="shrink-0"
         >
           {finding ? "Close" : song.youtube_video_id ? "Change video" : "Find video"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={onRemove}
@@ -321,9 +322,9 @@ export function PlaylistsView({
             <Field label="New playlist">
               <input className="admin-field" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Retro Hindi" maxLength={80} required />
             </Field>
-            <button type="submit" className="btn-light btn-sm mt-4">
+            <Button size="sm" type="submit" className="mt-4">
               <Plus className="h-4 w-4" /> Create playlist
-            </button>
+            </Button>
           </form>
         </section>
 
@@ -343,29 +344,28 @@ export function PlaylistsView({
                     }}
                   >
                     <input className="admin-field flex-1" value={renaming} onChange={(e) => setRenaming(e.target.value)} maxLength={80} autoFocus aria-label="Playlist name" />
-                    <button type="submit" className="btn-light btn-sm">
+                    <Button size="sm" type="submit">
                       Save
-                    </button>
-                    <button type="button" onClick={() => setRenaming(null)} aria-label="Cancel rename" className="btn-ghost btn-sm">
+                    </Button>
+                    <Button variant="secondary" size="sm" type="button" onClick={() => setRenaming(null)} aria-label="Cancel rename">
                       <X className="h-4 w-4" />
-                    </button>
+                    </Button>
                   </form>
                 )}
                 {renaming === null && (
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setRenaming(open.name)} className="btn-ghost btn-sm">
+                    <Button variant="secondary" size="sm" type="button" onClick={() => setRenaming(open.name)}>
                       <Pencil className="h-4 w-4" /> Rename
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="secondary" size="sm"
                       type="button"
                       onClick={async () => {
                         if (!window.confirm(`Delete the playlist "${open.name}"? Shows it was loaded into keep their songs.`)) return
                         if (await change({ action: "delete", playlist_id: open.id })) setOpenId("")
                       }}
-                      className="btn-ghost btn-sm"
-                    >
+>
                       <Trash2 className="h-4 w-4" /> Delete
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -387,9 +387,9 @@ export function PlaylistsView({
                         ))}
                       </select>
                     </Field>
-                    <button type="button" onClick={load} disabled={!open.songs.length} className="btn-light btn-sm disabled:opacity-50">
+                    <Button size="sm" type="button" onClick={load} disabled={!open.songs.length}>
                       Load into this show
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -412,9 +412,9 @@ export function PlaylistsView({
                     <div className="mt-2 flex items-center gap-3 rounded-2xl border border-white/10 p-2.5">
                       <img src={video.thumbnail || thumbOf(video.videoId)} alt="" className="h-12 w-20 shrink-0 rounded-md object-cover" />
                       <span className="min-w-0 flex-1 truncate text-[15px]">{video.title || `youtube.com/watch?v=${video.videoId}`}</span>
-                      <button type="button" onClick={() => setVideo(null)} className="btn-ghost btn-sm shrink-0">
+                      <Button variant="secondary" size="sm" type="button" onClick={() => setVideo(null)} className="shrink-0">
                         Change
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="mt-1">
@@ -438,9 +438,9 @@ export function PlaylistsView({
                     </div>
                   )}
                 </div>
-                <button type="submit" className="btn-light">
+                <Button type="submit">
                   <Plus className="h-4 w-4" /> Add to {open.name}
-                </button>
+                </Button>
               </form>
             </section>
 

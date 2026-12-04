@@ -5,6 +5,7 @@ import { Plus, Sparkles } from "lucide-react"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { dateTime, inr, useAdminData } from "../use-admin-data"
 import { adminWrite, Field, FormDialog, Notice } from "../admin-form"
+import { Button } from "@/components/button"
 
 interface CouponRow {
   id: string
@@ -118,16 +119,15 @@ export default function CouponsPage() {
       header: " ",
       className: "text-right",
       cell: (c) => (
-        <button
+        <Button variant="secondary" size="sm"
           type="button"
           onClick={(e) => {
             e.stopPropagation()
             toggle(c)
           }}
-          className="btn-ghost btn-sm"
-        >
+>
           {c.active ? "Switch off" : "Switch on"}
-        </button>
+        </Button>
       ),
     },
   ]
@@ -138,9 +138,9 @@ export default function CouponsPage() {
         title="Coupons"
         subtitle="Discount codes for an artist or a promoter to share. Each code covers a set number of tickets; once they're sold the discount stops applying."
         actions={
-          <button onClick={() => setAdding(true)} className="btn-light">
+          <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> New coupon
-          </button>
+          </Button>
         }
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
@@ -347,9 +347,9 @@ function EditCouponDialog({ coupon, onClose, onSaved }: { coupon: CouponRow | nu
       }}
       extra={
         coupon && !coupon.seats_used ? (
-          <button type="button" onClick={remove} className="btn-ghost btn-sm text-[#ff7a7a]">
+          <Button variant="secondary" size="sm" type="button" onClick={remove} className="text-[#ff7a7a]">
             Delete
-          </button>
+          </Button>
         ) : null
       }
     >

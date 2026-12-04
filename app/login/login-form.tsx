@@ -8,6 +8,7 @@ import { Mic2, Store } from "lucide-react"
 import { GOOGLE_ERRORS, GoogleButton, OrDivider } from "@/components/google-button"
 import { NoirCardPage } from "@/components/noir-card-page"
 import { homeFor } from "@/lib/roles"
+import { Button } from "@/components/button"
 
 type As = "artist" | "venue"
 
@@ -173,9 +174,9 @@ function Login({ googleEnabled, venueHost }: { googleEnabled: boolean; venueHost
 
       {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-2.5 text-[14px] text-[#ff9a9a]">{error}</p>}
 
-      <button type="submit" className="btn-light mt-2 w-full justify-center disabled:opacity-60" disabled={isLoading}>
+      <Button block type="submit" className="mt-2" disabled={isLoading}>
         {isLoading ? "Signing in…" : "Sign in to your dashboard"}
-      </button>
+      </Button>
     </form>
 
     <p className="mt-7 border-t border-white/10 pt-5 text-center text-[14px] text-[#F4EFE6]/78">

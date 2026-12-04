@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { CheckCircle, XCircle, CreditCard } from "lucide-react"
 import { AdminTable, PageHeader, StatusBadge, type Column } from "../admin-table"
 import { inr, shortDate, useAdminData } from "../use-admin-data"
+import { Button } from "@/components/button"
 
 interface RefundRow {
   id: string
@@ -113,22 +114,22 @@ export default function RefundsPage() {
       cell: (r) => (
         <div className="flex gap-2 justify-end">
           {r.status === "pending" && (
-            <button className="btn-ghost btn-sm" onClick={() => open(r, "approve")}>
+            <Button variant="secondary" size="sm" onClick={() => open(r, "approve")}>
               <CheckCircle className="h-3.5 w-3.5" />
               Approve
-            </button>
+            </Button>
           )}
           {(r.status === "pending" || r.status === "approved") && (
-            <button className="btn-ghost btn-sm border-[#D92323]/50! text-[#ff7a7a]!" onClick={() => open(r, "reject")}>
+            <Button variant="secondary" size="sm" className="border-[#D92323]/50! text-[#ff7a7a]!" onClick={() => open(r, "reject")}>
               <XCircle className="h-3.5 w-3.5" />
               Reject
-            </button>
+            </Button>
           )}
           {r.status === "approved" && (
-            <button className="btn-light btn-sm" onClick={() => open(r, "refund")}>
+            <Button size="sm" onClick={() => open(r, "refund")}>
               <CreditCard className="h-3.5 w-3.5" />
               Mark refunded
-            </button>
+            </Button>
           )}
         </div>
       ),
@@ -195,16 +196,12 @@ export default function RefundsPage() {
             </div>
           )}
           <div className="flex gap-3 justify-end">
-            <button className="btn-ghost btn-sm" onClick={close} disabled={saving}>
+            <Button variant="secondary" size="sm" onClick={close} disabled={saving}>
               Cancel
-            </button>
-            <button
-              className={`${action === "reject" ? "btn-red" : "btn-light"} btn-sm disabled:opacity-60`}
-              onClick={confirm}
-              disabled={saving}
-            >
+            </Button>
+            <Button variant={action === "reject" ? "danger" : "primary"} size="sm" onClick={confirm} disabled={saving}>
               {saving ? "Saving…" : copy?.button}
-            </button>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

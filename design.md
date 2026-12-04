@@ -152,7 +152,7 @@ Two families do all the work. **Archivo** (variable width, `--font-display`) is 
 | `.title-x` | Section titles, menu items, the footer wordmark | Archivo 800, `wdth` 125, uppercase, line height 0.92, tracking −0.015em, cream, soft dark shadow |
 | `.micro` | Labels, pills, card metadata | Archivo 700, `wdth` 112, 9.5px, tracking 0.14em, uppercase |
 | `.fine` | Body copy | Figtree, 11.5px, line height 1.55, cream at 62%, soft dark shadow |
-| `.btn-light`, `.btn-ghost` | Buttons on the landing | Figtree 700 / 600, 11px, tracking 0.18em / 0.16em, uppercase, 46px tall |
+| Buttons | Every button on the site (see Buttons in section 7) | Archivo 800, `wdth` 112, 13px, tracking 0.06em, uppercase, 48px tall |
 
 These are the landing's sizes, set for a few words floating over a film. Screens people work in use the same classes at the reading scale in section 9.
 
@@ -175,7 +175,7 @@ These are the landing's sizes, set for a few words floating over a film. Screens
 
 | Token | Value | Use |
 | --- | --- | --- |
-| Cream | `#F4EFE6` | All type (except the landing's LIVE MUSIC, in ink), the dots, the menu lines, the progress bar, the primary button (`.btn-light`) |
+| Cream | `#F4EFE6` | All type (except the landing's LIVE MUSIC, in ink), the dots, the menu lines, the progress bar, the primary button |
 | White | `#FFFFFF` | Hover states, the smash flash |
 | Ink | `#0b0a0e` / `#070709` | Card and menu panels, page background behind the canvas |
 | Studio red | See the backdrop and floor in section 5 | The scene itself |
@@ -183,7 +183,37 @@ These are the landing's sizes, set for a few words floating over a film. Screens
 
 There is no amber or yellow on the landing. Accents and hovers are cream or white so they hold contrast against the red. Muted text uses cream at reduced opacity (45–70%) rather than a second hue. In the artist portal the floor is 70% (section 9).
 
-**Buttons:** one cream primary per group (`.btn-light`, ink type on cream) and glass secondaries (`.btn-ghost`, cream type). Red (`.btn-red`, `#D92323`) is only for live, clash and destructive states.
+### Buttons
+
+There is one button, used on every page: the landing, login and sign-up, and the artist, venue and admin portals. Use the component, never the classes directly.
+
+```tsx
+import { Button, buttonClass } from "@/components/button"
+
+<Button>Create playlist</Button>                           // primary
+<Button variant="secondary" size="sm">Rename</Button>
+<Button variant="danger">Reject refund</Button>
+<Button block type="submit">Sign in</Button>               // full width
+<Link href="/login" className={buttonClass({ variant: "secondary" })}>Sign in</Link>   // a link that looks like a button
+```
+
+| Variant | Look | Use |
+| --- | --- | --- |
+| `primary` | Flat cream `#F4EFE6`, ink `#0b0a0e` type, white on hover | The next thing to do. One per group |
+| `secondary` | Dark tinted (`rgba(16,14,20,0.72)`), a 1.5px cream outline at 55% that goes solid on hover, cream type | Everything beside the primary |
+| `danger` | Studio red `#D92323`, white type | Live, clash and destructive actions only |
+
+| Size | Spec |
+| --- | --- |
+| `md` (default) | 48px tall, 13px type |
+| `sm` | 40px tall, 12px type: rows, toolbars, dialogs |
+
+- **Type:** the title's voice, so buttons are as clear as the titles: Archivo 800, `wdth` 112, uppercase, tracking 0.06em. Never mixed-case Figtree; it goes thin on cream.
+- **Wording:** a verb and its object ("Add song", "Load songs"). An icon alone needs an `aria-label` and a title. Icons inside are 16px at stroke 2.6.
+- **States:** 2px cream focus ring, pressed scales to 0.97, disabled drops to 55% opacity.
+- **Where the look lives:** `app/globals.css` under "Buttons", in the components layer so a utility on a button (`px-10`, `gap-3`) still wins.
+
+Other controls that are not buttons: nav and tag pills (`.pill-dark`, Liquid Glass, section 8), the site menu button (`.glass-button`), and round icon buttons in list rows. The promoter portal still uses its older `components/ui/button.tsx`.
 
 ---
 
@@ -198,8 +228,8 @@ Glass is for the **controls and navigation layer** that floats over content. Nev
 | Use glass | Keep solid |
 | --- | --- |
 | The menu button and panel | Content panels (`.card-noir`), gig cards, tables, lists |
-| Header and nav pills (`.pill-dark`) | The cream primary button (`.btn-light`), the one solid call to action |
-| Secondary buttons (`.btn-ghost`) | Page backgrounds, the studio, the footer |
+| Header and nav pills (`.pill-dark`) | Buttons (section 7): the cream primary and the outlined secondary are solid, so their type always reads |
+| | Page backgrounds, the studio, the footer |
 | Sticky top bars and side rails | Form fields (they stay underline fields) |
 | Sheets and dialogs, mobile drawers, toasts | Long-form text |
 
@@ -207,7 +237,7 @@ Glass is for the **controls and navigation layer** that floats over content. Nev
 
 | Class | Look | Use |
 | --- | --- | --- |
-| `.glass` | Clear: a white sheen from 20% to 6% over the blurred backdrop | Small controls over imagery or the studio red: the menu, `.pill-dark`, `.btn-ghost` |
+| `.glass` | Clear: a white sheen from 20% to 6% over the blurred backdrop | Small controls over imagery or the studio red: the menu, `.pill-dark` |
 | `.glass-thick` | Tinted dark (`rgba(16,14,20,0.62)`), blur 30px, saturate 170%, softer highlight | Surfaces that hold text or forms: drawers, notices; admin dialogs use the same recipe |
 | `.glass-bar` | Tinted dark (`rgba(11,10,14,0.6)`), square, a hairline light rim | Sticky top bars and side rails (admin, artist dashboard, venue page) |
 
@@ -253,20 +283,11 @@ Artists use their portal mid-show, on a dim stage, at arm's length. The landing'
 | --- | --- | --- |
 | `.micro` labels | Archivo 700, 9.5px, tracking 0.14em | Archivo 800, 12.5px, tracking 0.08em |
 | `.fine` body | 11.5px, cream 62% | 15px, cream 86%, no shadow |
-| Buttons | Figtree, 11px, tracking 0.18em, 46px tall | **Archivo 800, `wdth` 112, uppercase, 13.5px, tracking 0.06em, 50px tall** |
-| Small buttons (`.btn-sm`) | 10px, 36px tall | 12.5px, 44px tall |
 | Fields | 14px, underline at 20% | 16px, underline at 40% |
 | Running text and list rows | — | 15–16px for names and song titles, 13.5px or more for the line under them |
 | Muted text | cream 45–70% | cream 70% or more |
 
-Buttons at the reading scale:
-
-- **Primary (`.btn-light`):** flat cream `#F4EFE6` with ink `#0b0a0e` type, white on hover. One per group; it's the next thing to do ("Next: song", "Create playlist", "Load into this show").
-- **Secondary (`.btn-ghost`):** dark tinted glass (`rgba(16,14,20,0.72)`) with a 1.5px cream outline at 55% and cream type; the outline goes solid on hover. The clear glass of the landing is too pale for type on a panel.
-- **Wording:** a verb and its object in capitals ("Add song", "Load songs"), never an icon alone unless it has an `aria-label` and a title. Icons inside buttons are 16px at stroke 2.6.
-- **Size:** every tap target is at least 40px tall.
-
-Button text is the title's typeface on purpose: the titles are the clearest thing on the page, so buttons speak the same way. Don't set buttons in mixed-case Figtree; at these sizes it goes thin on the cream.
+Buttons are the same here as everywhere else (section 7).
 
 ## 10. Interface around the film
 
@@ -332,8 +353,9 @@ Button text is the title's typeface on purpose: the titles are the clearest thin
 | `components/muse-loading-screen.tsx` | The site loading screen (section 11) |
 | `components/site-menu.tsx` | The Liquid Glass menu (sections 8 and 10) |
 | `components/noir-card-page.tsx` | The card page for login, sign-up and first steps (section 9) |
-| `app/globals.css` | `.title-x`, `.micro`, `.fine`, `.dots`, `.rise*`, `.pill-dark`, `.card-noir`, `.btn-light`, `.btn-ghost`, `.field-noir`, `.glass*`, and the `.artist-clear` reading scale |
-| `app/admin/admin-noir.css` | The portals' dark page, panels, fields, `.btn-sm` and `.btn-red` |
+| `app/globals.css` | `.title-x`, `.micro`, `.fine`, `.dots`, `.rise*`, `.pill-dark`, `.card-noir`, `.field-noir`, `.glass*`, the button styles, and the `.artist-clear` reading scale |
+| `components/button.tsx` | The one `Button` component and `buttonClass()` for links (section 7) |
+| `app/admin/admin-noir.css` | The portals' dark page, panels and fields |
 
 ---
 
@@ -344,6 +366,7 @@ Button text is the title's typeface on purpose: the titles are the clearest thin
 - No amber or yellow on the landing; accents stay cream or white.
 - Liquid Glass is for controls and navigation only, never content. Use the shared classes (section 8) rather than one-off blur styles.
 - The walk must never glide. Anything that moves with the world reads `travel.z`.
-- Artist-facing screens sit inside `.artist-clear` and follow the reading scale (section 9): no text under 12.5px, muted text at 70% or more, buttons in Archivo capitals.
+- Artist-facing screens sit inside `.artist-clear` and follow the reading scale (section 9): no text under 12.5px, muted text at 70% or more.
+- Buttons come from `components/button.tsx`. Don't write `btn-*` classes or one-off button styles in a page.
 - Keep scenes few and well placed. Add copy inside an existing scene before adding a scroll section.
 - Check every change on phone and desktop widths with no console errors. The page takes 30–50 s to load in the in-app browser.

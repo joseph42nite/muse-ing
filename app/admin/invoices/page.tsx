@@ -5,6 +5,7 @@ import Link from "next/link"
 import { AdminTable, type Column, PageHeader, StatusBadge } from "../admin-table"
 import { inr, shortDate, useAdminData } from "../use-admin-data"
 import { adminWrite, Field, FormDialog, Notice } from "../admin-form"
+import { Button } from "@/components/button"
 
 interface Invoice {
   id: string
@@ -132,24 +133,23 @@ export default function InvoicesPage() {
       cell: (i) =>
         i.status === "raised" ? (
           <span className="flex gap-2">
-            <button className="btn-light btn-sm" onClick={() => open(i, "confirm_received")}>
+            <Button size="sm" onClick={() => open(i, "confirm_received")}>
               Received
-            </button>
-            <button
-              className="btn-ghost btn-sm"
+            </Button>
+            <Button variant="secondary" size="sm"
               onClick={async () => {
                 if (!confirm(`Cancel invoice ${i.number}? The artist can raise a new one.`)) return
                 await adminWrite(`/api/admin/invoices/${i.id}`, "POST", { action: "void" })
                 reload()
               }}
-            >
+>
               Cancel
-            </button>
+            </Button>
           </span>
         ) : i.status === "venue_paid" ? (
-          <button className="btn-light btn-sm" onClick={() => open(i, "settle")}>
+          <Button size="sm" onClick={() => open(i, "settle")}>
             Pay artist
-          </button>
+          </Button>
         ) : i.payout_ref ? (
           <span className="font-mono text-[11px] text-[#F4EFE6]/45">{i.payout_ref}</span>
         ) : null,

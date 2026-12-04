@@ -4,6 +4,7 @@ import type React from "react"
 import { useState } from "react"
 import { CalendarCheck, Heart, Instagram } from "lucide-react"
 import { NoirCardPage } from "@/components/noir-card-page"
+import { Button } from "@/components/button"
 
 const WHY = [
   {
@@ -114,9 +115,9 @@ export function InstagramStep({
 
         {error && <p className="rounded-xl border border-[#ff9a9a]/30 bg-[#ff9a9a]/10 p-3 text-[14px] text-[#ffb3b3]">{error}</p>}
 
-        <button type="submit" disabled={saving} className="btn-light w-full justify-center disabled:opacity-60">
+        <Button block type="submit" disabled={saving}>
           {saving ? "Saving…" : "Save and continue"}
-        </button>
+        </Button>
       </form>
 
       <button type="button" onClick={onSignOut} className="micro mt-6 block w-full text-center text-[#F4EFE6]/72 transition hover:text-white">

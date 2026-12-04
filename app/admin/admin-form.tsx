@@ -3,6 +3,7 @@
 import type React from "react"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/button"
 
 /** Sends a JSON write to an admin route. Signed-out sessions go to /login. */
 export async function adminWrite<T = unknown>(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown): Promise<T> {
@@ -105,12 +106,12 @@ export function FormDialog({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>{extra}</div>
             <div className="flex gap-2">
-              <button type="button" onClick={onClose} className="btn-ghost btn-sm">
+              <Button variant="secondary" size="sm" type="button" onClick={onClose}>
                 Cancel
-              </button>
-              <button type="submit" disabled={saving} className="btn-light btn-sm disabled:opacity-60">
+              </Button>
+              <Button size="sm" type="submit" disabled={saving}>
                 {saving ? "Saving…" : submitLabel}
-              </button>
+              </Button>
             </div>
           </div>
         </form>

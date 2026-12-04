@@ -4,6 +4,7 @@ import Link from "next/link"
 import { use, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ArrowLeft, ArrowRight, Lock, Minus, Plus } from "lucide-react"
+import { Button, buttonClass } from "@/components/button"
 
 interface EventSummary {
   id: string
@@ -143,7 +144,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
               <p className="micro text-[#F4EFE6]/55">Checkout</p>
               <h1 className="title-x mt-3 text-[30px]">Gig unavailable</h1>
               <p className="fine mt-3 text-[13px]!">{loadError}</p>
-              <Link href="/events" className="btn-light mt-7">
+              <Link href="/events" className={buttonClass({}, "mt-7")}>
                 See other gigs <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -286,25 +287,25 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
                 placeholder="e.g. ARJUN10"
               />
               {coupon ? (
-                <button
+                <Button variant="secondary"
                   type="button"
                   onClick={() => {
                     setCoupon(null)
                     setCouponInput("")
                   }}
-                  className="btn-ghost micro mb-1 h-9 shrink-0 rounded-full px-4"
+                  className="micro mb-1 h-9 shrink-0 rounded-full px-4"
                 >
                   Remove
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button variant="secondary"
                   type="button"
                   onClick={() => applyCoupon()}
                   disabled={checkingCoupon || !couponInput.trim()}
-                  className="btn-ghost micro mb-1 h-9 shrink-0 rounded-full px-4 disabled:opacity-40"
+                  className="micro mb-1 h-9 shrink-0 rounded-full px-4 disabled:opacity-40"
                 >
                   {checkingCoupon ? "Checking…" : "Apply"}
-                </button>
+                </Button>
               )}
             </div>
             {couponError && <p className="mt-2 text-[13px] text-[#ff9a9a]">{couponError}</p>}
@@ -329,10 +330,10 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
 
           {error && <p className="mt-4 text-[13px] text-[#ff9a9a]">{error}</p>}
 
-          <button type="submit" disabled={submitting} className="btn-light mt-6 w-full justify-center disabled:opacity-60">
+          <Button block type="submit" disabled={submitting} className="mt-6">
             {submitting ? "Taking you to payment…" : total > 0 ? `Pay ${rupees(total)}` : "Confirm free booking"}
             {!submitting && <ArrowRight className="h-4 w-4" />}
-          </button>
+          </Button>
           <p className="fine mt-4 flex items-center justify-center gap-1.5 text-center">
             <Lock className="h-3 w-3" /> Secure payment via Cashfree. Give your phone number at the venue.
           </p>

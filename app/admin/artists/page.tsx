@@ -10,6 +10,7 @@ import { EventDialog } from "../event-dialog"
 import { adminWrite, Notice } from "../admin-form"
 import { ArtistPaymentsDialog } from "../artist-payments-dialog"
 import { KYC_LABEL, KycDialog } from "../kyc-dialog"
+import { Button, buttonClass } from "@/components/button"
 
 interface Bucket {
   count: number
@@ -191,15 +192,15 @@ export default function ArtistsPage() {
       className: "text-right",
       cell: (a) => (
         <div className="flex justify-end gap-1.5">
-          <Link href={`/admin/schedule?artist=${encodeURIComponent(a.id)}`} className="btn-ghost btn-sm">
+          <Link href={`/admin/schedule?artist=${encodeURIComponent(a.id)}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
             Schedule
           </Link>
-          <button onClick={() => setBooking(a)} className="btn-ghost btn-sm" aria-label={`Book ${a.name}`} title="Book a gig">
+          <Button variant="secondary" size="sm" onClick={() => setBooking(a)} aria-label={`Book ${a.name}`} title="Book a gig">
             <CalendarPlus className="h-3.5 w-3.5" />
-          </button>
-          <button onClick={() => setEditing(a)} className="btn-ghost btn-sm" aria-label={`Edit ${a.name}`} title="Edit">
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setEditing(a)} aria-label={`Edit ${a.name}`} title="Edit">
             <Pencil className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       ),
     },
@@ -211,9 +212,9 @@ export default function ArtistsPage() {
         title="Artists"
         subtitle="Who's playing next, how busy each artist is and what the room has paid them."
         actions={
-          <button onClick={() => setAdding(true)} className="btn-light">
+          <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add artist
-          </button>
+          </Button>
         }
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}

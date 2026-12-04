@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Instagram, MapPin, Mic2, Music } f
 import { get } from "@/lib/server/db"
 import { directionsUrl } from "@/lib/server/directions"
 import Footer from "@/components/monkey/footer"
+import { buttonClass } from "@/components/button"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -86,32 +87,32 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
   const showTitle = !!ev.artist_name && !ev.title.toLowerCase().startsWith(ev.artist_name.trim().toLowerCase())
 
   const cta = ev.cancelled ? (
-    <Link href="/events" className="btn-light">
+    <Link href="/events" className={buttonClass()}>
       See other gigs <ArrowRight className="h-4 w-4" />
     </Link>
   ) : past ? (
-    <Link href={liveHref} className="btn-light">
+    <Link href={liveHref} className={buttonClass()}>
       <Music className="h-4 w-4" /> See the setlist
     </Link>
   ) : (
     <>
       {paid ? (
-        <Link href={`/book/${ev.id}`} className="btn-light">
+        <Link href={`/book/${ev.id}`} className={buttonClass()}>
           Book a table · {price} <ArrowRight className="h-4 w-4" />
         </Link>
       ) : (
-        <Link href={liveHref} className="btn-light">
+        <Link href={liveHref} className={buttonClass()}>
           Free entry · Join the live room <ArrowRight className="h-4 w-4" />
         </Link>
       )}
       {paid && (
-        <Link href={liveHref} className="btn-ghost">
+        <Link href={liveHref} className={buttonClass({ variant: "secondary" })}>
           <Music className="h-4 w-4" /> Preview the setlist
         </Link>
       )}
       {directionsHref && (
         // A plain link, not next/link: it redirects off-site and must not be prefetched (that would count a tap).
-        <a href={directionsHref} target="_blank" rel="noopener nofollow" className="btn-ghost">
+        <a href={directionsHref} target="_blank" rel="noopener nofollow" className={buttonClass({ variant: "secondary" })}>
           <MapPin className="h-4 w-4" /> Directions <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
         </a>
       )}

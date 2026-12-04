@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { ArrowRight, Lock, Receipt } from "lucide-react"
+import { buttonClass } from "@/components/button"
 
 export interface Subscription {
   state: "free" | "active" | "due_soon" | "grace" | "locked"
@@ -37,7 +38,7 @@ export function RenewBanner({ s }: { s: Subscription | null }) {
         {locked ? <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#ff9a9a]" /> : <Receipt className="mt-0.5 h-4 w-4 shrink-0" />}
         {text}
       </p>
-      <Link href="/venue/billing" className="btn-light shrink-0 justify-center">
+      <Link href="/venue/billing" className={buttonClass({}, "shrink-0 justify-center")}>
         Renew · ₹{s.total.toLocaleString("en-IN")} <ArrowRight className="h-4 w-4" />
       </Link>
     </div>

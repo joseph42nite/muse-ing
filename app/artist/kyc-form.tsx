@@ -1,5 +1,6 @@
 "use client"
 
+import { Button } from "@/components/button"
 import type React from "react"
 import { useState } from "react"
 import { Lock } from "lucide-react"
@@ -188,9 +189,9 @@ export function KycForm({
         </p>
       )}
 
-      <button type="submit" disabled={saving} className={cn("btn-light disabled:opacity-60", tone === "card" ? "w-full justify-center" : "btn-sm")}>
+      <Button type="submit" disabled={saving} size={tone === "card" ? "md" : "sm"} block={tone === "card"}>
         {saving ? "Sending…" : submitLabel}
-      </button>
+      </Button>
     </form>
   )
 }

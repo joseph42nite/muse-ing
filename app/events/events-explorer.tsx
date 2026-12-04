@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, MapPin, Search, X } from "lucide-react"
+import { Button } from "@/components/button"
 
 export interface ExplorerEvent {
   id: string
@@ -319,25 +320,25 @@ export default function EventsExplorer() {
 
         {data && data.pages > 1 && (
           <nav aria-label="Pagination" className="mt-12 flex items-center justify-center gap-4">
-            <button
+            <Button variant="secondary"
               type="button"
               disabled={page <= 1}
               onClick={() => goToPage(page - 1)}
-              className="btn-ghost h-10! cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+              className="h-10! cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Prev
-            </button>
+            </Button>
             <span className="micro text-[#F4EFE6]/60">
               {String(page).padStart(2, "0")} / {String(data.pages).padStart(2, "0")}
             </span>
-            <button
+            <Button variant="secondary"
               type="button"
               disabled={page >= data.pages}
               onClick={() => goToPage(page + 1)}
-              className="btn-ghost h-10! cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+              className="h-10! cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
             >
               Next <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           </nav>
         )}
       </div>

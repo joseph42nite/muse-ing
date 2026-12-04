@@ -1,9 +1,10 @@
+import { buttonClass } from "@/components/button"
 /** "Continue with Google": a plain link, since the flow is a full-page redirect to Google and back. */
 export function GoogleButton({ label = "Continue with Google" }: { label?: string }) {
   return (
     <a
       href="/api/auth/google"
-      className="btn-ghost w-full justify-center gap-3"
+      className={buttonClass({ variant: "secondary", block: true }, "gap-3")}
     >
       <svg aria-hidden viewBox="0 0 48 48" className="h-[18px] w-[18px]">
         <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />

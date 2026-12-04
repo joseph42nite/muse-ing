@@ -267,27 +267,6 @@ a.card-noir:hover {
   transform: translateX(-6px);
 }
 
-.btn-light {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  height: 46px;
-  padding: 0 1.6rem;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #ffffff, #e9e3d8);
-  color: #14100a;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
-}
-.btn-light:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
 .field-noir {
   width: 100%;
   background: transparent;
@@ -325,15 +304,14 @@ a.card-noir:hover {
    Apple's Liquid Glass, for the controls and navigation that float over content (never the content
    itself). Three strengths share one recipe: a backdrop blurred and saturated so the colour behind
    shows through, a specular highlight on the top-left, a bright 1px rim and a soft inner glow.
-     .glass        clear: small controls over imagery or the studio red (menu, .pill-dark, .btn-ghost)
+     .glass        clear: small controls over imagery or the studio red (menu, .pill-dark)
      .glass-thick  tinted dark: surfaces that hold text and forms (dialogs, drawers, notices)
      .glass-bar    tinted dark, square: sticky top bars and side rails
    It lives in the components layer so utilities (position, size, colour) still win. See design.md. */
 @layer components {
   .glass,
   .glass-thick,
-  .pill-dark,
-  .btn-ghost {
+  .pill-dark {
     position: relative;
     isolation: isolate;
     color: #f4efe6;
@@ -348,8 +326,7 @@ a.card-noir:hover {
       0 2px 8px -2px rgba(0, 0, 0, 0.3);
   }
   .glass,
-  .pill-dark,
-  .btn-ghost {
+  .pill-dark {
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.12) 100%);
   }
   .glass-thick {
@@ -362,8 +339,7 @@ a.card-noir:hover {
   /* Specular highlight: light caught on the curved top-left of the glass */
   .glass::before,
   .glass-thick::before,
-  .pill-dark::before,
-  .btn-ghost::before {
+  .pill-dark::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -380,8 +356,7 @@ a.card-noir:hover {
   /* Edge light: a 1px rim, brightest at the top-left and bottom-right, like light through a lens */
   .glass::after,
   .glass-thick::after,
-  .pill-dark::after,
-  .btn-ghost::after {
+  .pill-dark::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -415,38 +390,21 @@ a.card-noir:hover {
     border-radius: 999px;
     transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1), background 0.25s ease;
   }
-  /* Secondary buttons beside the cream primary (.btn-light) */
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    height: 46px;
-    padding: 0 1.4rem;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1), background 0.25s ease;
-  }
   .glass-button {
     transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1), background 0.25s ease;
   }
   .pill-dark:hover,
-  .btn-ghost:hover,
   .glass-button:hover {
     transform: scale(1.04);
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.1) 45%, rgba(255, 255, 255, 0.16));
   }
   .pill-dark:active,
-  .btn-ghost:active,
   .glass-button:active {
     transform: scale(0.95);
   }
   .glass-button:focus-visible,
   .glass-item:focus-visible,
-  .pill-dark:focus-visible,
-  .btn-ghost:focus-visible {
+  .pill-dark:focus-visible {
     outline: 2px solid rgba(244, 239, 230, 0.85);
     outline-offset: 2px;
   }
@@ -492,8 +450,7 @@ a.card-noir:hover {
     .glass-panel,
     .glass-line,
     .glass-button,
-    .pill-dark,
-    .btn-ghost {
+    .pill-dark {
       transition: opacity 0.15s ease;
     }
   }
@@ -502,8 +459,7 @@ a.card-noir:hover {
     .glass,
     .glass-thick,
     .glass-bar,
-    .pill-dark,
-    .btn-ghost {
+    .pill-dark {
       background: rgba(20, 18, 24, 0.96);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
@@ -567,9 +523,110 @@ a.card-noir:hover {
   font-weight: 600;
 }
 
+/* ---- Buttons ----
+   One button for the whole site, rendered by components/button.tsx (or buttonClass() on a link).
+   The label speaks in the title's voice: Archivo, heavy and wide, in capitals. See design.md §7.
+     .btn-light  primary: cream with ink type; one per group, the next thing to do
+     .btn-ghost  secondary: dark with a cream outline and cream type
+     .btn-red    danger: live, clash and destructive actions only
+     .btn-sm     the small size, for rows, toolbars and dialogs
+   In the components layer, so a utility on a button (w-full, px-10, gap-3) still wins. */
+@layer components {
+  .btn-light,
+  .btn-ghost,
+  .btn-red {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    height: 48px;
+    padding: 0 1.5rem;
+    border-radius: 999px;
+    font-family: var(--font-display), "Arial Black", system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    font-stretch: 112%;
+    font-variation-settings: "wdth" 112;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  }
+  .btn-light {
+    background: #f4efe6;
+    color: #0b0a0e;
+    box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.7);
+  }
+  .btn-light:hover {
+    background: #ffffff;
+  }
+  .btn-ghost {
+    color: #f4efe6;
+    background:
+      linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.06)),
+      rgba(16, 14, 20, 0.72);
+    box-shadow: inset 0 0 0 1.5px rgba(244, 239, 230, 0.55), 0 12px 30px -18px rgba(0, 0, 0, 0.7);
+  }
+  .btn-ghost:hover {
+    background: rgba(244, 239, 230, 0.16);
+    box-shadow: inset 0 0 0 1.5px #f4efe6, 0 12px 30px -18px rgba(0, 0, 0, 0.7);
+  }
+  .btn-red {
+    background: #d92323;
+    color: #ffffff;
+  }
+  .btn-red:hover {
+    background: #b81d1d;
+  }
+  .btn-light:active,
+  .btn-ghost:active,
+  .btn-red:active {
+    transform: scale(0.97);
+  }
+  .btn-light:focus-visible,
+  .btn-ghost:focus-visible,
+  .btn-red:focus-visible {
+    outline: 2px solid #f4efe6;
+    outline-offset: 3px;
+  }
+  .btn-light:disabled,
+  .btn-ghost:disabled,
+  .btn-red:disabled,
+  .btn-light[aria-disabled="true"],
+  .btn-ghost[aria-disabled="true"],
+  .btn-red[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .btn-light svg,
+  .btn-ghost svg,
+  .btn-red svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    stroke-width: 2.6;
+  }
+  .btn-sm {
+    height: 40px;
+    padding: 0 1.1rem;
+    font-size: 12px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn-light,
+    .btn-ghost,
+    .btn-red {
+      transition: none;
+    }
+  }
+}
+
 /* Artist portal, sign-in and sign-up (.artist-clear): the landing's type, sized for reading on a dim
-   stage (design.md §9). Labels and buttons speak in the title's voice, Archivo heavy and wide in
-   capitals, only larger; body text is bigger and brighter. :has() also reaches dialogs, which render
+   stage (design.md §9). Labels are larger and heavier, body text is bigger and brighter. Buttons are
+   the same everywhere (see Buttons above). :has() also reaches dialogs, which render
    outside the page. */
 :root:has(.artist-clear) .micro {
   font-size: 12.5px;
@@ -581,62 +638,6 @@ a.card-noir:hover {
   line-height: 1.55;
   color: rgba(244, 239, 230, 0.86);
   text-shadow: none;
-}
-:root:has(.artist-clear) .btn-light,
-:root:has(.artist-clear) .btn-ghost,
-:root:has(.artist-clear) .btn-red {
-  height: 50px;
-  padding: 0 1.5rem;
-  font-family: var(--font-display), "Arial Black", system-ui, sans-serif;
-  font-size: 13.5px;
-  font-weight: 800;
-  font-stretch: 112%;
-  font-variation-settings: "wdth" 112;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-/* The primary: flat cream with ink type, the strongest contrast on the page */
-:root:has(.artist-clear) .btn-light {
-  background: #f4efe6;
-  color: #0b0a0e;
-}
-:root:has(.artist-clear) .btn-light:hover {
-  background: #ffffff;
-}
-/* The secondary: glass tinted dark (as .glass-thick), so cream type holds on any panel */
-:root:has(.artist-clear) .btn-ghost {
-  color: #f4efe6;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0.06)),
-    rgba(16, 14, 20, 0.72);
-  box-shadow:
-    inset 0 0 0 1.5px rgba(244, 239, 230, 0.55),
-    0 12px 30px -18px rgba(0, 0, 0, 0.7);
-}
-:root:has(.artist-clear) .btn-ghost::before,
-:root:has(.artist-clear) .btn-ghost::after {
-  display: none;
-}
-:root:has(.artist-clear) .btn-ghost:hover {
-  background: rgba(244, 239, 230, 0.16);
-  box-shadow: inset 0 0 0 1.5px #f4efe6, 0 12px 30px -18px rgba(0, 0, 0, 0.7);
-}
-:root:has(.artist-clear) .btn-light svg,
-:root:has(.artist-clear) .btn-ghost svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  stroke-width: 2.6;
-}
-:root:has(.artist-clear) .btn-sm {
-  height: 44px !important;
-  padding: 0 1.15rem !important;
-  font-size: 12.5px !important;
-}
-:root:has(.artist-clear) .btn-light:disabled,
-:root:has(.artist-clear) .btn-ghost:disabled {
-  cursor: not-allowed;
 }
 :root:has(.artist-clear) .admin-field,
 :root:has(.artist-clear) .field-noir {

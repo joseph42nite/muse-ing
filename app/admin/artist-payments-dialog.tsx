@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { adminWrite, ErrorNote } from "./admin-form"
 import { inr, useAdminData } from "./use-admin-data"
 import { FEE_STATUS_OPTIONS } from "./fee-status"
+import { Button } from "@/components/button"
 
 interface Gig {
   id: string
@@ -124,10 +125,10 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
       </div>
 
       {(s?.due_now.count ?? 0) > 0 && (
-        <button type="button" onClick={settle} disabled={!!busy} className="btn-light btn-sm disabled:opacity-60">
+        <Button size="sm" type="button" onClick={settle} disabled={!!busy}>
           <CheckCheck className="h-3.5 w-3.5" />
           {busy === "all" ? "Saving…" : `Mark ${s?.due_now.count} played gig${s?.due_now.count === 1 ? "" : "s"} paid`}
-        </button>
+        </Button>
       )}
       {fail && <ErrorNote>{fail}</ErrorNote>}
 

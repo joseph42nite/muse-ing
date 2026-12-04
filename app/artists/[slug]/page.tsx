@@ -7,6 +7,7 @@ import Footer from "@/components/monkey/footer"
 import SiteHeader from "@/components/site-header"
 import BookingForm from "@/app/booking/booking-form"
 import { artistBySlug, instagramUser } from "@/lib/server/artists"
+import { buttonClass } from "@/components/button"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -241,7 +242,7 @@ export default async function ArtistPage({ params }: Props) {
           <section className="rounded-[28px] border border-white/10 bg-[radial-gradient(120%_120%_at_50%_0%,rgba(90,9,16,0.5)_0%,transparent_70%)] p-8 text-center sm:p-12">
             <Mic2 className="mx-auto h-6 w-6 text-[#F4EFE6]/60" />
             <p className="title-x mt-4 text-3xl sm:text-4xl">Want {a.name} at your event?</p>
-            <a href="#book" className="btn-light mt-7">Check availability</a>
+            <a href="#book" className={buttonClass({}, "mt-7")}>Check availability</a>
             <p className="mt-6 text-xs text-[#F4EFE6]/45">
               <Link href="/artists" className="underline underline-offset-4 hover:text-white">See all our artists</Link>
             </p>

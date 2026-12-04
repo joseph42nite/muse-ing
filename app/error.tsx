@@ -3,6 +3,7 @@
 import { useEffect } from "react"
 import Link from "next/link"
 import { Music, RotateCcw } from "lucide-react"
+import { Button, buttonClass } from "@/components/button"
 
 // Shown when a page crashes. Same red studio as the 404: the word as the title, the line under it in ink.
 export default function ErrorBoundary({
@@ -53,10 +54,10 @@ export default function ErrorBoundary({
           Something on our side stopped this page mid-song. Try again, and if it keeps happening, head back home.
         </p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
-          <button type="button" onClick={() => reset()} className="btn-light">
+          <Button type="button" onClick={() => reset()}>
             <RotateCcw className="h-4 w-4" /> Try again
-          </button>
-          <Link href="/" className="btn-ghost">
+          </Button>
+          <Link href="/" className={buttonClass({ variant: "secondary" })}>
             <Music className="h-4 w-4" /> Home
           </Link>
         </div>

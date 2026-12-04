@@ -8,6 +8,7 @@ import { inr, useAdminData } from "../use-admin-data"
 import { EventDialog, type EditableEvent } from "../event-dialog"
 import { feeStatusLabel } from "../fee-status"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/button"
 
 interface ScheduleRow extends EditableEvent {
   artist_name: string | null
@@ -56,9 +57,9 @@ function Schedule() {
         title="Schedule"
         subtitle="Every upcoming gig by day, in India time. Double bookings and gigs without an artist are flagged in red."
         actions={
-          <button onClick={() => setAdding(true)} className="btn-light">
+          <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add event
-          </button>
+          </Button>
         }
       />
 

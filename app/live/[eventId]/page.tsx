@@ -25,6 +25,7 @@ import {
   ChevronUp,
   Play,
 } from "lucide-react"
+import { Button, buttonClass } from "@/components/button"
 
 function getOrCreateVoterToken(): string {
   if (typeof window === "undefined") return ""
@@ -638,7 +639,7 @@ export default function AudienceLiveGigPage({
         <p className="title-x mb-5 text-[30px]">Live gig not found</p>
         <Link
           href="/"
-          className="btn-light"
+          className={buttonClass()}
         >
           Return Home
         </Link>
@@ -1610,11 +1611,11 @@ export default function AudienceLiveGigPage({
                                 className="field-noir min-w-0"
                               />
                             </div>
-                            <button
+                            <Button block
                               type="button"
                               disabled={payingSongId === payable.id}
                               onClick={() => handlePayDirectForSelectedSong(payable, batch)}
-                              className="btn-light mt-4 w-full justify-center cursor-pointer disabled:opacity-60"
+                              className="mt-4 cursor-pointer"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
                               {payingSongId === payable.id
@@ -1622,7 +1623,7 @@ export default function AudienceLiveGigPage({
                                 : Number(dedAmount) > 0
                                   ? `Pay ₹${Number(dedAmount).toLocaleString("en-IN")}`
                                   : "Pay the artist"}
-                            </button>
+                            </Button>
                             {payError && <p className="mt-3 text-xs text-[#ff9a9a]">{payError}</p>}
                             <p className="mt-3 text-center text-[10.5px] text-[#F4EFE6]/45">
                               Paid via Cashfree. See our{" "}
@@ -1688,14 +1689,14 @@ export default function AudienceLiveGigPage({
 
                 {dedSubmitError && <p className="mt-4 text-xs text-[#ff9a9a]">{dedSubmitError}</p>}
 
-                <button
+                <Button block
                   type="submit"
                   disabled={submittingDedicationBatch}
-                  className="btn-light mt-7 w-full justify-center cursor-pointer disabled:opacity-60"
+                  className="mt-7 cursor-pointer"
                 >
                   {submittingDedicationBatch ? "Sending…" : "Send my three songs"}
                   {!submittingDedicationBatch && <ArrowRight className="h-4 w-4" />}
-                </button>
+                </Button>
               </form>
             </div>
           </div>

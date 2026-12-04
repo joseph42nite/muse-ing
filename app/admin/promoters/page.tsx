@@ -6,6 +6,7 @@ import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { inr, shortDate, useAdminData } from "../use-admin-data"
 import { AccountDialog, type EditableAccount } from "../account-dialog"
 import { Notice } from "../admin-form"
+import { Button } from "@/components/button"
 
 interface PromoterRow extends EditableAccount {
   promoter_code: string | null
@@ -37,9 +38,9 @@ export default function PromotersPage() {
         title="Promoters"
         subtitle="Promoter codes and the paid bookings they brought in. Click a row to edit it or reset the password."
         actions={
-          <button onClick={() => setAdding(true)} className="btn-light">
+          <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add promoter
-          </button>
+          </Button>
         }
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}

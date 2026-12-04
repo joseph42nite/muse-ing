@@ -8,6 +8,7 @@ import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { dateTime, inr, useAdminData } from "../use-admin-data"
 import { EventDialog, type EditableEvent } from "../event-dialog"
 import { FeeStatusPill } from "../fee-status"
+import { Button } from "@/components/button"
 
 interface EventRow extends EditableEvent {
   artist_name: string | null
@@ -56,17 +57,17 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
     header: " ",
     className: "text-right",
     cell: (e) => (
-      <button
+      <Button variant="secondary" size="sm"
         type="button"
         onClick={(ev) => {
           ev.stopPropagation()
           openGuests(e)
         }}
-        className="btn-ghost btn-sm whitespace-nowrap"
+        className="whitespace-nowrap"
         title="Guest list: arrived and paid at the door"
       >
         <Users className="h-3.5 w-3.5" /> Guests{e.bookings ? ` · ${e.bookings}` : ""}
-      </button>
+      </Button>
     ),
   },
 ]
@@ -98,9 +99,9 @@ export default function EventsPage() {
         title="Events"
         subtitle="Every gig on the platform. Click a row to edit it, reassign the artist or move it."
         actions={
-          <button onClick={() => setAdding(true)} className="btn-light">
+          <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add event
-          </button>
+          </Button>
         }
       />
       <div className="flex flex-wrap items-center gap-3">

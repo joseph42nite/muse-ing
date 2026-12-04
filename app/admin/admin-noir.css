@@ -103,27 +103,3 @@ select.admin-field option {
   filter: invert(1);
   opacity: 0.6;
 }
-
-.btn-sm {
-  height: 36px !important;
-  padding: 0 1rem !important;
-  font-size: 10px !important;
-}
-.btn-red {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 46px;
-  padding: 0 1.4rem;
-  border-radius: 999px;
-  background: #d92323;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  transition: background 0.25s ease;
-}
-.btn-red:hover {
-  background: #b81d1d;
-}

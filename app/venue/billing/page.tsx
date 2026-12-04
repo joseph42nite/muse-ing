@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ArrowRight, Check, Lock, Receipt } from "lucide-react"
 import { PageHeader } from "@/app/admin/admin-table"
+import { Button } from "@/components/button"
 
 type State = "free" | "active" | "due_soon" | "grace" | "locked"
 interface Billing {
@@ -167,10 +168,10 @@ function BillingInner() {
                     <p className="micro text-[#F4EFE6]/55">To pay</p>
                     <p className="title-x text-[40px] sm:text-[48px]">{rupees(s.total)}</p>
                   </div>
-                  <button onClick={pay} disabled={paying} className="btn-light mt-5 w-full justify-center disabled:opacity-60">
+                  <Button block onClick={pay} disabled={paying} className="mt-5">
                     {paying ? "Taking you to payment…" : s.state === "active" ? "Pay in advance" : "Renew now"}
                     {!paying && <ArrowRight className="h-4 w-4" />}
-                  </button>
+                  </Button>
                   <p className="fine mt-3 text-center">
                     Paid in advance through Cashfree. Paying early adds to your current period; you don&apos;t lose any days.
                   </p>

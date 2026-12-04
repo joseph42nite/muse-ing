@@ -6,6 +6,7 @@ import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { shortDate, useAdminData } from "../use-admin-data"
 import { AccountDialog, type EditableAccount } from "../account-dialog"
 import { Notice } from "../admin-form"
+import { Button } from "@/components/button"
 
 interface VenueRow extends EditableAccount {
   created_at: string
@@ -88,9 +89,9 @@ export default function VenuesPage() {
         title="Venues"
         subtitle="Venues sign in at muse-ing.in/login (Venue tab) for their gigs, door list and billing. Click a row to edit details, set the portal price (0 = free) or a password."
         actions={
-          <button onClick={() => setAdding(true)} className="btn-light">
+          <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add venue
-          </button>
+          </Button>
         }
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}

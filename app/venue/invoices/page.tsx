@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Copy, FileText } from "lucide-react"
 import { PageHeader } from "@/app/admin/admin-table"
+import { Button } from "@/components/button"
 
 interface Invoice {
   id: string
@@ -284,23 +285,23 @@ export default function VenueInvoicesPage() {
                       required
                       autoFocus
                     />
-                    <button type="submit" className="btn-light btn-sm">
+                    <Button size="sm" type="submit">
                       Save
-                    </button>
-                    <button type="button" onClick={() => setPaying(false)} className="btn-ghost btn-sm">
+                    </Button>
+                    <Button variant="secondary" size="sm" type="button" onClick={() => setPaying(false)}>
                       Cancel
-                    </button>
+                    </Button>
                     <span className="w-full text-[11.5px] text-[#F4EFE6]/45">One transfer of {inr(pickedTotal)} for all of them. Quote the invoice numbers in the transfer note.</span>
                     {saveError && <p className="w-full text-[12px] text-[#ff9a9a]">{saveError}</p>}
                   </form>
                 ) : (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={payOnline} disabled={online.busy} className="btn-light btn-sm disabled:opacity-60">
+                    <Button size="sm" type="button" onClick={payOnline} disabled={online.busy}>
                       {online.busy ? "Opening checkout…" : `Pay ${inr(withFee(pickedTotal))} online`}
-                    </button>
-                    <button type="button" onClick={() => setPaying(true)} className="btn-ghost btn-sm">
+                    </Button>
+                    <Button variant="secondary" size="sm" type="button" onClick={() => setPaying(true)}>
                       I&apos;ve paid by bank transfer
-                    </button>
+                    </Button>
                     <span className="w-full text-[11.5px] text-[#F4EFE6]/45">
                       UPI, netbanking or card through Cashfree
                       {feePct > 0
