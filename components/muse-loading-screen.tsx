@@ -8,7 +8,7 @@ interface MuseLoadingScreenProps {
   isLoading?: boolean
   /** Minimum time on screen in ms, so the title decode and fold always play through */
   minDurationMs?: number
-  /** What's loading, under the progress bar (default "Tuning the room"). What Muse-ing does cycles beside it */
+  /** What's loading, inside the progress ring (default "Tuning the room"). What Muse-ing does cycles at the foot of the screen */
   label?: string
   /** On the landing, glide the film to a section instead of following the menu's links */
   onPick?: (t: MenuTarget) => void
@@ -78,7 +78,7 @@ export default function MuseLoadingScreen({ isLoading = false, minDurationMs = 2
 
   const resolved = reduced ? WORD.length : Math.floor((elapsed / DECODE_MS) * WORD.length)
   const folded = reduced || elapsed >= FOLD_AT_MS
-  // Progress fills towards 90% over the minimum time and completes once loading is done.
+  // The ring fills towards 90% over the minimum time and completes once loading is done.
   const progress = leaving ? 1 : Math.min(0.9, elapsed / Math.max(minDurationMs, 1))
 
   // An unresolved letter is a flickering cream block the size of the letter it becomes, so the
@@ -145,6 +145,29 @@ export default function MuseLoadingScreen({ isLoading = false, minDurationMs = 2
       </header>
 
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-5">
+        {/* Progress is a ring drawn around M-, where the eye already is. It comes in once the word
+            has folded away, so the full MUSE-ING never runs across it. */}
+        <svg
+          aria-hidden
+          viewBox="0 0 100 100"
+          className="pointer-events-none absolute left-1/2 top-1/2 size-[clamp(230px,min(48vw,60vh),640px)] -translate-x-1/2 -translate-y-1/2 -rotate-90 transition-opacity duration-500"
+          style={{ opacity: folded ? 1 : 0 }}
+        >
+          <circle cx="50" cy="50" r="49" fill="none" stroke="#F4EFE6" strokeOpacity="0.15" strokeWidth="0.3" />
+          <circle
+            cx="50"
+            cy="50"
+            r="49"
+            fill="none"
+            stroke="#F4EFE6"
+            strokeWidth="0.7"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray="1"
+            strokeDashoffset={1 - progress}
+            className="transition-[stroke-dashoffset] duration-300 ease-out"
+          />
+        </svg>
         <h1
           aria-hidden
           className="title-x whitespace-nowrap text-center text-[clamp(40px,14vw,220px)] leading-[0.82] [text-shadow:0_18px_60px_rgba(0,0,0,0.45)]"
@@ -160,23 +183,18 @@ export default function MuseLoadingScreen({ isLoading = false, minDurationMs = 2
         >
           Live music
         </p>
+        <p
+          className="micro mt-3 text-[#F4EFE6]/60 transition-opacity duration-500 sm:mt-4"
+          style={{ opacity: resolved >= WORD.length ? 1 : 0 }}
+        >
+          {label ?? "Tuning the room"} <span className="tabular-nums text-[#F4EFE6]/85">{Math.round(progress * 100)}%</span>
+        </p>
       </div>
 
-      <footer className="relative z-10 px-5 pb-8 sm:px-12 sm:pb-10">
-        <div className="h-px w-full bg-[#F4EFE6]/15">
-          <div
-            className="h-px bg-[#F4EFE6] transition-[width] duration-300 ease-out"
-            style={{ width: `${progress * 100}%` }}
-          />
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-4">
-          <p className="micro text-[#F4EFE6]/60">
-            {label ?? "Tuning the room"} <span className="tabular-nums text-[#F4EFE6]/85">{Math.round(progress * 100)}%</span>
-          </p>
-          <p key={feature} className="micro animate-[muse-fade_1s_ease-in-out] text-[#F4EFE6]/80">
-            {FEATURES[feature]}
-          </p>
-        </div>
+      <footer className="relative z-10 flex justify-center px-5 pb-8 sm:px-12 sm:pb-10">
+        <p key={feature} className="micro animate-[muse-fade_1s_ease-in-out] text-[#F4EFE6]/80">
+          {FEATURES[feature]}
+        </p>
       </footer>
     </div>
   )
