@@ -19,10 +19,10 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  // On the admin host, / is the panel and /login is the admin sign-in; on the venue host, / is the
-  // venue portal (its /login is the shared sign-in on the Venue tab). These live here rather than in
-  // proxy.ts because a proxy rewrite behind Nginx (X-Forwarded-Proto: https) is treated as external
-  // and Next tries to proxy to https://localhost:3000, which fails.
+  experimental: {
+    // Remind us (and coding agents) to upgrade when the installed Next.js has a security advisory
+    agentUpgrade: "security",
+  },
   // The baked monkey head (scripts/bake-head.mjs) is requested with its version in the URL, so
   // browsers can keep it for good instead of re-checking it on every visit.
   async headers() {
@@ -33,6 +33,10 @@ const nextConfig = {
       },
     ]
   },
+  // On the admin host, / is the panel and /login is the admin sign-in; on the venue host, / is the
+  // venue portal (its /login is the shared sign-in on the Venue tab). These live here rather than in
+  // proxy.ts because a proxy rewrite behind Nginx (X-Forwarded-Proto: https) is treated as external
+  // and Next tries to proxy to https://localhost:3000, which fails.
   async rewrites() {
     return {
       beforeFiles: [
