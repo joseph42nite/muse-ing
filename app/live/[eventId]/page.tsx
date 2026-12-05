@@ -69,6 +69,8 @@ export default function AudienceLiveGigPage({
   >("all")
   const [searchQuery, setSearchQuery] = useState("")
   const [showSearchModal, setShowSearchModal] = useState(false)
+  // The last load failed for a reason other than "no such gig" (offline, server down). The poll keeps trying.
+  const [loadFailed, setLoadFailed] = useState(false)
 
   // Optimistic upvoting map: { [songId]: { count: number, hasVoted: boolean } }
   const [optimisticVotes, setOptimisticVotes] = useState<
@@ -137,9 +139,12 @@ export default function AudienceLiveGigPage({
         if (res.ok) {
           const json = await res.json()
           setData(json)
+          setLoadFailed(false)
+        } else if (res.status !== 404) {
+          setLoadFailed(true)
         }
       } catch {
-        // ignore network error
+        setLoadFailed(true) // offline or the server is down: not the same as "no such gig"
       } finally {
         setLoading(false)
       }
@@ -420,8 +425,10 @@ export default function AudienceLiveGigPage({
       }, 1000)
     }
 
+    // The guess only stands while the vote is in flight. Once the server has answered (and the fresh counts
+    // are in), or the vote failed, the real numbers show again; otherwise the count would freeze at the guess.
     try {
-      await fetch(`/api/gigs/${encodeURIComponent(eventId)}`, {
+      const res = await fetch(`/api/gigs/${encodeURIComponent(eventId)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -430,14 +437,15 @@ export default function AudienceLiveGigPage({
           voter_token: voterToken,
         }),
       })
-      fetchGigData(voterToken)
+      if (res.ok) await fetchGigData(voterToken)
     } catch {
-      setOptimisticVotes((prev) => {
-        const next = { ...prev }
-        delete next[song.id]
-        return next
-      })
+      // falls through: the guess is dropped below
     }
+    setOptimisticVotes((prev) => {
+      const next = { ...prev }
+      delete next[song.id]
+      return next
+    })
   }
 
   // Submit 3 General Song Requests
@@ -636,13 +644,22 @@ export default function AudienceLiveGigPage({
     return (
       <div className="min-h-screen bg-[radial-gradient(120%_80%_at_50%_0%,#5a0910_0%,#1a0507_55%,#070709_100%)] text-[#F4EFE6] flex flex-col items-center justify-center p-6 text-center">
         <div className="dots mb-4"><i /></div>
-        <p className="title-x mb-5 text-[30px]">Live gig not found</p>
-        <Link
-          href="/"
-          className={buttonClass()}
-        >
-          Return Home
-        </Link>
+        {loadFailed ? (
+          <>
+            <p className="title-x mb-3 text-[30px]">Can&apos;t reach the gig</p>
+            <p className="mb-6 max-w-xs text-[15px] text-[#F4EFE6]/80">Check your connection. We&apos;re trying again every few seconds.</p>
+            <button type="button" onClick={() => window.location.reload()} className={buttonClass()}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="title-x mb-5 text-[30px]">Live gig not found</p>
+            <Link href="/" className={buttonClass()}>
+              Return home
+            </Link>
+          </>
+        )}
       </div>
     )
   }

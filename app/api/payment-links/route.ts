@@ -7,6 +7,7 @@ import { last10Digits } from "@/lib/server/format"
 import { platformFeeFor } from "@/lib/server/settings"
 
 const MAX_PEOPLE = 20
+const SALES_CLOSE_HOURS = 12 // after the gig's start time
 
 // Creates a pending booking and a Cashfree payment link for it.
 // The amount is always computed server-side from the event's ticket price. The buyer pays the ticket
@@ -30,13 +31,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Number of people must be between 1 and ${MAX_PEOPLE}.` }, { status: 400 })
   }
 
-  const event = get<{ id: string; title: string; ticket_price: number; created_by: string | null }>(
-    "SELECT id, title, ticket_price, created_by FROM events WHERE id = ?",
+  const event = get<{ id: string; title: string; date: string; ticket_price: number; created_by: string | null }>(
+    "SELECT id, title, date, ticket_price, created_by FROM events WHERE id = ?",
     eventId,
   )
   if (!event) return NextResponse.json({ error: "Event not found." }, { status: 404 })
+  // Tickets stay on sale through the night of the gig, and stop the morning after.
+  if (Date.parse(event.date) < Date.now() - SALES_CLOSE_HOURS * 3600e3) {
+    return NextResponse.json({ error: "This gig is over, so tickets are no longer on sale." }, { status: 400 })
+  }
   if (event.ticket_price <= 0) {
-    return NextResponse.json({ error: "This event has no ticket price set." }, { status: 400 })
+    return NextResponse.json({ error: "Entry to this gig is free, so there is nothing to book." }, { status: 400 })
   }
 
   let promoterId = event.created_by

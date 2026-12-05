@@ -584,17 +584,21 @@ export function artistGigs(artistId: string) {
   return { gigs, summary: paymentSummary(gigs).byArtist[0] ?? null }
 }
 
-/** Marks every played, unpaid, not-cancelled gig of an artist as Paid. Returns how many changed. */
-export function settleArtist(artistId: string): WriteResult<{ id: string; settled: number }> {
+/**
+ * Marks every played, unpaid, not-cancelled gig of an artist as Paid. Returns how many changed.
+ * A gig with an open invoice is left alone: it is paid from Invoices, which records the bank reference and
+ * marks the fee Paid itself. Flipping it here would leave the invoice still asking to be paid.
+ */
+export function settleArtist(artistId: string): WriteResult<{ id: string; settled: number; skipped: number }> {
   if (!get("SELECT 1 FROM users WHERE id = ? AND role = 'artist'", artistId)) return bad("Artist not found.", 404)
-  const r = run(
-    `UPDATE events SET fee_status = 'Paid'
-      WHERE artist_id = ? AND date <= ? AND artist_fee IS NOT NULL
-        AND COALESCE(fee_status, 'Pending') IN ('Pending', 'Advance Paid')`,
-    artistId,
-    new Date().toISOString(),
-  )
-  return { ok: true, id: artistId, settled: Number(r.changes) }
+  const due = `artist_id = ? AND date <= ? AND artist_fee IS NOT NULL AND COALESCE(fee_status, 'Pending') IN ('Pending', 'Advance Paid')`
+  const invoiced = `EXISTS (SELECT 1 FROM gig_invoices i WHERE i.event_id = events.id AND i.status IN ('raised', 'venue_paid'))`
+  const now = new Date().toISOString()
+  return transaction(() => {
+    const skipped = get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE ${due} AND ${invoiced}`, artistId, now)?.n ?? 0
+    const r = run(`UPDATE events SET fee_status = 'Paid' WHERE ${due} AND NOT ${invoiced}`, artistId, now)
+    return { ok: true as const, id: artistId, settled: Number(r.changes), skipped }
+  })
 }
 
 /** The India calendar day of an ISO timestamp, which is how clashes are judged. */

@@ -1,8 +1,9 @@
 "use client"
 
 import React from "react"
-import Link from "next/link"
-import { QrCode, MapPin, Calendar, ExternalLink, Copy, Check, X } from "lucide-react"
+import { Check, Copy, Download, ExternalLink, X } from "lucide-react"
+import { Button, buttonClass } from "@/components/button"
+import { qrMatrix } from "@/lib/qr"
 
 interface QrCodeModalProps {
   open: boolean
@@ -14,138 +15,109 @@ interface QrCodeModalProps {
   artistName?: string
 }
 
-// Generates a crisp deterministic QR-style SVG matrix from the URL string (works 100% offline)
-function generateMatrix(seed: string, size = 21): boolean[][] {
-  let hash = 2166136261
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i)
-    hash = Math.imul(hash, 16777619)
-  }
+const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
+const QUIET = 4 // modules of white a scanner needs around the code
 
-  const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false))
-
-  const drawFinder = (r0: number, c0: number) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        const border = r === 0 || r === 6 || c === 0 || c === 6
-        const inner = r >= 2 && r <= 4 && c >= 2 && c <= 4
-        grid[r0 + r][c0 + c] = border || inner
-      }
-    }
-  }
-
-  drawFinder(0, 0)
-  drawFinder(0, size - 7)
-  drawFinder(size - 7, 0)
-
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const inFinder =
-        (r < 8 && c < 8) ||
-        (r < 8 && c >= size - 8) ||
-        (r >= size - 8 && c < 8)
-      if (inFinder) continue
-      hash ^= (r * 31 + c * 17) & 0xff
-      hash = Math.imul(hash, 16777619)
-      grid[r][c] = (Math.abs(hash) + r + c) % 3 !== 0
-    }
-  }
-  return grid
-}
-
-export default function QrCodeModal({
-  open,
-  onClose,
-  locationName,
-  locationSlug,
-  eventDateOnly,
-  eventTitle,
-  artistName,
-}: QrCodeModalProps) {
+/** The table QR for a gig: the audience scans it to open the live page, where they vote, request and tip. */
+export default function QrCodeModal({ open, onClose, locationName, locationSlug, eventDateOnly, eventTitle, artistName }: QrCodeModalProps) {
   const [copied, setCopied] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open, onClose])
+
+  const relativeUrl = `/live?location=${encodeURIComponent(locationSlug)}&date=${encodeURIComponent(eventDateOnly)}`
+  const fullUrl = `${SITE || (typeof window !== "undefined" ? window.location.origin : "")}${relativeUrl}`
+  const matrix = React.useMemo(() => {
+    try {
+      return qrMatrix(fullUrl)
+    } catch {
+      return null // a link too long for a code: the copy button still works
+    }
+  }, [fullUrl])
 
   if (!open) return null
 
-  const relativeUrl = `/live?location=${encodeURIComponent(locationSlug)}&date=${encodeURIComponent(eventDateOnly)}`
-  const fullUrl =
-    typeof window !== "undefined" ? `${window.location.origin}${relativeUrl}` : relativeUrl
-  const matrix = generateMatrix(`${locationSlug}:${eventDateOnly}`)
+  const size = matrix ? matrix.length + QUIET * 2 : 0
+  const path = matrix ? matrix.flatMap((row, y) => row.map((on, x) => (on ? `M${x + QUIET} ${y + QUIET}h1v1h-1z` : ""))).join("") : ""
 
-  const handleCopy = () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(fullUrl)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    }
+  const copy = async () => {
+    await navigator.clipboard?.writeText(fullUrl)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  /** Saves the code as a large PNG to print for the tables. */
+  const download = () => {
+    if (!matrix) return
+    const scale = Math.ceil(1200 / size)
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = size * scale
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+    ctx.fillStyle = "#ffffff"
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = "#000000"
+    matrix.forEach((row, y) => row.forEach((on, x) => on && ctx.fillRect((x + QUIET) * scale, (y + QUIET) * scale, scale, scale)))
+    const a = document.createElement("a")
+    a.href = canvas.toDataURL("image/png")
+    a.download = `muse-ing-table-qr-${locationSlug}-${eventDateOnly}.png`
+    a.click()
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="w-full max-w-md bg-[#101018] border border-white/15 rounded-3xl p-6 text-white relative shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Table QR code"
+      onClick={onClose}
+      className="artist-clear fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4"
+    >
+      <div onClick={(e) => e.stopPropagation()} className="card-noir relative w-full max-w-md p-6 text-[#F4EFE6] sm:p-8">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white cursor-pointer"
+          aria-label="Close"
+          title="Close"
+          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full text-[#F4EFE6]/80 transition hover:bg-white/10 hover:text-white"
         >
-          <X className="w-4 h-4" />
+          <X className="h-5 w-5" />
         </button>
 
-        <div className="flex items-center gap-2 text-[#F4EFE6]/70 text-xs font-medium mb-2">
-          <QrCode className="w-4 h-4" />
-          Location + Date Venue Table QR
-        </div>
-        <h3 className="text-xl font-semibold text-white">{eventTitle}</h3>
-        {artistName && <p className="text-sm text-white/70 mt-0.5">Featuring {artistName}</p>}
+        <div className="dots"><i /></div>
+        <p className="micro mt-4 text-[#F4EFE6]/80">Table QR</p>
+        <h3 className="title-x mt-2 pr-10 text-[24px]">{eventTitle}</h3>
+        <p className="fine mt-2">
+          {[artistName, locationName, eventDateOnly].filter(Boolean).join(" · ")}
+        </p>
 
-        <div className="flex flex-wrap gap-2 mt-3">
-          <span className="inline-flex items-center gap-1.5 text-xs bg-white/10 px-2.5 py-1 rounded-full text-white/90">
-            <MapPin className="w-3.5 h-3.5 text-[#F4EFE6]" />
-            {locationName}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-xs bg-white/10 px-2.5 py-1 rounded-full text-white/90">
-            <Calendar className="w-3.5 h-3.5 text-[#F4EFE6]" />
-            {eventDateOnly}
-          </span>
+        <div className="mt-5 flex flex-col items-center rounded-2xl bg-white p-4">
+          {matrix ? (
+            <svg viewBox={`0 0 ${size} ${size}`} className="h-56 w-56" shapeRendering="crispEdges" role="img" aria-label="QR code for tonight's live page">
+              <path d={path} fill="#000" />
+            </svg>
+          ) : (
+            <p className="py-10 text-center text-[15px] text-black">This link is too long for a QR code. Copy the link instead.</p>
+          )}
+          <p className="micro mt-2 text-center text-black">Scan to vote, request and tip</p>
         </div>
+        <p className="fine mt-4">Put this on the tables. Anyone who scans it lands on tonight&apos;s live page.</p>
 
-        {/* Visual QR Code Card */}
-        <div className="my-5 bg-white rounded-2xl p-5 flex flex-col items-center justify-center text-black shadow-inner">
-          <svg viewBox="0 0 21 21" className="w-48 h-48" shapeRendering="crispEdges">
-            {matrix.map((row, rIdx) =>
-              row.map((cell, cIdx) =>
-                cell ? (
-                  <rect key={`${rIdx}-${cIdx}`} x={cIdx} y={rIdx} width={1} height={1} fill="#09090f" />
-                ) : null
-              )
-            )}
-          </svg>
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-neutral-700 mt-3">
-            SCAN TO REQUEST & UPVOTE SONGS
-          </p>
-          <p className="text-[10px] text-neutral-500 mt-0.5 font-mono">
-            {locationSlug} • {eventDateOnly}
-          </p>
+        <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+          <Button type="button" onClick={download} disabled={!matrix}>
+            <Download className="h-4 w-4" /> Download
+          </Button>
+          <Button type="button" variant="secondary" onClick={copy}>
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy link"}
+          </Button>
         </div>
-
-        <div className="bg-white/5 border border-white/10 rounded-xl p-2.5 flex items-center justify-between gap-2 mb-4">
-          <code className="text-xs text-[#F4EFE6]/80 truncate">{relativeUrl}</code>
-          <button
-            onClick={handleCopy}
-            className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs flex items-center gap-1 shrink-0 cursor-pointer"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-
-        <div className="flex gap-2.5">
-          <Link
-            href={relativeUrl}
-            className="flex-1 py-3 px-4 rounded-xl bg-[#F4EFE6] hover:bg-white text-[#0b0a0e] font-semibold text-xs flex items-center justify-center gap-1.5 hover:opacity-95 transition"
-          >
-            <ExternalLink className="w-4 h-4" />
-            Simulate QR Scan (Open Phone View)
-          </Link>
-        </div>
+        {/* A plain link in a new tab, so the console keeps running behind it */}
+        <a href={relativeUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", block: true }, "mt-2.5")}>
+          <ExternalLink className="h-4 w-4" /> Open the audience view
+        </a>
       </div>
     </div>
   )

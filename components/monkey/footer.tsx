@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { ArrowUp, ArrowUpRight } from "lucide-react"
 import { LEGAL, POLICY_LINKS } from "@/lib/legal"
+import { openFormTab } from "./form-tab"
 
 const COLUMNS = [
   {
@@ -10,8 +11,8 @@ const COLUMNS = [
     links: [
       { label: "Upcoming gigs", href: "/events" },
       { label: "Book live music", href: "/booking" },
-      { label: "Book a table", to: 1 },
-      { label: "Venue login", href: "/login" },
+      { label: "Book a table", to: 1, tab: "reserve" },
+      { label: "Venue login", href: "/login?as=venue" },
     ],
   },
   {
@@ -19,12 +20,12 @@ const COLUMNS = [
     links: [
       { label: "Our artists", href: "/artists" },
       { label: "Artist login", href: "/login" },
-      { label: "Join as artist", to: 1 },
+      { label: "Join as artist", to: 1, tab: "artist" },
     ],
   },
   {
     title: "Venues",
-    links: [{ label: "Host with us", to: 1 }],
+    links: [{ label: "Host with us", to: 1, tab: "host" }],
   },
 ] as const
 
@@ -57,12 +58,15 @@ export default function Footer({ jump }: { jump?: (p: number) => void }) {
                         {l.label}
                       </Link>
                     ) : jump ? (
-                      <button type="button" onClick={() => jump(l.to)} className={link}>
+                      <button type="button" onClick={() => {
+                          openFormTab(l.tab)
+                          jump(l.to)
+                        }} className={link}>
                         {l.label}
                       </button>
                     ) : (
                       // Off the landing there is no scroll story to glide through, so go to the form there
-                      <Link href="/#book" className={link}>
+                      <Link href={{ reserve: "/#book", artist: "/#join", host: "/#host" }[l.tab]} className={link}>
                         {l.label}
                       </Link>
                     )}

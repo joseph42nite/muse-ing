@@ -76,6 +76,9 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
       .then(async (r) => {
         const body = await r.json()
         if (!r.ok) throw new Error(body.error || "Event not found.")
+        // The same two rules the server applies when it makes the payment link.
+        if (Date.parse(body.date) < Date.now() - 12 * 3600e3) throw new Error("This gig is over, so tickets are no longer on sale.")
+        if (!(body.ticket_price > 0)) throw new Error("Entry to this gig is free. There is nothing to book: just come along.")
         setEvent(body)
       })
       .catch((e) => setLoadError(e.message))

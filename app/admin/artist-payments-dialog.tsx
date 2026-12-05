@@ -89,10 +89,13 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
     }
   }
   const settle = async () => {
+    if (!window.confirm("Mark these gigs as paid? Do this only after you have sent the money.")) return
     setBusy("all")
     setFail(null)
     try {
-      await adminWrite(`/api/admin/artists/${encodeURIComponent(artistId)}/settle`, "POST")
+      const res = await adminWrite(`/api/admin/artists/${encodeURIComponent(artistId)}/settle`, "POST")
+      const skipped = Number((res as { skipped?: number } | null)?.skipped ?? 0)
+      if (skipped) setFail(`${skipped} gig${skipped === 1 ? " has" : "s have"} an open invoice and ${skipped === 1 ? "was" : "were"} left as is. Pay ${skipped === 1 ? "it" : "them"} from Invoices.`)
       await reload()
       onChanged()
     } catch (e) {

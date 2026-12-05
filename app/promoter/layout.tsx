@@ -1,21 +1,14 @@
-"use client"
-
 import type React from "react"
-import { LayoutDashboard, Calendar, Plus, RefreshCw, User } from "lucide-react"
-import DashboardShell, { type NavItem } from "@/components/dashboard-shell"
+import type { Metadata } from "next"
+import { redirect } from "next/navigation"
+import { requireRole } from "@/lib/server/auth"
+import PromoterShell from "./promoter-shell"
 
-const navItems: NavItem[] = [
-  { href: "/promoter", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/promoter/events", label: "My Events", icon: Calendar },
-  { href: "/promoter/events/create", label: "Create Event", icon: Plus },
-  { href: "/promoter/refunds", label: "Refunds", icon: RefreshCw },
-  { href: "/promoter/profile", label: "Profile", icon: User },
-]
+export const metadata: Metadata = { title: "Promoter | Muse-ing", robots: { index: false, follow: false } }
 
-export default function PromoterLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <DashboardShell title="Promoter" navItems={navItems}>
-      {children}
-    </DashboardShell>
-  )
+// Sends signed-out visitors and other roles to /login on first load, like the admin and venue portals.
+// Layouts don't re-run on client navigation, so the real gate is still the API routes, which return 403.
+export default async function PromoterLayout({ children }: { children: React.ReactNode }) {
+  if (!(await requireRole("promoter", "admin"))) redirect("/login")
+  return <PromoterShell>{children}</PromoterShell>
 }

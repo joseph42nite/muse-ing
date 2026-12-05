@@ -303,11 +303,12 @@ export default function EventsExplorer() {
                         <Link href={`/events/${ev.id}`} className="micro flex items-center gap-1 text-[#F4EFE6]/70 transition hover:text-white">
                           Details <ArrowUpRight className="h-3 w-3" />
                         </Link>
+                        {/* A free gig has nothing to pay for: its page has the way in */}
                         <Link
-                          href={`/book/${ev.id}`}
+                          href={ev.ticket_price > 0 ? `/book/${ev.id}` : `/events/${ev.id}`}
                           className="micro inline-flex h-8 items-center gap-1.5 rounded-full bg-[#F4EFE6] px-4 text-[#0b0a0e] transition hover:bg-white"
                         >
-                          Book <ArrowRight className="h-3 w-3" />
+                          {ev.ticket_price > 0 ? "Book" : "Free entry"} <ArrowRight className="h-3 w-3" />
                         </Link>
                       </div>
                     </div>

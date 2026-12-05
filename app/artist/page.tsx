@@ -51,6 +51,7 @@ type View = "tonight" | "playlists" | "shows" | "bookings" | "money"
 
 /** How long one song fades into the next when the artist moves on mid-song. */
 const CROSSFADE_SECONDS = 5
+const KYC_LATER_KEY = "muse:kyc-later"
 
 const rupees = (n: unknown) => `₹${Number(n || 0).toLocaleString("en-IN")}`
 const requester = (s: any) => (s?.source_type === "artist_playlist" ? null : s?.requester_name || null)
@@ -75,7 +76,14 @@ async function artistPost(body: Record<string, unknown>, method: "POST" | "PATCH
   if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`)
   return json
 }
-const patch = (body: Record<string, unknown>) => artistPost(body, "PATCH").catch(() => null)
+// A stage action that doesn't save must say so: mid-show, a tap that silently did nothing is the worst case.
+// The console registers itself here to show the message.
+let reportSaveError: (message: string) => void = () => {}
+const patch = (body: Record<string, unknown>) =>
+  artistPost(body, "PATCH").catch((e: unknown) => {
+    reportSaveError(e instanceof TypeError ? "That didn't save: no connection. Try again." : `That didn't save. ${e instanceof Error ? e.message : ""}`.trim())
+    return null
+  })
 
 /* ───────────────────────────── Small pieces ───────────────────────────── */
 
@@ -227,12 +235,31 @@ export default function ArtistDashboardPage() {
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [needsAuth, setNeedsAuth] = useState(false)
+  // Polls that failed in a row. Two (about 7 seconds) means the console is showing stale numbers.
+  const [missedPolls, setMissedPolls] = useState(0)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    reportSaveError = (message) => {
+      setSaveError(message)
+      clearTimeout(timer)
+      timer = setTimeout(() => setSaveError(null), 6000)
+    }
+    return () => {
+      clearTimeout(timer)
+      reportSaveError = () => {}
+    }
+  }, [])
   const [selectedEventId, setSelectedEventId] = useState("")
   const [view, setView] = useState<View>("tonight")
   const [linkCopied, setLinkCopied] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  // Verification can wait: "Do this later" skips the onboarding step for this visit.
+  // Verification can wait: "Do this later" skips the onboarding step, and this browser remembers it, so the
+  // artist isn't asked again on every visit. The Money page keeps the form and the reminder.
   const [kycLater, setKycLater] = useState(false)
+  useEffect(() => {
+    if (localStorage.getItem(KYC_LATER_KEY)) setKycLater(true)
+  }, [])
   const [kycEditing, setKycEditing] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -309,13 +336,17 @@ export default function ArtistDashboardPage() {
           setNeedsAuth(true)
           return
         }
-        if (!res.ok) return
+        if (!res.ok) {
+          setMissedPolls((n) => n + 1)
+          return
+        }
         const json = await res.json()
         setNeedsAuth(false)
+        setMissedPolls(0)
         setData(json)
         if (json.activeGig && !id) setSelectedEventId(json.activeGig.id)
       } catch {
-        // transient; the next poll retries
+        setMissedPolls((n) => n + 1) // the next poll retries
       } finally {
         setLoading(false)
       }
@@ -357,8 +388,18 @@ export default function ArtistDashboardPage() {
     const gigId = data?.activeGig?.id
     if (!gigId) return
     const popup = window.open(`/artist/led-screen?eventId=${encodeURIComponent(gigId)}`, "MuseVenueLED", "popup,width=1280,height=720")
+    if (!popup) {
+      reportSaveError("The LED screen was blocked. Allow pop-ups for this site, then try again.")
+      return
+    }
     setLedOpen(true)
-    if (popup) setTimeout(() => broadcast(videoId, activeSong), 900)
+    setTimeout(() => broadcast(videoId, activeSong), 900)
+    // "LED screen on" should stop being true when the window is closed.
+    const watch = setInterval(() => {
+      if (!popup.closed) return
+      clearInterval(watch)
+      setLedOpen(false)
+    }, 2000)
   }
 
   const playSong = async (song: any, overrideVideo?: string) => {
@@ -454,8 +495,8 @@ export default function ArtistDashboardPage() {
       setNewUrl("")
       setAddOpen(false)
       fetchDashboard()
-    } catch {
-      // stays open so they can retry
+    } catch (e) {
+      reportSaveError(`The song wasn't added. ${e instanceof Error ? e.message : ""}`.trim()) // the form stays open to retry
     } finally {
       setAdding(false)
     }
@@ -489,7 +530,9 @@ export default function ArtistDashboardPage() {
   const settle = async (txId: string, received: boolean) => {
     setSettlingId(txId)
     try {
-      await artistPost({ action: received ? "confirm_payment" : "reject_payment", transaction_id: txId }).catch(() => null)
+      await artistPost({ action: received ? "confirm_payment" : "reject_payment", transaction_id: txId }).catch((e: unknown) =>
+        reportSaveError(`That didn't save. ${e instanceof Error ? e.message : ""}`.trim()),
+      )
       await fetchDashboard()
     } finally {
       setSettlingId(null)
@@ -639,6 +682,19 @@ export default function ArtistDashboardPage() {
     )
   }
 
+  // The first load failed. Without this the empty console would read as "No show yet". The poll keeps trying.
+  if (!data) {
+    return (
+      <div className="admin-noir artist-clear flex flex-col items-center justify-center gap-5 px-6 text-center">
+        <h1 className="title-x text-[28px]">Can&apos;t load your portal</h1>
+        <p className="fine max-w-sm">Check your connection. We&apos;re trying again every few seconds.</p>
+        <Button type="button" onClick={() => fetchDashboard()}>
+          Try again
+        </Button>
+      </div>
+    )
+  }
+
   /* ── Step 1: Instagram ── */
 
   // Required before anything else: it's where the room's Follow button and their booking page point.
@@ -712,7 +768,10 @@ export default function ArtistDashboardPage() {
         </div>
         <button
           type="button"
-          onClick={() => setKycLater(true)}
+          onClick={() => {
+            localStorage.setItem(KYC_LATER_KEY, "1")
+            setKycLater(true)
+          }}
           className="micro mt-6 block w-full text-center text-[#F4EFE6]/72 transition hover:text-white"
         >
           Do this later
@@ -1661,6 +1720,14 @@ export default function ArtistDashboardPage() {
       )}
 
       <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">
+        {(saveError || missedPolls >= 2) && (
+          <div
+            role="alert"
+            className="sticky top-3 z-30 mb-6 rounded-2xl border border-[#D92323] bg-[#2a0a0d] px-4 py-3 text-[15px] font-semibold text-white shadow-lg"
+          >
+            {saveError || "Can't reach Muse-ing. What you see may be out of date; trying again…"}
+          </div>
+        )}
         {googleNote && (
           <div
             role="status"

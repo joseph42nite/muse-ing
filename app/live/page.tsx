@@ -3,169 +3,109 @@
 import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { MapPin, Calendar, QrCode, Music, ArrowLeft, Disc3 } from "lucide-react"
+import { ArrowRight, MapPin } from "lucide-react"
+import { buttonClass } from "@/components/button"
+import { NoirCardPage } from "@/components/noir-card-page"
 
+interface LiveGig {
+  id: string
+  title: string
+  location_name: string | null
+  artist_name: string | null
+}
+
+/**
+ * Where a table QR lands. With a venue and date in the link it goes straight to that gig's live page.
+ * Without a match (or opened by hand) it lists the gigs on today, so one tap gets you in.
+ */
 function LiveQrResolver() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const locationSlug = searchParams.get("location")
   const dateParam = searchParams.get("date")
 
-  const [events, setEvents] = useState<any[]>([])
-  const [resolving, setResolving] = useState(true)
+  const [gigs, setGigs] = useState<LiveGig[] | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    if (locationSlug) {
-      const qs = new URLSearchParams()
-      qs.set("location", locationSlug)
-      if (dateParam) qs.set("date", dateParam)
+    let off = false
+    const today = () =>
+      fetch("/api/public/events/search?when=today&limit=24")
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load"))))
+        .then((d) => !off && setGigs(d.events || []))
 
-      fetch(`/api/public/events?${qs.toString()}`)
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.matchedEvent?.id) {
-            router.replace(
-              `/live/${data.matchedEvent.id}?location=${encodeURIComponent(locationSlug)}${
-                dateParam ? `&date=${encodeURIComponent(dateParam)}` : ""
-              }`
-            )
-          } else {
-            return fetch("/api/public/events")
-              .then((r2) => r2.json())
-              .then((d2) => {
-                setEvents(d2.events || [])
-                setResolving(false)
-              })
-          }
-        })
-        .catch(() => setResolving(false))
-    } else {
-      fetch("/api/public/events")
-        .then((r) => r.json())
-        .then((data) => {
-          setEvents(data.events || [])
-          setResolving(false)
-        })
-        .catch(() => setResolving(false))
+    const match = locationSlug
+      ? fetch(`/api/public/events?${new URLSearchParams({ location: locationSlug, ...(dateParam ? { date: dateParam } : {}) })}`)
+          .then((r) => r.json())
+          .then((d) => d.matchedEvent?.id as string | undefined)
+      : Promise.resolve(undefined)
+
+    match
+      .then((id) => (id ? router.replace(`/live/${id}`) : today()))
+      .catch(() => !off && setFailed(true))
+    return () => {
+      off = true
     }
   }, [locationSlug, dateParam, router])
 
-  if (resolving) {
-    return (
-      <div className="min-h-screen bg-[#F4EFE6] text-[#181615] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-[#181615]/5 border border-[#181615]/10 flex items-center justify-center mb-4 animate-pulse shadow-sm">
-          <QrCode className="w-6 h-6 text-[#D92323]" />
-        </div>
-        <p className="text-base font-serif text-[#181615]">
-          Connecting to Live Stage QR…
-        </p>
-        <p className="text-xs text-[#5C5650] mt-1 font-mono">
-          {locationSlug ? `${locationSlug}` : ""} {dateParam ? `• ${dateParam}` : ""}
-        </p>
-      </div>
-    )
-  }
-
   return (
-    <div className="relative min-h-screen bg-[#F4EFE6] text-[#181615] flex flex-col justify-between overflow-hidden">
-      {/* Warm ambient radial vignette overlay matching landing page */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 opacity-55"
-        style={{
-          background:
-            "radial-gradient(circle at 50% 45%, rgba(255,252,245,0.7) 0%, rgba(235,227,213,0.5) 70%, rgba(219,208,190,0.7) 100%)",
-        }}
-      />
+    <NoirCardPage>
+      <p className="micro mt-6 text-[#F4EFE6]/82">Live tonight</p>
+      <h1 className="title-x mt-3 text-[30px] sm:text-[38px]">
+        Which gig
+        <br />
+        are you at?
+      </h1>
 
-      <div className="relative z-10 p-6 sm:p-8 max-w-lg mx-auto w-full flex-1 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between mb-8">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 hover:bg-[#181615] text-[#181615] hover:text-white border border-[#181615]/10 text-xs font-semibold uppercase tracking-wider transition-all duration-200 shadow-xs cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Home</span>
-            </Link>
-
-            <Link
-              href="/"
-              aria-label="muse-ing home"
-              className="group flex items-center transition-transform duration-300 hover:scale-110 cursor-pointer select-none"
-              title="Muse-ing Home"
-            >
-              <span
-                className="instrument text-4xl sm:text-5xl font-normal leading-none tracking-tight"
-                style={{ fontFamily: "var(--font-instrument-serif), serif" }}
-              >
-                <span className="text-[#181615]">m</span>
-                <span className="text-[#D92323]">-</span>
-              </span>
-            </Link>
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/5 border border-[#181615]/10 text-[#D92323] text-xs mb-3 font-semibold uppercase tracking-wider">
-            <Disc3 className="w-3.5 h-3.5 animate-spin-slow" />
-            <span>Select Live Venue</span>
-          </div>
-
-          <h1
-            className="text-3xl sm:text-4xl font-normal tracking-tight mb-2 text-[#181615]"
-            style={{ fontFamily: "var(--font-instrument-serif), serif" }}
-          >
-            Where are you tuning in from?
-          </h1>
-          <p className="text-xs sm:text-sm text-[#5C5650] mb-6 leading-relaxed">
-            Select your venue to view tonight&apos;s live playlists, vote on songs, or send requests to the artist.
-          </p>
-
-          <div className="space-y-3.5">
-            {events.map((ev) => (
-              <Link
-                key={ev.id}
-                href={`/live/${ev.id}?location=${encodeURIComponent(ev.location_slug || "")}&date=${encodeURIComponent(ev.event_date_only || "")}`}
-                className="block p-5 rounded-2xl bg-white border-2 border-white shadow-[0_12px_32px_-6px_rgba(24,22,21,0.12),0_4px_12px_-2px_rgba(24,22,21,0.06)] hover:shadow-[0_20px_45px_-8px_rgba(24,22,21,0.2)] hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 group"
-              >
-                <div className="flex items-center justify-between text-xs text-[#5C5650] mb-2 font-mono">
-                  <span className="flex items-center gap-1.5 text-[#181615] font-sans font-semibold">
-                    <span className="w-2 h-2 rounded-full bg-[#D92323] animate-ping" />
-                    <MapPin className="w-3.5 h-3.5 text-[#D92323]" />
-                    {ev.location_name}
-                  </span>
-                  <span className="flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-black/5">
-                    <Calendar className="w-3 h-3 text-[#5C5650]" />
-                    {ev.event_date_only}
-                  </span>
-                </div>
-                <p
-                  className="text-xl sm:text-2xl text-[#181615] group-hover:text-[#D92323] transition-colors mt-1 font-normal leading-snug"
-                  style={{ fontFamily: "var(--font-instrument-serif), serif" }}
+      {failed ? (
+        <>
+          <p className="fine mt-4">We couldn&apos;t load tonight&apos;s gigs. Check your connection and try again.</p>
+          <button type="button" onClick={() => window.location.reload()} className={buttonClass({ block: true }, "mt-6")}>
+            Try again
+          </button>
+        </>
+      ) : !gigs ? (
+        <p className="fine mt-4" role="status">
+          Finding your gig…
+        </p>
+      ) : gigs.length === 0 ? (
+        <>
+          <p className="fine mt-4">No gigs are live today. See what&apos;s coming up instead.</p>
+          <Link href="/events" className={buttonClass({ block: true }, "mt-6")}>
+            See upcoming gigs <ArrowRight className="h-4 w-4" />
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="fine mt-4">Pick your venue to see the setlist, vote on songs and send a request.</p>
+          <ul className="mt-6 space-y-3">
+            {gigs.map((g) => (
+              <li key={g.id}>
+                <Link
+                  href={`/live/${g.id}`}
+                  className="flex items-center justify-between gap-4 rounded-2xl border border-[#F4EFE6]/25 bg-white/[0.04] px-5 py-4 transition hover:border-[#F4EFE6] hover:bg-white/[0.08]"
                 >
-                  {ev.title}
-                </p>
-                <p className="text-xs text-[#5C5650] mt-1.5 flex items-center gap-1.5">
-                  <Music className="w-3.5 h-3.5 text-[#D92323]" />
-                  Artist: <strong className="text-[#181615] font-semibold">{ev.artist_name}</strong>
-                </p>
-              </Link>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[17px] font-semibold text-[#F4EFE6]">{g.artist_name || g.title}</span>
+                    <span className="mt-1 flex items-center gap-1.5 text-[14px] text-[#F4EFE6]/80">
+                      <MapPin className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{g.location_name || g.title}</span>
+                    </span>
+                  </span>
+                  <ArrowRight className="h-5 w-5 shrink-0 text-[#F4EFE6]" />
+                </Link>
+              </li>
             ))}
-          </div>
-        </div>
-
-        <div className="pt-8 text-center">
-          <p className="text-[11px] text-[#5C5650]/60 font-mono tracking-wider uppercase">
-            Powered by Muse-ing Live Engine
-          </p>
-        </div>
-      </div>
-    </div>
+          </ul>
+        </>
+      )}
+    </NoirCardPage>
   )
 }
 
 export default function LiveQrPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F4EFE6]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
       <LiveQrResolver />
     </Suspense>
   )

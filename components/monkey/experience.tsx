@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import MuseLoadingScreen from "@/components/muse-loading-screen"
 import Footer from "./footer"
 import { loadHead } from "./head-client"
+import { openFormTab } from "./form-tab"
 import Overlay from "./overlay"
 import { startSnap } from "./snap"
 import { clamp01, scroll } from "./store"
@@ -57,9 +58,12 @@ export default function Experience() {
     const snap = startSnap(runwayMax)
     glide.current = snap.glideTo
     // Arriving from another page's menu or footer link: glide on to the gigs or the form
-    const to = { "#gigs": 0.68, "#book": 1, "#join": 1 }[window.location.hash]
+    const hash = window.location.hash
+    const to = { "#gigs": 0.68, "#book": 1, "#host": 1, "#join": 1 }[hash]
     if (to !== undefined) {
       history.replaceState(null, "", window.location.pathname)
+      if (hash === "#join") openFormTab("artist")
+      if (hash === "#host") openFormTab("host")
       snap.glideTo(to)
     }
     return () => {
@@ -83,7 +87,10 @@ export default function Experience() {
           isLoading={!ready}
           minDurationMs={2200}
           label="Sculpting the studio"
-          onPick={(t) => jump(t === "gigs" ? 0.68 : 1)}
+          onPick={(t) => {
+            if (t !== "gigs") openFormTab(t === "join" ? "artist" : "reserve")
+            jump(t === "gigs" ? 0.68 : 1)
+          }}
         />
       </div>
     </div>

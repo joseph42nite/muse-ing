@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { get, run } from "@/lib/server/db"
+import { get } from "@/lib/server/db"
+import { deleteEvent } from "@/lib/server/admin"
 import { requireRole, forbidden } from "@/lib/server/auth"
 
 // Public, read-only event summary used by the clean booking page.
@@ -20,7 +21,11 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ even
   const user = await requireRole("promoter", "admin")
   if (!user) return forbidden()
   const { eventId } = await params
-  const res = run("DELETE FROM events WHERE id = ? AND (? = 'admin' OR created_by = ?)", eventId, user.role, user.id)
-  if (!res.changes) return NextResponse.json({ error: "Event not found." }, { status: 404 })
+  if (!get("SELECT 1 FROM events WHERE id = ? AND (? = 'admin' OR created_by = ?)", eventId, user.role, user.id)) {
+    return NextResponse.json({ error: "Event not found." }, { status: 404 })
+  }
+  // Refuses while the event has paid bookings: deleting it would take their records with it.
+  const res = deleteEvent(eventId)
+  if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status })
   return NextResponse.json({ ok: true })
 }

@@ -1,46 +1,70 @@
 "use client"
 
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { Heart, Maximize2, Minimize2, ThumbsUp, Tv } from "lucide-react"
+import { Button } from "@/components/button"
 import { CrossfadePlayer } from "@/components/crossfade-player"
-import {
-  Tv,
-  Sparkles,
-  Maximize2,
-  QrCode,
-  Volume2,
-  Heart,
-  ThumbsUp,
-  ExternalLink,
-} from "lucide-react"
+import { qrMatrix } from "@/lib/qr"
+
+const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
+const QUIET = 4
+
+/** The table QR, on the big screen: the room scans it to vote, request and tip. */
+function ScreenQr({ url }: { url: string }) {
+  const matrix = useMemo(() => {
+    try {
+      return qrMatrix(url)
+    } catch {
+      return null
+    }
+  }, [url])
+  if (!matrix) return null
+  const size = matrix.length + QUIET * 2
+  const path = matrix.flatMap((row, y) => row.map((on, x) => (on ? `M${x + QUIET} ${y + QUIET}h1v1h-1z` : ""))).join("")
+  return (
+    <div className="flex shrink-0 items-center gap-4">
+      <p className="title-x text-right text-[20px] leading-tight">
+        Scan to vote
+        <br />
+        and request
+      </p>
+      <svg viewBox={`0 0 ${size} ${size}`} className="h-28 w-28 rounded-xl bg-white" shapeRendering="crispEdges" role="img" aria-label="QR code for the live page">
+        <path d={path} fill="#000" />
+      </svg>
+    </div>
+  )
+}
 
 function LedScreenContent() {
-  const searchParams = useSearchParams()
-  const eventId = searchParams.get("eventId") || "gig-koramangala-tonight"
+  const eventId = useSearchParams().get("eventId") || ""
 
   const [gigData, setGigData] = useState<any>(null)
-  const [videoId, setVideoId] = useState<string>("")
+  const [videoId, setVideoId] = useState("")
   const [activeSong, setActiveSong] = useState<any>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  // What the server last said was playing, so a change is taken up once and a cued song isn't overwritten.
+  const lastServerSong = useRef<string | null>(null)
 
   useEffect(() => {
+    if (!eventId) return
     const fetchState = async () => {
       try {
         const res = await fetch(`/api/gigs/${encodeURIComponent(eventId)}`, { cache: "no-store" })
-        if (res.ok) {
-          const json = await res.json()
-          setGigData(json)
-          if (json.nowPlaying) {
-            setActiveSong((prev: any) => prev || json.nowPlaying)
-            if (json.nowPlaying.youtube_video_id) {
-              setVideoId((prev) => prev || json.nowPlaying.youtube_video_id)
-            }
-          } else if (json.event?.active_karaoke_Floor_video_id) {
-            setVideoId((prev) => prev || json.event.active_karaoke_Floor_video_id)
-          }
+        if (!res.ok) return
+        const json = await res.json()
+        setGigData(json)
+        // Follow the stage from any device: when the song the server calls "now playing" changes, show it.
+        // (The console in this same browser also sends changes instantly, below.)
+        const key = json.nowPlaying?.id ?? json.event?.active_karaoke_Floor_video_id ?? null
+        if (key && key !== lastServerSong.current) {
+          lastServerSong.current = key
+          if (json.nowPlaying) setActiveSong(json.nowPlaying)
+          const vid = json.nowPlaying?.youtube_video_id || json.event?.active_karaoke_Floor_video_id
+          if (vid) setVideoId(vid)
         }
       } catch {
-        // ignore
+        // the next poll retries
       }
     }
 
@@ -48,7 +72,7 @@ function LedScreenContent() {
     const interval = setInterval(fetchState, 3000)
 
     let bc: BroadcastChannel | null = null
-    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+    if ("BroadcastChannel" in window) {
       bc = new BroadcastChannel("muse_led_screen")
       bc.onmessage = (ev) => {
         const msg = ev.data
@@ -61,150 +85,94 @@ function LedScreenContent() {
 
     return () => {
       clearInterval(interval)
-      if (bc) bc.close()
+      bc?.close()
     }
   }, [eventId])
 
+  // The browser is the source of truth for fullscreen: Esc leaves it without a click here.
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener("fullscreenchange", onChange)
+    return () => document.removeEventListener("fullscreenchange", onChange)
+  }, [])
+
   const toggleFullscreen = () => {
-    if (typeof document === "undefined") return
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {})
-      setIsFullscreen(true)
-    } else {
-      document.exitFullscreen?.().catch(() => {})
-      setIsFullscreen(false)
-    }
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    else document.documentElement.requestFullscreen?.().catch(() => {})
   }
 
   const event = gigData?.event
-  const displaySong = activeSong || gigData?.nowPlaying || gigData?.priorityDedications?.[0] || gigData?.upvotedQueue?.[0]
-  const currentVideoId = videoId || displaySong?.youtube_video_id || event?.active_karaoke_Floor_video_id || "sFMRqxCexDk"
+  const displaySong = activeSong || gigData?.nowPlaying
+  const currentVideoId = videoId || displaySong?.youtube_video_id || ""
+  const liveUrl = event?.location_slug
+    ? `${SITE || window.location.origin}/live?location=${encodeURIComponent(event.location_slug)}&date=${encodeURIComponent(event.event_date_only || "")}`
+    : ""
+  const dedicated = displaySong?.dedication_payment_status === "paid" && displaySong?.dedicated_to
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col justify-between relative overflow-hidden select-none">
-      {/* Top Stage Header */}
-      <div className="relative z-20 flex items-center justify-between px-8 py-4 bg-gradient-to-b from-black/90 via-black/60 to-transparent">
-        <div className="flex items-center gap-4">
-          <div className="px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            HDMI VENUE LED DISPLAY CONNECTED
-          </div>
-          {event && (
-            <div className="text-sm text-white/80">
-              <span className="font-semibold text-white">{event.artist_name}</span> • {event.location_name}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3">
-          {currentVideoId && (
-            <a
-              href={`https://www.youtube.com/watch?v=${currentVideoId}`}
-              target="_blank"
-              rel="noreferrer"
-              className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs text-white/85 flex items-center gap-1.5"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Pop Out Direct YouTube
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="px-4 py-1.5 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 border border-purple-400/40 text-purple-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            {isFullscreen ? "Exit Fullscreen" : "Full Screen on Venue LED"}
-          </button>
-        </div>
+    <div className="relative flex min-h-screen select-none flex-col overflow-hidden bg-[#070709] text-[#F4EFE6]">
+      {/* Top: who and where. The fullscreen button goes away once it has done its job */}
+      <div className="flex items-center justify-between gap-4 px-8 py-5">
+        <p className="title-x text-[22px]">
+          {event ? event.artist_name || event.title : "Muse-ing"}
+          {event?.location_name && <span className="ml-3 text-[#F4EFE6]/70">{event.location_name}</span>}
+        </p>
+        <Button size="sm" variant="secondary" type="button" onClick={toggleFullscreen} className={isFullscreen ? "opacity-0 transition hover:opacity-100 focus-visible:opacity-100" : ""}>
+          {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          {isFullscreen ? "Exit full screen" : "Full screen"}
+        </Button>
       </div>
 
-      {/* Center YouTube Karaoke Player */}
-      <div className="flex-1 flex items-center justify-center px-8 py-2 relative z-10">
-        <div className="w-full h-[72vh] rounded-3xl overflow-hidden border border-white/15 shadow-2xl bg-neutral-950 relative">
+      {/* The video */}
+      <div className="flex min-h-0 flex-1 items-center justify-center px-8">
+        <div className="relative h-[68vh] w-full overflow-hidden rounded-3xl border border-white/15 bg-black">
           {currentVideoId ? (
             // Picture only: the sound comes from the artist's dashboard, which this follows. Two players
             // with sound on the same machine would play every song twice, slightly apart.
-            <CrossfadePlayer videoId={currentVideoId} playing muted title="Venue LED Karaoke Player" className="h-full w-full" />
+            <CrossfadePlayer videoId={currentVideoId} playing muted title="Venue screen" className="h-full w-full" />
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-center p-8">
-              <Tv className="w-16 h-16 text-purple-400 mb-3 opacity-60" />
-              <p className="text-xl font-medium">Venue LED Screen Ready</p>
-              <p className="text-sm text-white/50 mt-1">
-                Select any song on the Artist Dashboard to project Karaoke lyrics here.
+            <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center">
+              <Tv className="mb-4 h-14 w-14 text-[#F4EFE6]/70" />
+              <p className="title-x text-[30px]">{eventId ? "Screen ready" : "No show chosen"}</p>
+              <p className="mt-3 text-[18px] text-[#F4EFE6]/80">
+                {eventId ? "Play a song on the artist console and it shows here." : "Open this screen from the artist console."}
               </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Bottom Live Shoutout & Upvote Ticker Bar */}
-      <div className="relative z-20 px-8 py-5 bg-gradient-to-t from-black via-black/90 to-transparent flex flex-col md:flex-row items-center justify-between gap-4">
-        {displaySong ? (
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center shrink-0">
-              <Volume2 className="w-6 h-6 text-purple-300 animate-pulse" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs uppercase tracking-widest text-purple-300 font-bold">
-                  Now Singing
+      {/* Bottom: the song, a dedication if there is one, and the QR */}
+      <div className="flex flex-wrap items-center justify-between gap-6 px-8 py-6">
+        <div className="min-w-0 flex-1">
+          {displaySong && (
+            <>
+              <p className="micro flex items-center gap-3 text-[14px]! text-[#F4EFE6]/80">
+                Now playing
+                <span className="inline-flex items-center gap-1.5">
+                  <ThumbsUp className="h-4 w-4" /> {displaySong.upvotes || 0}
                 </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-xs text-white/80">
-                  <ThumbsUp className="w-3 h-3 text-emerald-400" />
-                  {displaySong.upvotes || 0} Upvotes
-                </span>
-              </div>
-              <h2 className="text-2xl font-bold text-white">
-                {displaySong.song_title}{" "}
-                {displaySong.original_artist && (
-                  <span className="text-white/60 font-normal text-lg">
-                    • {displaySong.original_artist}
-                  </span>
-                )}
-              </h2>
-            </div>
-          </div>
-        ) : (
-          <div />
-        )}
+              </p>
+              <h2 className="title-x mt-2 truncate text-[36px]">{displaySong.song_title}</h2>
+              {displaySong.original_artist && <p className="mt-1 truncate text-[20px] text-[#F4EFE6]/80">{displaySong.original_artist}</p>}
+            </>
+          )}
+        </div>
 
-        {/* Prominent ₹50 Dedication Callout on Venue LED Screen */}
-        {displaySong?.dedication_payment_status === "paid" && displaySong?.dedicated_to && (
-          <div className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500/25 via-orange-500/20 to-amber-500/25 border-2 border-amber-400/60 flex items-center gap-3 shadow-xl">
-            <Sparkles className="w-6 h-6 text-amber-300 shrink-0 animate-bounce" />
-            <div>
-              <p className="text-xs uppercase tracking-wider text-amber-300 font-bold flex items-center gap-1">
-                <Heart className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                Live Song Dedication
-              </p>
-              <p className="text-base font-bold text-white">
-                Dedicated to <span className="text-amber-300">{displaySong.dedicated_to}</span>{" "}
-                <span className="text-xs font-normal text-white/75">
-                  (from {displaySong.requester_name})
-                </span>
-              </p>
-              {displaySong.dedication_message && (
-                <p className="text-xs text-amber-100/90 italic">
-                  &ldquo;{displaySong.dedication_message}&rdquo;
-                </p>
-              )}
-            </div>
+        {dedicated && (
+          <div className="max-w-md rounded-2xl border-2 border-[#F4EFE6] bg-[#F4EFE6]/10 px-6 py-4">
+            <p className="micro flex items-center gap-2 text-[14px]!">
+              <Heart className="h-4 w-4 fill-[#D92323] text-[#D92323]" /> Dedication
+            </p>
+            <p className="mt-1 text-[22px] font-semibold">
+              For {displaySong.dedicated_to}
+              {displaySong.requester_name && <span className="ml-2 text-[16px] font-normal text-[#F4EFE6]/80">from {displaySong.requester_name}</span>}
+            </p>
+            {displaySong.dedication_message && <p className="mt-1 text-[17px] italic text-[#F4EFE6]/90">&ldquo;{displaySong.dedication_message}&rdquo;</p>}
           </div>
         )}
 
-        {/* Scan QR on Table Prompt */}
-        {event && (
-          <div className="flex items-center gap-3 bg-white/5 border border-white/15 rounded-2xl px-4 py-2.5">
-            <QrCode className="w-7 h-7 text-purple-300 shrink-0" />
-            <div className="text-right">
-              <p className="text-xs font-semibold text-white">Scan Table QR to Request &amp; Upvote</p>
-              <p className="text-[11px] text-purple-300 font-mono">
-                /live?location={event.location_slug}&amp;date={event.event_date_only}
-              </p>
-            </div>
-          </div>
-        )}
+        {liveUrl && <ScreenQr url={liveUrl} />}
       </div>
     </div>
   )
@@ -212,7 +180,7 @@ function LedScreenContent() {
 
 export default function ArtistLedScreenPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-black" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
       <LedScreenContent />
     </Suspense>
   )

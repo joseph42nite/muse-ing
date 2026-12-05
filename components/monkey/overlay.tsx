@@ -3,6 +3,7 @@
 import { Button, buttonClass } from "@/components/button"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
+import { FORM_TAB_EVENT, type Inquiry } from "./form-tab"
 import { ArrowRight, ArrowUpRight, MapPin } from "lucide-react"
 import SiteMenu from "@/components/site-menu"
 import { COPY, GLITCH_GLYPHS, scroll, smooth, SMASH, win } from "./store"
@@ -16,7 +17,6 @@ interface OverlayEvent {
   artist_name: string | null
 }
 
-type Inquiry = "reserve" | "host" | "artist"
 
 const SCENES = ["The grin", "The exhale", "The strut", "The gigs", "The smash"]
 const sceneIndex = (t: number) => (t < 0.12 ? 0 : t < 0.3 ? 1 : t < 0.58 ? 2 : t < 0.78 ? 3 : 4)
@@ -97,17 +97,26 @@ const TITLES = {
   s2: ["A live music", "experience"],
   s3: ["Your night,", "your call"],
   s4: ["Upcoming", "gigs"],
+  s4Past: ["Recent", "gigs"],
   form: ["Book or", "host with us"],
 }
 
 export default function Overlay({ jump }: { jump: (p: number) => void }) {
   const refs = useRef<Record<string, HTMLElement | null>>({})
   const [events, setEvents] = useState<OverlayEvent[]>([])
+  // Nothing upcoming, so the row shows past gigs instead: the title must not call them "upcoming".
+  const [showingPast, setShowingPast] = useState(false)
   const [inquiry, setInquiry] = useState<Inquiry>("reserve")
   const [form, setForm] = useState({ name: "", email: "", phone: "", eventId: "", message: "" })
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onTab = (e: Event) => setInquiry((e as CustomEvent<Inquiry>).detail)
+    window.addEventListener(FORM_TAB_EVENT, onTab)
+    return () => window.removeEventListener(FORM_TAB_EVENT, onTab)
+  }, [])
 
   useEffect(() => {
     let off = false
@@ -116,7 +125,11 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       return r.ok ? ((await r.json()) as { events: OverlayEvent[] }).events : []
     }
     load("upcoming")
-      .then((e) => (e.length ? e : load("all")))
+      .then((e) => {
+        if (e.length) return e
+        if (!off) setShowingPast(true)
+        return load("all")
+      })
       .then((e) => {
         if (off) return
         setEvents(e)
@@ -299,7 +312,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
           <div>
             <div className="dots"><i /></div>
             <h2 className="title-x mt-4 text-[30px] sm:text-[38px]">
-              <Decode lines={TITLES.s4} section="s4" />
+              <Decode lines={showingPast ? TITLES.s4Past : TITLES.s4} section="s4" />
             </h2>
           </div>
           <Link href="/events" className="pill-dark micro shrink-0">
@@ -387,9 +400,9 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
                 <Button type="submit" disabled={sending} className="px-10">
                   {sending ? "Sending…" : "Send"}
                 </Button>
-                {inquiry === "reserve" && form.eventId && (
+                {inquiry === "reserve" && (events.find((e) => e.id === form.eventId)?.ticket_price ?? 0) > 0 && (
                   <Link href={`/book/${form.eventId}`} className={buttonClass({ variant: "secondary" })}>
-                    Direct ticket checkout <ArrowRight className="h-3.5 w-3.5" />
+                    Buy tickets now <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 )}
               </div>

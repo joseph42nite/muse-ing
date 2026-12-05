@@ -105,7 +105,7 @@ export default function MyEventsPage() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this event? Its bookings will be removed too.")) return
+    if (!window.confirm("Delete this event? Unpaid bookings for it will be removed too.")) return
     const res = await fetch(`/api/events/${id}`, { method: "DELETE" })
     if (!res.ok) setError((await res.json()).error || "Could not delete event.")
     else setEvents((prev) => prev.filter((e) => e.id !== id))
