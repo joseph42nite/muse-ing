@@ -364,36 +364,16 @@ export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
     const mR = mL + wM
 
     g.clearRect(0, 0, cv.width, cv.height)
-    // The smaller line tucked under the word, in ink (black) on a frosted pill, widely tracked
-    // and kept small so it doesn't compete with the word; it stays put while the word folds
+    // The smaller line tucked under the word, in cream like the loading screen's "Live music", widely
+    // tracked and kept small so it doesn't compete with the word; it stays put while the word folds
     if (sub) {
       g.save()
-      g.font = `800 expanded 84px ${anim.current.family}`
+      g.font = `800 expanded 72px ${anim.current.family}`
       if ("fontStretch" in g) (g as CanvasRenderingContext2D & { fontStretch: string }).fontStretch = "expanded"
-      if ("letterSpacing" in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "21px"
+      if ("letterSpacing" in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "18px"
+      g.fillStyle = "#f4efe6"
       g.textAlign = "center"
       g.textBaseline = "middle"
-      // A frosted-glass pill behind the line, so the ink reads against the dark red: a faint cream
-      // wash, brighter along the top edge, with a thin rim. Sized to the settled text, not the glitching one.
-      const tm = g.measureText(sub)
-      const padX = 54
-      const padY = 26
-      const pw = Math.min(tm.width, cv.width * 0.9) + padX * 2
-      const pt = SUB_Y - tm.actualBoundingBoxAscent - padY
-      const ph = tm.actualBoundingBoxAscent + tm.actualBoundingBoxDescent + padY * 2
-      const wash = g.createLinearGradient(0, pt, 0, pt + ph)
-      wash.addColorStop(0, "rgba(244, 239, 230, 0.34)")
-      wash.addColorStop(1, "rgba(244, 239, 230, 0.16)")
-      g.globalAlpha = Math.min(1, Math.max(0, p / 0.4))
-      g.beginPath()
-      g.roundRect((cv.width - pw) / 2, pt, pw, ph, ph / 2)
-      g.fillStyle = wash
-      g.fill()
-      g.lineWidth = 2.5
-      g.strokeStyle = "rgba(244, 239, 230, 0.45)"
-      g.stroke()
-      g.globalAlpha = 1
-      g.fillStyle = "#0b0a0e"
       g.fillText(subGlyphs, cv.width / 2, SUB_Y, cv.width * 0.9)
       g.restore()
       g.font = `800 expanded ${fontPx}px ${anim.current.family}`
