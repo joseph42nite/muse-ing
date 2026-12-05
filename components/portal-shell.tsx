@@ -14,6 +14,11 @@ export interface PortalNavItem {
   icon: LucideIcon
   /** A small count or note beside the label, e.g. "Due". */
   badge?: string | null
+  /**
+   * Pages that share this menu item, shown as a row of tabs above the page. The first tab is where the
+   * menu item goes, so list `href` first.
+   */
+  tabs?: { href: string; label: string; badge?: string | null }[]
 }
 
 /**
@@ -37,6 +42,9 @@ export default function PortalShell({
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [pathname])
   const home = nav[0]?.href ?? "/"
+  const on = (href: string) => pathname === href || (href !== home && pathname.startsWith(href + "/"))
+  const isActive = (item: PortalNavItem) => on(item.href) || Boolean(item.tabs?.some((t) => on(t.href)))
+  const tabs = nav.find(isActive)?.tabs
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" })
@@ -45,12 +53,14 @@ export default function PortalShell({
 
   const links = (
     <nav className="flex flex-col gap-1">
-      {nav.map(({ href, label, icon: Icon, badge }) => {
-        const active = pathname === href || (href !== home && pathname.startsWith(href + "/"))
+      {nav.map((item) => {
+        const { href, label, icon: Icon, badge } = item
+        const active = isActive(item)
         return (
           <Link
             key={href}
             href={href}
+            aria-current={active ? "page" : undefined}
             className={cn(
               "micro flex items-center gap-3 rounded-full px-4 py-3 text-[10px]! transition",
               active ? "bg-[#F4EFE6] text-[#14100a]" : "text-[#F4EFE6]/65 hover:bg-white/[0.06] hover:text-white",
@@ -120,7 +130,29 @@ export default function PortalShell({
         </div>
       )}
 
-      <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">{children}</main>
+      <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">
+        {tabs && (
+          <nav aria-label="In this section" className="-mx-1 mb-8 flex gap-1 overflow-x-auto px-1 pb-1">
+            {tabs.map((t) => (
+              <Link
+                key={t.href}
+                href={t.href}
+                aria-current={on(t.href) ? "page" : undefined}
+                className={cn(
+                  "micro flex shrink-0 items-center gap-2 rounded-full border px-4 py-2.5 text-[10px]! transition",
+                  on(t.href)
+                    ? "border-[#F4EFE6] bg-[#F4EFE6] text-[#14100a]"
+                    : "border-[#F4EFE6]/20 text-[#F4EFE6]/75 hover:border-[#F4EFE6]/60 hover:text-white",
+                )}
+              >
+                {t.label}
+                {t.badge && <span className="rounded-full bg-[#D92323] px-1.5 py-0.5 text-[8.5px]! text-[#F4EFE6]">{t.badge}</span>}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {children}
+      </main>
     </div>
   )
 }

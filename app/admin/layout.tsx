@@ -2,6 +2,7 @@ import type React from "react"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { requireRole } from "@/lib/server/auth"
+import { adminMenuCounts } from "@/lib/server/admin"
 import AdminShell from "./admin-shell"
 
 export const metadata: Metadata = { title: "Admin | Muse-ing", robots: { index: false, follow: false } }
@@ -12,5 +13,9 @@ export const metadata: Metadata = { title: "Admin | Muse-ing", robots: { index: 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole("admin")
   if (!user) redirect("/login")
-  return <AdminShell user={{ name: user.name, email: user.email }}>{children}</AdminShell>
+  return (
+    <AdminShell user={{ name: user.name, email: user.email }} counts={adminMenuCounts()}>
+      {children}
+    </AdminShell>
+  )
 }

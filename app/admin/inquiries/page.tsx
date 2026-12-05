@@ -42,15 +42,15 @@ export default function InquiriesPage() {
   const { data, error, loading } = useAdminData<InquiryRow[]>("/api/admin/inquiries")
   return (
     <div className="space-y-6">
-      <PageHeader title="Inquiries" subtitle="Contact and booking requests sent from the public site" />
+      <PageHeader title="Enquiries" subtitle="Contact and booking requests sent from the public site" />
       <AdminTable
-        title="All inquiries"
-        description={data ? `${data.length} inquiries` : undefined}
+        title="All enquiries"
+        description={data ? `${data.length} enquiries` : undefined}
         columns={columns}
         rows={data}
         loading={loading}
         error={error}
-        empty="No inquiries yet."
+        empty="No enquiries yet."
       />
     </div>
   )

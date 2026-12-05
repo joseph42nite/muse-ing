@@ -132,7 +132,7 @@ test("artist signs in and sends their details for verification", async () => {
   await step.getByLabel("I accept the artist agreement").check()
   await step.getByRole("button", { name: "Send for approval" }).click()
   // Into the portal, still waiting on approval, so invoices can't be raised yet.
-  await nav(artist, /^Money/)
+  await nav(artist, /^Account/)
   await expect(artist.getByTestId("kyc-status")).toHaveText("Waiting for approval")
 })
 
@@ -150,9 +150,10 @@ test("admin checks the artist's PAN and bank details and approves them", async (
 
 test("artist sees today's tips, follows and upvotes, and raises the invoice without seeing the venue's amount", async () => {
   await reloadPortal(artist)
-  await nav(artist, /^Money/)
+  await nav(artist, /^Account/)
   await expect(artist.getByTestId("kyc-status")).toHaveText("Verified")
 
+  await nav(artist, /^Money/)
   const today = artist.getByTestId("artist-today")
   await expect(today.getByText("Tips today")).toBeVisible()
   // ₹100 less the 5% tip fee is ₹95, on top of the demo seed's ₹200 tip from today (taken directly, no fee).
@@ -208,7 +209,7 @@ test("venue signs in on venue.localhost, sees the gig and the invoice, never the
 })
 
 test("admin confirms the venue's payment, notes its TDS, raises the commission invoice and pays the artist", async () => {
-  await nav(admin, "Invoices")
+  await nav(admin, "Money")
   const row = admin.getByRole("row").filter({ hasText: "Arjun Mehta" })
   await expect(row).toContainText("Venue says paid")
   await expect(row).toContainText("₹2,000") // 20% of ₹10,000

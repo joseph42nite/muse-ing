@@ -96,7 +96,7 @@ export default function AdminOverview() {
     { label: "Venues", value: String(t.venues), href: "/admin/venues" },
     { label: "Promoters", value: String(t.promoters), href: "/admin/promoters" },
     { label: "Pending refunds", value: String(t.pendingRefunds), href: "/admin/refunds", alert: t.pendingRefunds > 0 },
-    { label: "Inquiries", value: String(t.inquiries), href: "/admin/inquiries" },
+    { label: "Enquiries", value: String(t.inquiries), href: "/admin/inquiries" },
   ]
   const monthly = data.monthly.map((m) => ({ ...m, month: monthLabel(m.month) }))
   const week = Date.now() + 7 * 86400e3

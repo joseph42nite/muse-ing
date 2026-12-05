@@ -147,6 +147,17 @@ export function listRefunds() {
   )
 }
 
+/** What is waiting on the admin, for the badges in the menu. */
+export function adminMenuCounts() {
+  const n = (sql: string) => get<{ n: number }>(sql)?.n ?? 0
+  return {
+    kyc: n("SELECT COUNT(*) AS n FROM users WHERE kyc_status = 'submitted'"),
+    // Venues have paid these; the artist has not been paid yet.
+    invoices: n("SELECT COUNT(*) AS n FROM gig_invoices WHERE status = 'venue_paid'"),
+    refunds: n("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'"),
+  }
+}
+
 export function listInquiries() {
   return all(
     `SELECT i.id, i.name, i.email, i.phone, i.inquiry_type, i.event_id, i.message, i.created_at,

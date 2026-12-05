@@ -1,40 +1,58 @@
 "use client"
 
 import type React from "react"
-import {
-  LayoutDashboard,
-  CalendarDays,
-  Ticket,
-  Mic2,
-  Building2,
-  Users,
-  CreditCard,
-  RefreshCw,
-  Inbox,
-  Settings,
-  TicketPercent,
-  FileText,
-  Activity,
-} from "lucide-react"
+import { Activity, Building2, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 
-const nav: PortalNavItem[] = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard },
-  { href: "/admin/insights", label: "Insights", icon: Activity },
-  { href: "/admin/schedule", label: "Schedule", icon: CalendarDays },
-  { href: "/admin/events", label: "Events", icon: Ticket },
-  { href: "/admin/artists", label: "Artists", icon: Mic2 },
-  { href: "/admin/venues", label: "Venues", icon: Building2 },
-  { href: "/admin/promoters", label: "Promoters", icon: Users },
-  { href: "/admin/invoices", label: "Invoices", icon: FileText },
-  { href: "/admin/transactions", label: "Transactions", icon: CreditCard },
-  { href: "/admin/coupons", label: "Coupons", icon: TicketPercent },
-  { href: "/admin/refunds", label: "Refunds", icon: RefreshCw },
-  { href: "/admin/inquiries", label: "Inquiries", icon: Inbox },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
-]
+/** What is waiting on the admin, counted when the panel loads. */
+export interface AdminMenuCounts {
+  kyc: number
+  invoices: number
+  refunds: number
+}
 
-export default function AdminShell({ user, children }: { user: { name: string; email: string }; children: React.ReactNode }) {
+const count = (n: number) => (n ? String(n) : null)
+
+export default function AdminShell({
+  user,
+  counts,
+  children,
+}: {
+  user: { name: string; email: string }
+  counts: AdminMenuCounts
+  children: React.ReactNode
+}) {
+  // Nine places, not thirteen: the two views of the gigs share Events, and everything about money shares Money.
+  const nav: PortalNavItem[] = [
+    { href: "/admin", label: "Overview", icon: LayoutDashboard },
+    { href: "/admin/insights", label: "Insights", icon: Activity },
+    {
+      href: "/admin/events",
+      label: "Events",
+      icon: Ticket,
+      tabs: [
+        { href: "/admin/events", label: "List" },
+        { href: "/admin/schedule", label: "Calendar" },
+      ],
+    },
+    { href: "/admin/artists", label: "Artists", icon: Mic2, badge: count(counts.kyc) },
+    { href: "/admin/venues", label: "Venues", icon: Building2 },
+    { href: "/admin/promoters", label: "Promoters", icon: Users },
+    {
+      href: "/admin/invoices",
+      label: "Money",
+      icon: Wallet,
+      badge: count(counts.invoices + counts.refunds),
+      tabs: [
+        { href: "/admin/invoices", label: "Invoices", badge: count(counts.invoices) },
+        { href: "/admin/transactions", label: "Transactions" },
+        { href: "/admin/refunds", label: "Refunds", badge: count(counts.refunds) },
+        { href: "/admin/coupons", label: "Coupons" },
+      ],
+    },
+    { href: "/admin/inquiries", label: "Enquiries", icon: Inbox },
+    { href: "/admin/settings", label: "Settings", icon: Settings },
+  ]
   return (
     <PortalShell label="Muse-ing admin" nav={nav} user={user}>
       {children}

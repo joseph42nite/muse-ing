@@ -47,7 +47,7 @@ import { DirectionsLink, GigCalendar } from "./gig-calendar"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 import { Button, buttonClass } from "@/components/button"
 
-type View = "tonight" | "playlists" | "shows" | "bookings" | "money"
+type View = "tonight" | "playlists" | "shows" | "bookings" | "money" | "account"
 
 /** How long one song fades into the next when the artist moves on mid-song. */
 const CROSSFADE_SECONDS = 5
@@ -677,7 +677,7 @@ export default function ArtistDashboardPage() {
   if (loading && !data) {
     return (
       <div className="admin-noir artist-clear flex items-center justify-center">
-        <p className="micro text-[#F4EFE6]/75">Loading tonight…</p>
+        <p className="micro text-[#F4EFE6]/75">Loading your stage…</p>
       </div>
     )
   }
@@ -787,7 +787,7 @@ export default function ArtistDashboardPage() {
   /* ── Shell ── */
 
   const nav: { id: View; label: string; icon: LucideIcon; badge?: string; alert?: boolean }[] = [
-    { id: "tonight", label: "Tonight", icon: Radio, badge: waitingRequests.length ? String(waitingRequests.length) : undefined },
+    { id: "tonight", label: "Stage", icon: Radio, badge: waitingRequests.length ? String(waitingRequests.length) : undefined },
     { id: "playlists", label: "Playlists", icon: ListMusic },
     { id: "shows", label: "Shows", icon: CalendarDays },
     { id: "bookings", label: "Enquiries", icon: Inbox, badge: recentEnquiries ? String(recentEnquiries) : undefined },
@@ -798,6 +798,8 @@ export default function ArtistDashboardPage() {
       badge: earningsSummary.pendingCount ? String(earningsSummary.pendingCount) : undefined,
       alert: earningsSummary.pendingCount > 0,
     },
+    // Who you are and where you're paid: profile, verification, payout details and sign-in.
+    { id: "account", label: "Account", icon: UserCheck, badge: kycState?.tone === "fix" ? "!" : undefined, alert: true },
   ]
 
   const navLinks = (
@@ -831,7 +833,7 @@ export default function ArtistDashboardPage() {
 
   const stageTools = activeGig && (
     <div className="space-y-1">
-      <p className="micro px-4 pb-1 text-[#F4EFE6]/68">Stage</p>
+      <p className="micro px-4 pb-1 text-[#F4EFE6]/68">Screens</p>
       {[
         { label: ledOpen ? "LED screen on" : "Open LED screen", icon: Tv, onClick: openLedScreen },
         { label: "Table QR", icon: QrCode, onClick: () => setQrOpen(true) },
@@ -861,32 +863,27 @@ export default function ArtistDashboardPage() {
       <p className="truncate text-xs text-[#F4EFE6]">{artist?.name}</p>
       <p className="truncate text-[13px] text-[#F4EFE6]/72">{artist?.email}</p>
       <div className="mt-3 flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => {
-            setProfile({
-              name: artist?.name || "",
-              instagram_handle: artist?.instagram_handle || "",
-              avatar_url: artist?.avatar_url || "",
-              bio: artist?.bio || "",
-              category: artist?.category || "",
-              city: artist?.city || "",
-              instruments: artist?.instruments || "",
-              portfolio_videos: artist?.portfolio_videos || "",
-              portfolio_photos: artist?.portfolio_photos || "",
-            })
-            setProfileOpen(true)
-          }}
-          className="micro flex items-center gap-2 whitespace-nowrap text-[#F4EFE6]/82 transition hover:text-white"
-        >
-          <UserCheck className="h-3.5 w-3.5" /> Profile
-        </button>
         <button type="button" onClick={logout} className="micro flex items-center gap-2 whitespace-nowrap text-[#F4EFE6]/82 transition hover:text-white">
           <LogOut className="h-3.5 w-3.5" /> Sign out
         </button>
       </div>
     </div>
   )
+
+  const openProfile = () => {
+    setProfile({
+      name: artist?.name || "",
+      instagram_handle: artist?.instagram_handle || "",
+      avatar_url: artist?.avatar_url || "",
+      bio: artist?.bio || "",
+      category: artist?.category || "",
+      city: artist?.city || "",
+      instruments: artist?.instruments || "",
+      portfolio_videos: artist?.portfolio_videos || "",
+      portfolio_photos: artist?.portfolio_photos || "",
+    })
+    setProfileOpen(true)
+  }
 
   const brand = (
     <Link href="/" className="block">
@@ -1489,48 +1486,9 @@ export default function ArtistDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Money"
-        subtitle="Dedications and tips the audience paid online. Muse-ing pays your share to the account below, so keep your payout details current."
+        subtitle="Dedications and tips the audience paid online, and what Muse-ing has paid out to you."
       />
       {paymentsToConfirm}
-      {kycState && kyc && (
-        <Panel
-          title="Verification"
-          meta={
-            <span
-              data-testid="kyc-status"
-              className={cn(
-                "micro rounded-full px-2.5 py-1 text-[11.5px]!",
-                kycState.tone === "ok" ? "bg-[#F4EFE6] text-[#14100a]" : kycState.tone === "wait" ? "border border-[#F4EFE6]/30" : "bg-[#D92323] text-white",
-              )}
-            >
-              {kycState.title}
-            </span>
-          }
-        >
-          <p className="fine text-[15px]!">{kycState.body}</p>
-          {kyc.status === "approved" || kyc.status === "submitted" ? (
-            <>
-              <p className="mt-3 text-[14.5px] text-[#F4EFE6]/82">
-                {kyc.legal_name} · PAN {kyc.pan}
-                {kyc.gstin ? ` · GSTIN ${kyc.gstin}` : " · not GST-registered"}
-              </p>
-              {kycEditing ? (
-                <div className="mt-5">
-                  <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => { setKycEditing(false); fetchDashboard() }} submitLabel="Send changes for approval" />
-                </div>
-              ) : (
-                <Button variant="secondary" size="sm" type="button" onClick={() => setKycEditing(true)} className="mt-4">
-                  Change details
-                </Button>
-              )}
-            </>
-          ) : (
-            <div className="mt-5">
-              <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => fetchDashboard()} />
-            </div>
-          )}
-        </Panel>
-      )}
       {earnings && (
         <>
           <div className="grid grid-cols-3 gap-3" data-testid="artist-today">
@@ -1651,7 +1609,7 @@ export default function ArtistDashboardPage() {
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div>
         <Panel title="Received" meta={<span className="micro text-[#F4EFE6]/72">{paidTx.length}</span>}>
           {!paidTx.length ? (
             <p className="fine text-[15px]!">Nothing yet.</p>
@@ -1674,10 +1632,74 @@ export default function ArtistDashboardPage() {
             </ul>
           )}
         </Panel>
-        <Panel title="Payout details">
-          <PayoutForm saved={artist?.payout ?? null} fallbackName={artist?.name} onSaved={() => fetchDashboard()} />
-        </Panel>
       </div>
+    </div>
+  )
+
+  const account = (
+    <div className="space-y-8">
+      <PageHeader title="Account" subtitle="Your public profile, your verification, and the account Muse-ing pays you into." />
+      <Panel title="Profile">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="truncate text-[17px] font-semibold">{artist?.name}</p>
+            <p className="truncate text-[15px] text-[#F4EFE6]/80">{artist?.email}</p>
+          </div>
+          <Button variant="secondary" size="sm" type="button" onClick={openProfile}>
+            Edit profile
+          </Button>
+        </div>
+      </Panel>
+      {kycState && kyc && (
+        <Panel
+          title="Verification"
+          meta={
+            <span
+              data-testid="kyc-status"
+              className={cn(
+                "micro rounded-full px-2.5 py-1 text-[11.5px]!",
+                kycState.tone === "ok" ? "bg-[#F4EFE6] text-[#14100a]" : kycState.tone === "wait" ? "border border-[#F4EFE6]/30" : "bg-[#D92323] text-white",
+              )}
+            >
+              {kycState.title}
+            </span>
+          }
+        >
+          <p className="fine text-[15px]!">{kycState.body}</p>
+          {kyc.status === "approved" || kyc.status === "submitted" ? (
+            <>
+              <p className="mt-3 text-[14.5px] text-[#F4EFE6]/82">
+                {kyc.legal_name} · PAN {kyc.pan}
+                {kyc.gstin ? ` · GSTIN ${kyc.gstin}` : " · not GST-registered"}
+              </p>
+              {kycEditing ? (
+                <div className="mt-5">
+                  <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => { setKycEditing(false); fetchDashboard() }} submitLabel="Send changes for approval" />
+                </div>
+              ) : (
+                <Button variant="secondary" size="sm" type="button" onClick={() => setKycEditing(true)} className="mt-4">
+                  Change details
+                </Button>
+              )}
+            </>
+          ) : (
+            <div className="mt-5">
+              <KycForm saved={kyc} fallbackName={artist?.name} fallbackPhone={artist?.phone} company={company} onSaved={() => fetchDashboard()} />
+            </div>
+          )}
+        </Panel>
+      )}
+      <Panel title="Payout details">
+        <PayoutForm saved={artist?.payout ?? null} fallbackName={artist?.name} onSaved={() => fetchDashboard()} />
+      </Panel>
+      {canLinkGoogle && (
+        <Panel title="Sign in with Google">
+          <p className="fine text-[15px]!">Connect your Google account once and skip the password. Your shows, playlists and payments stay exactly as they are.</p>
+          <a href="/api/auth/google?link=1" className={buttonClass({ size: "sm" }, "mt-4")}>
+            Connect Google
+          </a>
+        </Panel>
+      )}
     </div>
   )
 
@@ -1758,16 +1780,16 @@ export default function ArtistDashboardPage() {
             </span>
           </div>
         )}
-        {kycState && kyc?.status !== "approved" && view !== "money" && (
+        {kycState && kyc?.status !== "approved" && view !== "account" && (
           <button
             type="button"
-            onClick={() => setView("money")}
+            onClick={() => setView("account")}
             className="mb-6 flex w-full items-center justify-between gap-4 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-left text-[15px]"
           >
             <span>
               <span className="font-medium">{kycState.title}.</span> <span className="text-[#F4EFE6]/85">{kycState.body}</span>
             </span>
-            <span className="micro shrink-0 text-[#F4EFE6]/82">Open Money →</span>
+            <span className="micro shrink-0 text-[#F4EFE6]/82">Open Account →</span>
           </button>
         )}
         {/* Tonight stays mounted (hidden) on the other pages, so the music keeps playing. */}
@@ -1784,6 +1806,7 @@ export default function ArtistDashboardPage() {
         {view === "shows" && shows}
         {view === "bookings" && bookings}
         {view === "money" && money}
+        {view === "account" && account}
       </main>
 
       {qrOpen && activeGig && (

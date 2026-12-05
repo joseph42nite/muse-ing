@@ -861,8 +861,9 @@ export default function AudienceLiveGigPage({
                 </Link>
               </header>
 
-              {/* the artist's name across the top of the capsule, with Follow below it */}
-              <div className="relative z-10 mx-auto -mt-[3cqw] flex w-[60cqw] shrink-0 flex-col items-center gap-[3cqw]">
+              {/* the artist's name across the top of the capsule, with Follow below it. It starts under the
+                  header row, clear of the Setlist button */}
+              <div className="relative z-10 mx-auto mt-[1.5cqw] flex w-[60cqw] shrink-0 flex-col items-center gap-[3cqw]">
                 <p className="title-x line-clamp-2 text-center text-[7cqw] leading-[0.95]! opacity-60">{(event.artist_name || "Live").split("&")[0].trim()}</p>
                 <FollowPill />
               </div>
@@ -1242,14 +1243,15 @@ export default function AudienceLiveGigPage({
           )}
         </AnimatePresence>
 
-        {/* the Liquid Glass menu button: three lines that morph into an X while the setlist is open */}
+        {/* the Liquid Glass setlist button, named so nobody takes it for a site menu: its three lines morph into an X while the setlist is open */}
         <button
           type="button"
           onClick={() => setListOpen((o) => !o)}
           aria-label={listOpen ? "Close the setlist" : "Open the setlist"}
           aria-expanded={listOpen}
-          className="glass glass-button absolute right-[5cqw] top-[max(16px,4cqw)] z-40 grid h-11 w-11 place-items-center rounded-full"
+          className="glass glass-button absolute right-[5cqw] top-[max(16px,4cqw)] z-40 flex h-11 items-center gap-2.5 rounded-full px-4"
         >
+          <span className="micro text-[11px]! text-[#F4EFE6]">{listOpen ? "Close" : "Setlist"}</span>
           <span aria-hidden className="relative block h-3 w-4">
             <span className={`glass-line top-0 ${listOpen ? "translate-y-[5px] rotate-45" : ""}`} />
             <span className={`glass-line top-[5px] ${listOpen ? "scale-x-0 opacity-0" : ""}`} />
