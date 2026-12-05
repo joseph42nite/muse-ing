@@ -23,6 +23,7 @@ rsync -az --delete \
   --exclude data --exclude '*.db' --exclude '*.db-*' \
   --exclude '.env*' --exclude .git --exclude .claude \
   --exclude '*.tsbuildinfo' --exclude .DS_Store \
+  --exclude .next-e2e --exclude e2e/.tmp --exclude test-results --exclude playwright-report \
   ./ "$HOST:/srv/muse/app/"
 
 echo "==> Installing, building and restarting on the server"
