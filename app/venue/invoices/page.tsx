@@ -64,7 +64,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
   if (!value) return null
   return (
     <div className="flex items-center justify-between gap-3 py-2">
-      <span className="micro text-[#F4EFE6]/50">{label}</span>
+      <span className="micro text-[#F4EFE6]/80">{label}</span>
       <button
         type="button"
         onClick={() => {
@@ -72,7 +72,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
           setDone(true)
           setTimeout(() => setDone(false), 1500)
         }}
-        className="flex items-center gap-2 font-mono text-[13px] hover:text-white"
+        className="flex items-center gap-2 font-mono text-[16px] hover:text-white"
       >
         {value} {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 opacity-50" />}
       </button>
@@ -156,10 +156,10 @@ export default function VenueInvoicesPage() {
         title="Artist invoices"
         subtitle={`Artists invoice you for each gig. Pay online, or by bank transfer to ${company}'s account below quoting the invoice number. ${company} pays the artist.`}
       />
-      {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-sm text-[#ff9a9a]">{error}</p>}
-      {!data && !error && <p className="micro text-[#F4EFE6]/50">Loading…</p>}
+      {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-[16px] text-[#ff9a9a]">{error}</p>}
+      {!data && !error && <p className="micro text-[#F4EFE6]/80">Loading…</p>}
       {data && justPaid && (
-        <p className="rounded-xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] p-3 text-[13px]">
+        <p className="rounded-xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] p-3 text-[16px]">
           Thanks. Once Cashfree confirms your payment, the invoice moves to Paid below. That usually takes a few seconds.
         </p>
       )}
@@ -168,28 +168,28 @@ export default function VenueInvoicesPage() {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <div className="admin-panel p-4">
-              <p className="micro text-[#F4EFE6]/50">To pay</p>
+              <p className="micro text-[#F4EFE6]/80">To pay</p>
               <p className={`title-x mt-3 text-[24px] ${data.money.to_pay ? "text-[#ff7a7a]!" : ""}`} data-testid="venue-to-pay">
                 {inr(data.money.to_pay)}
               </p>
-              <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">{data.money.to_pay_count} open</p>
+              <p className="mt-1.5 text-[15px] text-[#F4EFE6]/80">{data.money.to_pay_count} open</p>
             </div>
             <div className="admin-panel p-4">
-              <p className="micro text-[#F4EFE6]/50">Paid this month</p>
+              <p className="micro text-[#F4EFE6]/80">Paid this month</p>
               <p className="title-x mt-3 text-[24px]">{inr(data.money.paid_this_month)}</p>
-              <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">{inr(data.money.paid_total)} in all</p>
+              <p className="mt-1.5 text-[15px] text-[#F4EFE6]/80">{inr(data.money.paid_total)} in all</p>
             </div>
             <div className="admin-panel p-4">
-              <p className="micro text-[#F4EFE6]/50">Ticket sales this month</p>
+              <p className="micro text-[#F4EFE6]/80">Ticket sales this month</p>
               <p className="title-x mt-3 text-[24px]">{inr(data.money.ticket_sales_this_month)}</p>
-              <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">At your gigs</p>
+              <p className="mt-1.5 text-[15px] text-[#F4EFE6]/80">At your gigs</p>
             </div>
           </div>
 
           <section className="admin-panel p-5 sm:p-6">
             <h2 className="micro text-[#F4EFE6]">Pay to</h2>
             {!acct ? (
-              <p className="fine mt-3 text-[13px]!">{company} will share its bank details with you. Ask the Muse-ing team.</p>
+              <p className="fine mt-3 text-[16px]!">{company} will share its bank details with you. Ask the Muse-ing team.</p>
             ) : (
               <div className="mt-3 divide-y divide-white/[0.07]">
                 <CopyRow label="Account name" value={acct.account_name || company} />
@@ -204,10 +204,10 @@ export default function VenueInvoicesPage() {
           <section className="admin-panel p-5 sm:p-6">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="micro text-[#F4EFE6]">To pay</h2>
-              {openToSelect.length > 0 && <p className="text-[11.5px] text-[#F4EFE6]/45">Tick the gigs you&apos;re paying for, then pay them together.</p>}
+              {openToSelect.length > 0 && <p className="text-[15px] text-[#F4EFE6]/80">Tick the gigs you&apos;re paying for, then pay them together.</p>}
             </div>
             {!toPay.length ? (
-              <p className="fine text-[13px]!">Nothing to pay. Artists&apos; invoices show up here after their gigs.</p>
+              <p className="fine text-[16px]!">Nothing to pay. Artists&apos; invoices show up here after their gigs.</p>
             ) : (
               <div className="space-y-6">
                 {months.map((m) => {
@@ -225,7 +225,7 @@ export default function VenueInvoicesPage() {
                           aria-label={`Select all of ${m.label}`}
                         />
                         <span className="micro flex-1 text-[#F4EFE6]">Performed in {m.label}</span>
-                        <span className="font-mono text-[13px] text-[#F4EFE6]/70">
+                        <span className="font-mono text-[16px] text-[#F4EFE6]/90">
                           {inr(m.items.reduce((n, i) => n + i.amount, 0))} · {m.items.length} invoice{m.items.length === 1 ? "" : "s"}
                         </span>
                       </label>
@@ -244,13 +244,13 @@ export default function VenueInvoicesPage() {
                               <span className="min-w-0 flex-1">
                                 <span className="flex flex-wrap items-baseline gap-x-3">
                                   <span className="font-medium">{i.artist_name}</span>
-                                  <span className="micro font-mono text-[#F4EFE6]/50">{i.number}</span>
+                                  <span className="micro font-mono text-[#F4EFE6]/80">{i.number}</span>
                                 </span>
-                                <span className="block text-[12px] text-[#F4EFE6]/55">
+                                <span className="block text-[15px] text-[#F4EFE6]/80">
                                   {i.gig_title} · performed {day(i.gig_date)}
                                 </span>
                                 {i.venue_reported_at && (
-                                  <span className="micro mt-1.5 block text-[#F4EFE6]/55">
+                                  <span className="micro mt-1.5 block text-[#F4EFE6]/80">
                                     Payment sent · ref {i.venue_payment_ref} · {company} is confirming it
                                   </span>
                                 )}
@@ -268,11 +268,11 @@ export default function VenueInvoicesPage() {
 
             {picked.length > 0 && (
               <div className="sticky bottom-4 mt-5 rounded-2xl border border-[#F4EFE6]/20 bg-[#141016]/95 p-4 backdrop-blur" data-testid="venue-pay-bar">
-                <p className="text-[13px]">
+                <p className="text-[16px]">
                   <span className="font-medium">
                     {picked.length} invoice{picked.length === 1 ? "" : "s"} · {inr(pickedTotal)}
                   </span>
-                  <span className="text-[#F4EFE6]/55"> · {[...new Set(picked.map((i) => monthOf(i.gig_date).label))].join(", ")}</span>
+                  <span className="text-[#F4EFE6]/80"> · {[...new Set(picked.map((i) => monthOf(i.gig_date).label))].join(", ")}</span>
                 </p>
                 {paying ? (
                   <form onSubmit={report} className="mt-3 flex flex-wrap items-center gap-2">
@@ -291,8 +291,8 @@ export default function VenueInvoicesPage() {
                     <Button variant="secondary" size="sm" type="button" onClick={() => setPaying(false)}>
                       Cancel
                     </Button>
-                    <span className="w-full text-[11.5px] text-[#F4EFE6]/45">One transfer of {inr(pickedTotal)} for all of them. Quote the invoice numbers in the transfer note.</span>
-                    {saveError && <p className="w-full text-[12px] text-[#ff9a9a]">{saveError}</p>}
+                    <span className="w-full text-[15px] text-[#F4EFE6]/80">One transfer of {inr(pickedTotal)} for all of them. Quote the invoice numbers in the transfer note.</span>
+                    {saveError && <p className="w-full text-[15px] text-[#ff9a9a]">{saveError}</p>}
                   </form>
                 ) : (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -302,13 +302,13 @@ export default function VenueInvoicesPage() {
                     <Button variant="secondary" size="sm" type="button" onClick={() => setPaying(true)}>
                       I&apos;ve paid by bank transfer
                     </Button>
-                    <span className="w-full text-[11.5px] text-[#F4EFE6]/45">
+                    <span className="w-full text-[15px] text-[#F4EFE6]/80">
                       UPI, netbanking or card through Cashfree
                       {feePct > 0
                         ? `, with a ${feePct}% online payment fee (₹${(withFee(pickedTotal) - pickedTotal).toLocaleString("en-IN")}). Bank transfer has no fee.`
                         : ". Marked paid as soon as it goes through."}
                     </span>
-                    {online.error && <p className="w-full text-[12px] text-[#ff9a9a]">{online.error}</p>}
+                    {online.error && <p className="w-full text-[15px] text-[#ff9a9a]">{online.error}</p>}
                   </div>
                 )}
               </div>
@@ -318,17 +318,17 @@ export default function VenueInvoicesPage() {
           <section className="admin-panel p-5 sm:p-6">
             <h2 className="micro mb-4 text-[#F4EFE6]">Paid</h2>
             {!paid.length ? (
-              <p className="fine text-[13px]!">No paid invoices yet.</p>
+              <p className="fine text-[16px]!">No paid invoices yet.</p>
             ) : (
               <ul className="divide-y divide-white/[0.07]">
                 {paid.map((i) => (
-                  <li key={i.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[13px]">
-                    <span className="micro w-32 shrink-0 font-mono text-[#F4EFE6]/60">{i.number}</span>
+                  <li key={i.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[16px]">
+                    <span className="micro w-32 shrink-0 font-mono text-[#F4EFE6]/90">{i.number}</span>
                     <span className="min-w-0 flex-1">
-                      {i.artist_name} · <span className="text-[#F4EFE6]/55">{i.gig_title} · performed {day(i.gig_date)}</span>
+                      {i.artist_name} · <span className="text-[#F4EFE6]/80">{i.gig_title} · performed {day(i.gig_date)}</span>
                     </span>
                     <span className="font-mono">{inr(i.amount)}</span>
-                    <span className="micro flex items-center gap-1 text-[#F4EFE6]/50">
+                    <span className="micro flex items-center gap-1 text-[#F4EFE6]/80">
                       <FileText className="h-3 w-3" /> Paid {i.paid_online ? "online " : ""}
                       {i.venue_paid_at ? day(i.venue_paid_at) : ""}
                     </span>

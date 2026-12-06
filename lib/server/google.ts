@@ -5,6 +5,8 @@
 // /api/auth/google/callback, which swaps the code for tokens server to server, reads the verified
 // profile and signs them in (googleSignIn below), creating an artist account the first time.
 import crypto from "node:crypto"
+import { ARTIST_HOSTS, hostOf } from "@/lib/hosts"
+import { requestOrigin } from "./respond"
 import { get, run, transaction } from "./db"
 
 export const STATE_COOKIE = "muse_google_state"
@@ -15,15 +17,26 @@ const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 /** Google is offered only once both keys are set (Google Cloud console → APIs & Services → Credentials). */
 export const googleEnabled = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 
-/** Must match an "Authorised redirect URI" on the OAuth client exactly. */
-export function redirectUri(origin: string) {
+/**
+ * Must match an "Authorised redirect URI" on the OAuth client exactly. Normally the main site's. `portal`
+ * is for a sign-in started on the artist host (artist.muse-ing.in): Google must come back to that same host,
+ * because that is where the one-time state cookie is and where the session has to be made. That address
+ * needs its own entry in the OAuth client's authorised redirect URIs.
+ */
+export function redirectUri(origin: string, portal = false) {
+  if (portal) return `${origin}/api/auth/google/callback`
   return process.env.GOOGLE_REDIRECT_URI || `${process.env.NEXT_PUBLIC_SITE_URL || origin}/api/auth/google/callback`
 }
 
-export function authUrl(state: string, origin: string) {
+/** The artist host's own address when the request came in on it, else null (the main site handles it). */
+export function artistPortalOrigin(req: Request) {
+  return ARTIST_HOSTS.includes(hostOf(req.headers)) ? requestOrigin(req) : null
+}
+
+export function authUrl(state: string, origin: string, portal = false) {
   const q = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID ?? "",
-    redirect_uri: redirectUri(origin),
+    redirect_uri: redirectUri(origin, portal),
     response_type: "code",
     scope: "openid email profile",
     state,
@@ -54,7 +67,7 @@ export interface GoogleProfile {
 }
 
 /** Swaps the code for an access token and reads the profile. Both calls go straight to Google over TLS. */
-export async function fetchProfile(code: string, origin: string): Promise<GoogleProfile> {
+export async function fetchProfile(code: string, origin: string, portal = false): Promise<GoogleProfile> {
   const tokenRes = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -62,7 +75,7 @@ export async function fetchProfile(code: string, origin: string): Promise<Google
       code,
       client_id: process.env.GOOGLE_CLIENT_ID ?? "",
       client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-      redirect_uri: redirectUri(origin),
+      redirect_uri: redirectUri(origin, portal),
       grant_type: "authorization_code",
     }),
     cache: "no-store",

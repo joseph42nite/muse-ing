@@ -34,7 +34,7 @@ export function RenewBanner({ s }: { s: Subscription | null }) {
         : "Your subscription has run out, so the portal is locked. Tonight's door list still works. Renew to open everything again."
   return (
     <div className={`card-noir mb-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between ${locked ? "border-[#ff7a7a]/40!" : ""}`}>
-      <p className="flex items-start gap-3 text-[14px] text-[#F4EFE6]/85">
+      <p className="flex items-start gap-3 text-[16px] text-[#F4EFE6]/90">
         {locked ? <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#ff9a9a]" /> : <Receipt className="mt-0.5 h-4 w-4 shrink-0" />}
         {text}
       </p>

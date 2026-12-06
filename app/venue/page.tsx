@@ -50,12 +50,12 @@ const PER = { monthly: "month", quarterly: "quarter", yearly: "year" } as const
 function Stat({ label, value, note, href, alert }: { label: string; value: string; note?: string; href?: string; alert?: boolean }) {
   const body = (
     <>
-      <p className="micro flex items-center justify-between text-[#F4EFE6]/50">
+      <p className="micro flex items-center justify-between text-[#F4EFE6]/80">
         {label}
         {href && <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />}
       </p>
       <p className={`title-x mt-3 text-[24px] ${alert ? "text-[#ff7a7a]!" : ""}`}>{value}</p>
-      {note && <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/50">{note}</p>}
+      {note && <p className="mt-1.5 text-[15px] text-[#F4EFE6]/80">{note}</p>}
     </>
   )
   return href ? (
@@ -72,7 +72,7 @@ function Tonight({ gigs }: { gigs: Gig[] }) {
     return (
       <section className="admin-panel p-5 sm:p-6">
         <h2 className="micro text-[#F4EFE6]">Tonight</h2>
-        <p className="fine mt-3 text-[13px]!">No gig at your venue tonight.</p>
+        <p className="fine mt-3 text-[16px]!">No gig at your venue tonight.</p>
       </section>
     )
   }
@@ -83,7 +83,7 @@ function Tonight({ gigs }: { gigs: Gig[] }) {
           key={g.id}
           className="relative overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_120%_at_0%_0%,#9e0a14_0%,#6b0510_40%,#170306_85%)] p-5 sm:p-7"
         >
-          <p className="micro flex items-center gap-2 text-[#F4EFE6]/75">
+          <p className="micro flex items-center gap-2 text-[#F4EFE6]/90">
             {g.cancelled ? (
               <span className="rounded-full border border-[#ff7a7a]/60 px-2 py-0.5 text-[#ff9a9a]">Cancelled</span>
             ) : (
@@ -92,7 +92,7 @@ function Tonight({ gigs }: { gigs: Gig[] }) {
             {time(g.date)}
           </p>
           <h2 className="title-x mt-3 text-[26px] leading-[0.95] sm:text-[34px]">{g.title}</h2>
-          <p className="mt-2 flex items-center gap-1.5 text-[13px] text-[#F4EFE6]/80">
+          <p className="mt-2 flex items-center gap-1.5 text-[16px] text-[#F4EFE6]/90">
             <Mic2 className="h-3.5 w-3.5" /> {g.artist_name ?? "Artist to be confirmed"}
           </p>
           <div className="mt-6 grid grid-cols-3 gap-4 border-t border-[#F4EFE6]/20 pt-4">
@@ -138,8 +138,8 @@ export default function VenueOverview() {
     <div className="max-w-5xl space-y-8">
       <PageHeader title="Overview" subtitle={data ? `${data.venue.name}: tonight, what's coming up and your month at a glance.` : "Tonight, what's coming up and your month at a glance."} />
 
-      {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-sm text-[#ff9a9a]">{error}</p>}
-      {!data && !error && <p className="micro text-[#F4EFE6]/50">Loading…</p>}
+      {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-[16px] text-[#ff9a9a]">{error}</p>}
+      {!data && !error && <p className="micro text-[#F4EFE6]/80">Loading…</p>}
 
       {data && (
         <>
@@ -172,22 +172,22 @@ export default function VenueOverview() {
                 <section className="admin-panel p-5 sm:p-6">
                   <div className="mb-4 flex items-baseline justify-between gap-3">
                     <h2 className="micro text-[#F4EFE6]">Coming up</h2>
-                    <Link href="/venue/gigs" className="micro text-[#F4EFE6]/55 hover:text-white">
+                    <Link href="/venue/gigs" className="micro text-[#F4EFE6]/80 hover:text-white">
                       All gigs
                     </Link>
                   </div>
                   {!data.upcoming.length ? (
-                    <p className="fine text-[13px]!">Nothing booked yet. Gigs the Muse-ing team books at your venue show up here.</p>
+                    <p className="fine text-[16px]!">Nothing booked yet. Gigs the Muse-ing team books at your venue show up here.</p>
                   ) : (
                     <ul className="divide-y divide-white/[0.07]">
                       {data.upcoming.map((g) => (
-                        <li key={g.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[13px]">
-                          <span className="micro w-28 shrink-0 text-[#F4EFE6]/55">{dayShort(g.date)}</span>
+                        <li key={g.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[16px]">
+                          <span className="micro w-28 shrink-0 text-[#F4EFE6]/80">{dayShort(g.date)}</span>
                           <span className="min-w-0 flex-1">
                             <span className="block font-medium">{g.title}</span>
-                            <span className="block text-[12px] text-[#F4EFE6]/55">{g.artist_name ?? "Artist to be confirmed"}</span>
+                            <span className="block text-[15px] text-[#F4EFE6]/80">{g.artist_name ?? "Artist to be confirmed"}</span>
                           </span>
-                          <span className="flex items-center gap-3 text-[12px] text-[#F4EFE6]/60">
+                          <span className="flex items-center gap-3 text-[15px] text-[#F4EFE6]/90">
                             <span className="flex items-center gap-1">
                               <Users className="h-3.5 w-3.5" /> {g.guests}
                             </span>
@@ -208,15 +208,15 @@ export default function VenueOverview() {
               {!sub || sub.state === "free" ? (
                 <>
                   <p className="title-x mt-3 text-[28px]">Free</p>
-                  <p className="fine mt-2 text-[13px]!">The Muse-ing team has made your portal free.</p>
+                  <p className="fine mt-2 text-[16px]!">The Muse-ing team has made your portal free.</p>
                 </>
               ) : (
                 <>
                   <p className="title-x mt-3 text-[28px]">
                     {inr(sub.amount)}
-                    <span className="text-[14px] text-[#F4EFE6]/55"> / {PER[sub.period]}</span>
+                    <span className="text-[16px] text-[#F4EFE6]/80"> / {PER[sub.period]}</span>
                   </p>
-                  <p className={`mt-2 text-[13px] ${sub.state === "locked" ? "text-[#ff9a9a]" : "text-[#F4EFE6]/70"}`}>
+                  <p className={`mt-2 text-[16px] ${sub.state === "locked" ? "text-[#ff9a9a]" : "text-[#F4EFE6]/90"}`}>
                     {sub.state === "locked"
                       ? "Locked until you renew"
                       : sub.state === "grace"
@@ -238,7 +238,7 @@ export default function VenueOverview() {
               <h2 className="micro text-[#F4EFE6]">How your room responds to each artist</h2>
               <p className="fine mt-1">Every artist who has played here, most engaging first.</p>
               <EngagementTable rows={data.artists} first="Artist" empty="This fills in after your first gig: song requests, upvotes, dedications and follows for each artist." />
-              {data.artists.length > 0 && <p className="mt-3 text-[11.5px] text-[#F4EFE6]/50">{ENGAGEMENT_KEY}</p>}
+              {data.artists.length > 0 && <p className="mt-3 text-[15px] text-[#F4EFE6]/80">{ENGAGEMENT_KEY}</p>}
             </section>
           )}
         </>

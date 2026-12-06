@@ -12,13 +12,13 @@ export const ENGAGEMENT_KEY =
  * (admin only; venues never see tips).
  */
 export function EngagementTable({ rows, first, tips = false, empty }: { rows: NamedEngagement[]; first: string; tips?: boolean; empty: string }) {
-  if (!rows.length) return <p className="fine mt-3 text-[13px]!">{empty}</p>
+  if (!rows.length) return <p className="fine mt-3 text-[16px]!">{empty}</p>
   const num = "py-2.5 pl-3 text-right tabular-nums"
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[640px] text-[13px]">
+      <table className="w-full min-w-[640px] text-[16px]">
         <thead>
-          <tr className="micro text-left text-[#F4EFE6]/55">
+          <tr className="micro text-left text-[#F4EFE6]/80">
             <th className="py-2 font-normal">{first}</th>
             <th className="py-2 pl-3 text-right font-normal">Gigs</th>
             <th className="py-2 pl-3 text-right font-normal">Requests</th>
@@ -35,7 +35,7 @@ export function EngagementTable({ rows, first, tips = false, empty }: { rows: Na
             <tr key={r.id}>
               <td className="py-2.5 pr-3">
                 <span className="block font-medium">{r.name}</span>
-                <span className="block text-[11.5px] text-[#F4EFE6]/50">Last played {day(r.last_gig)}</span>
+                <span className="block text-[15px] text-[#F4EFE6]/80">Last played {day(r.last_gig)}</span>
               </td>
               <td className={num}>{r.gigs}</td>
               <td className={num}>{r.requests}</td>
@@ -44,7 +44,7 @@ export function EngagementTable({ rows, first, tips = false, empty }: { rows: Na
               {tips && <td className={num}>{r.tips}</td>}
               <td className={num}>{r.follows}</td>
               <td className={`${num} font-semibold`}>{r.per_gig}</td>
-              <td className={`${num} ${r.rate === null ? "text-[#F4EFE6]/40" : ""}`}>{r.rate === null ? "—" : `${r.rate}%`}</td>
+              <td className={`${num} ${r.rate === null ? "text-[#F4EFE6]/80" : ""}`}>{r.rate === null ? "—" : `${r.rate}%`}</td>
             </tr>
           ))}
         </tbody>

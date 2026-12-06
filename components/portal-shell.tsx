@@ -4,8 +4,10 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LogOut, Menu, X, type LucideIcon } from "lucide-react"
+import { LogOut, Menu, MessageSquareWarning, X, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import Feedback from "@/components/feedback"
+import { SidebarToggle, useSidebarCollapsed } from "@/components/sidebar-collapse"
 import "@/app/admin/admin-noir.css"
 
 export interface PortalNavItem {
@@ -23,35 +25,45 @@ export interface PortalNavItem {
 
 /**
  * The dark sidebar layout of the admin panel and the venue portal: a glass rail on desktop, a header
- * with a menu sheet on phones. The first nav item is the portal's home and only matches itself.
+ * with a menu sheet on phones. The first nav item is the portal's home and only matches itself. On
+ * desktop the rail folds down to its icons and the M-. `feedback` adds "Complaint or suggestion" to the
+ * bottom of the menu (not for the admin, who is the one reading them).
  */
 export default function PortalShell({
   label,
   nav,
   user,
   signOutTo = "/login",
+  feedback = false,
+  clear = false,
   children,
 }: {
   label: string
   nav: PortalNavItem[]
   user: { name: string; email: string }
   signOutTo?: string
+  feedback?: boolean
+  /** Larger, brighter type throughout (the artist portal's .artist-clear), for people reading on a phone in a dim room. */
+  clear?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed()
   useEffect(() => setOpen(false), [pathname])
   const home = nav[0]?.href ?? "/"
   const on = (href: string) => pathname === href || (href !== home && pathname.startsWith(href + "/"))
   const isActive = (item: PortalNavItem) => on(item.href) || Boolean(item.tabs?.some((t) => on(t.href)))
   const tabs = nav.find(isActive)?.tabs
+  const dim = clear ? "text-[#F4EFE6]/85" : "text-[#F4EFE6]/65"
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" })
     window.location.href = signOutTo
   }
 
-  const links = (
+  // `mini` is the folded desktop rail: icons only, names as tooltips, badges as a dot.
+  const links = (mini: boolean) => (
     <nav className="flex flex-col gap-1">
       {nav.map((item) => {
         const { href, label, icon: Icon, badge } = item
@@ -61,60 +73,107 @@ export default function PortalShell({
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
+            aria-label={mini ? (badge ? `${label} (${badge})` : label) : undefined}
+            title={mini ? label : undefined}
             className={cn(
-              "micro flex items-center gap-3 rounded-full px-4 py-3 text-[10px]! transition",
-              active ? "bg-[#F4EFE6] text-[#14100a]" : "text-[#F4EFE6]/65 hover:bg-white/[0.06] hover:text-white",
+              cn("micro relative flex items-center rounded-full transition", clear ? "text-[12.5px]!" : "text-[10px]!"),
+              mini ? "h-11 w-11 justify-center" : "gap-3 px-4 py-3",
+              active ? "bg-[#F4EFE6] text-[#14100a]" : cn(dim, "hover:bg-white/[0.06] hover:text-white"),
             )}
           >
             <Icon className="h-4 w-4 shrink-0" />
-            <span className="flex-1">{label}</span>
-            {badge && (
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-[8.5px]!",
-                  active ? "bg-[#14100a] text-[#F4EFE6]" : "bg-[#D92323] text-[#F4EFE6]",
-                )}
-              >
-                {badge}
-              </span>
-            )}
+            {!mini && <span className="flex-1">{label}</span>}
+            {badge &&
+              (mini ? (
+                <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[#0b0a0e] bg-[#D92323]" />
+              ) : (
+                <span
+                  className={cn(
+                    cn("rounded-full px-2 py-0.5", clear ? "text-[11.5px]!" : "text-[8.5px]!"),
+                    active ? "bg-[#14100a] text-[#F4EFE6]" : "bg-[#D92323] text-[#F4EFE6]",
+                  )}
+                >
+                  {badge}
+                </span>
+              ))}
           </Link>
         )
       })}
     </nav>
   )
 
-  const footer = (
-    <div className="border-t border-white/10 pt-4">
-      <p className="truncate text-xs text-[#F4EFE6]">{user.name}</p>
-      <p className="truncate text-[11px] text-[#F4EFE6]/45">{user.email}</p>
-      <button onClick={logout} className="micro mt-3 flex items-center gap-2 text-[#F4EFE6]/60 transition hover:text-white">
-        <LogOut className="h-3.5 w-3.5" /> Sign out
+  const footer = (mini: boolean) => (
+    <div className={cn("border-t border-white/10 pt-4", mini && "flex flex-col items-center gap-1")}>
+      {!mini && (
+        <>
+          <p className={cn("truncate text-[#F4EFE6]", clear ? "text-[15px] font-semibold" : "text-xs")}>{user.name}</p>
+          <p className={cn("truncate", clear ? "text-[13px] text-[#F4EFE6]/75" : "text-[11px] text-[#F4EFE6]/45")}>{user.email}</p>
+        </>
+      )}
+      {feedback && (
+        <Feedback>
+          {(show) => (
+            <button
+              type="button"
+              onClick={show}
+              aria-label={mini ? "Complaint or suggestion" : undefined}
+              title={mini ? "Complaint or suggestion" : undefined}
+              className={cn(
+                cn("micro flex items-center transition hover:text-white", clear ? "text-[#F4EFE6]/85" : "text-[#F4EFE6]/60"),
+                mini ? "h-11 w-11 justify-center rounded-full hover:bg-white/[0.06]" : "mt-3 gap-2 text-left",
+              )}
+            >
+              <MessageSquareWarning className={mini ? "h-4 w-4" : "h-3.5 w-3.5 shrink-0"} />
+              {!mini && "Complaint or suggestion"}
+            </button>
+          )}
+        </Feedback>
+      )}
+      <button
+        type="button"
+        onClick={logout}
+        aria-label={mini ? "Sign out" : undefined}
+        title={mini ? "Sign out" : undefined}
+        className={cn(
+          cn("micro flex items-center transition hover:text-white", clear ? "text-[#F4EFE6]/85" : "text-[#F4EFE6]/60"),
+          mini ? "h-11 w-11 justify-center rounded-full hover:bg-white/[0.06]" : "mt-3 gap-2",
+        )}
+      >
+        <LogOut className={mini ? "h-4 w-4" : "h-3.5 w-3.5"} />
+        {!mini && "Sign out"}
       </button>
     </div>
   )
 
-  const brand = (
-    <Link href={home} className="block">
+  const brand = (mini: boolean) => (
+    <Link href={home} className="block" aria-label={mini ? label : undefined} title={mini ? label : undefined}>
       <span className="title-x block text-[26px]">M-</span>
-      <span className="micro mt-1 block text-[#F4EFE6]/50">{label}</span>
+      {!mini && <span className={cn("micro mt-1 block", clear ? "text-[#F4EFE6]/75" : "text-[#F4EFE6]/50")}>{label}</span>}
     </Link>
   )
 
   return (
-    <div className="admin-noir">
+    <div className={cn("admin-noir", clear && "artist-clear")}>
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col justify-between gap-8 glass-bar p-6 lg:flex">
-        <div className="space-y-8">
-          {brand}
-          {links}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden flex-col justify-between gap-8 overflow-y-auto glass-bar lg:flex",
+          collapsed ? "w-[76px] items-center px-3 py-6" : "w-60 p-6",
+        )}
+      >
+        <div className={cn("space-y-8", collapsed && "flex flex-col items-center")}>
+          <div className={cn("flex", collapsed ? "flex-col items-center gap-4" : "items-start justify-between gap-2")}>
+            {brand(collapsed)}
+            <SidebarToggle collapsed={collapsed} onToggle={toggleCollapsed} className={collapsed ? undefined : "-mr-2 -mt-1"} />
+          </div>
+          {links(collapsed)}
         </div>
-        {footer}
+        {footer(collapsed)}
       </aside>
 
       {/* Phone / tablet header */}
       <header className="sticky top-0 z-30 flex items-center justify-between glass-bar px-5 py-4 sm:px-8 lg:hidden">
-        {brand}
+        {brand(false)}
         <button
           onClick={() => setOpen((o) => !o)}
           aria-label={open ? "Close menu" : "Open menu"}
@@ -125,12 +184,12 @@ export default function PortalShell({
       </header>
       {open && (
         <div className="fixed inset-x-0 bottom-0 top-[73px] z-20 flex flex-col justify-between gap-6 overflow-y-auto glass-thick rounded-none px-5 py-6 sm:px-8 lg:hidden">
-          {links}
-          {footer}
+          {links(false)}
+          {footer(false)}
         </div>
       )}
 
-      <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">
+      <main className={cn("min-w-0 px-5 py-8 sm:px-8 lg:px-10 lg:py-10", collapsed ? "lg:ml-[76px]" : "lg:ml-60")}>
         {tabs && (
           <nav aria-label="In this section" className="-mx-1 mb-8 flex gap-1 overflow-x-auto px-1 pb-1">
             {tabs.map((t) => (

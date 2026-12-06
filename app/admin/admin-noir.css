@@ -25,6 +25,13 @@
   background: #070709;
 }
 
+/* Body type in the portals: the full Figtree (regular for reading, real bold for emphasis) in place of
+   the public site's Light-only file. Set on body so dialogs, which render outside the shell, get it too. */
+:root:has(.admin-noir) body {
+  --font-figtree: var(--font-figtree-full);
+  font-weight: 400;
+}
+
 .admin-noir {
   min-height: 100dvh;
   color: #f4efe6;

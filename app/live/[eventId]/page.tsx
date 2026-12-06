@@ -1508,7 +1508,7 @@ export default function AudienceLiveGigPage({
                     {[
                       ["01", "You name", "three songs"],
                       ["02", "The artist", "picks one"],
-                      ["03", "Pay what", "you like"],
+                      ["03", "Tip only", "if you like"],
                     ].map(([n, a, b]) => (
                       <li key={n} className="micro min-w-0 leading-[1.5]">
                         <span className="block text-[#F4EFE6]/40">{n}</span>
@@ -1519,8 +1519,8 @@ export default function AudienceLiveGigPage({
                   </ol>
                   <p className="fine mt-4 text-[12.5px]!">
                     Name three songs and <span className="text-[#F4EFE6]">{event.artist_name || "the artist"}</span> will
-                    pick the one they can play best. If you&apos;d like, pay them whatever you wish to keep them going.
-                    It&apos;s completely up to you.
+                    pick the one they can play best. The dedication is free. If you&apos;d like, you can tip them
+                    afterwards; it&apos;s completely up to you.
                   </p>
                 </>
               )}
@@ -1603,8 +1603,8 @@ export default function AudienceLiveGigPage({
 
                         {payable && !paid && !payable.payment_reported && (
                           <div className="mt-3 rounded-2xl border border-[#F4EFE6]/10 bg-[#F4EFE6]/[0.03] p-4">
-                            <p className="micro text-[#F4EFE6]/55">Optional · Pay the artist</p>
-                            <p className="fine mt-1.5 text-[12px]!">Pay whatever you like to keep them motivated, or skip it.</p>
+                            <p className="micro text-[#F4EFE6]/55">Optional · Tip the artist</p>
+                            <p className="fine mt-1.5 text-[12px]!">Your dedication is already in. Tip whatever you like, or skip this.</p>
                             <div className="mt-1 grid grid-cols-2 gap-4">
                               <label className="flex min-w-0 items-baseline gap-1.5 border-b border-[#F4EFE6]/20 focus-within:border-[#F4EFE6]">
                                 <span className="text-[14px] text-[#F4EFE6]/60">₹</span>

@@ -9,6 +9,7 @@ export interface AdminMenuCounts {
   kyc: number
   invoices: number
   refunds: number
+  feedback: number
 }
 
 const count = (n: number) => (n ? String(n) : null)
@@ -50,7 +51,16 @@ export default function AdminShell({
         { href: "/admin/coupons", label: "Coupons" },
       ],
     },
-    { href: "/admin/inquiries", label: "Enquiries", icon: Inbox },
+    {
+      href: "/admin/inquiries",
+      label: "Enquiries",
+      icon: Inbox,
+      badge: count(counts.feedback),
+      tabs: [
+        { href: "/admin/inquiries", label: "Enquiries" },
+        { href: "/admin/feedback", label: "Complaints & suggestions", badge: count(counts.feedback) },
+      ],
+    },
     { href: "/admin/settings", label: "Settings", icon: Settings },
   ]
   return (

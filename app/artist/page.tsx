@@ -11,6 +11,7 @@ import {
   GripVertical,
   LogOut,
   Menu,
+  MessageSquareWarning,
   Music,
   Play,
   Plus,
@@ -46,16 +47,32 @@ import { InstagramStep } from "./instagram-step"
 import { DirectionsLink, GigCalendar } from "./gig-calendar"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 import { Button, buttonClass } from "@/components/button"
+import Feedback from "@/components/feedback"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { SidebarToggle, useSidebarCollapsed } from "@/components/sidebar-collapse"
 
 type View = "tonight" | "playlists" | "shows" | "bookings" | "money" | "account"
 
 /** How long one song fades into the next when the artist moves on mid-song. */
 const CROSSFADE_SECONDS = 5
 const KYC_LATER_KEY = "muse:kyc-later"
+// The public site, for links that leave the portal when it runs on its own host (artist.muse-ing.in).
+const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
 
 const rupees = (n: unknown) => `₹${Number(n || 0).toLocaleString("en-IN")}`
 const requester = (s: any) => (s?.source_type === "artist_playlist" ? null : s?.requester_name || null)
 const isVip = (s: any) => s?.dedication_payment_status === "paid" || Boolean(s?.wants_dedication)
+/**
+ * The dedication on a song, if it has one: who it is for and what to say. Paying is optional for the
+ * audience, so a dedication is shown the same whether or not money came with it; `paid` only adds a thank-you tag.
+ */
+const dedicationOf = (s: any) => {
+  const paid = s?.dedication_payment_status === "paid"
+  const to = String(s?.dedicated_to || "").trim()
+  const message = String(s?.dedication_message || "").trim()
+  if (!paid && !to && !message && !s?.wants_dedication) return null
+  return { paid, to, message, amount: Number(s?.dedication_paid_amount) || 0 }
+}
 const videoIdOf = (s: any) => s?.youtube_video_id || extractYouTubeId(s?.youtube_url) || ""
 const thumb = (s: any) => {
   const id = videoIdOf(s)
@@ -129,11 +146,31 @@ function Tag({ children, tone = "line" }: { children: React.ReactNode; tone?: "l
   )
 }
 
+/** Shown only when someone chose to pay with their dedication. Nothing is shown when they didn't: it's optional. */
+function PaidTag({ song }: { song: any }) {
+  const d = dedicationOf(song)
+  if (!d?.paid) return null
+  return <Tag tone="cream">{d.amount ? `${rupees(d.amount)} paid` : "Paid"}</Tag>
+}
+
+/** Who a dedication is for and what to say, written to be read out from the stage. */
+function DedicationNote({ song, className }: { song: any; className?: string }) {
+  const d = dedicationOf(song)
+  if (!d) return null
+  return (
+    <p className={cn("text-[15px] leading-snug text-[#F4EFE6]", className)}>
+      <span className="font-bold">Dedication{d.to ? ` for ${d.to}` : ""}</span>
+      {d.message && <span className="text-[#F4EFE6]/90">: “{d.message}”</span>}
+    </p>
+  )
+}
+
 /** One song in tonight's running order. The grip drags it; the play button sends it to the stage. */
 function SongRow({
   song,
   slot,
   onStage,
+  next = false,
   draggable,
   onPlay,
   onDone,
@@ -142,6 +179,8 @@ function SongRow({
   song: any
   slot?: number
   onStage: boolean
+  /** The song the Next button goes to. */
+  next?: boolean
   draggable: boolean
   onPlay: () => void
   onDone: () => void
@@ -168,14 +207,16 @@ function SongRow({
       <span className="micro hidden w-5 shrink-0 text-center text-[#F4EFE6]/68 sm:inline">{slot ?? ""}</span>
       <Thumb song={song} />
       <div className="min-w-0 flex-1">
-        <p className={cn("truncate text-[16px] font-medium", played && "text-[#F4EFE6]/68 line-through")}>{song.song_title}</p>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-          {isVip(song) && <Tag tone="cream">₹50</Tag>}
-          {Number(song.upvotes) > 0 && <Tag>♥ {song.upvotes}</Tag>}
-          <span className="truncate text-[14px] text-[#F4EFE6]/75">
-            {requester(song) ? `for ${requester(song)}` : song.original_artist}
-          </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className={cn("truncate text-[16px] font-semibold", played && "text-[#F4EFE6]/68 line-through")}>{song.song_title}</p>
+          {next && !onStage && <Tag tone="cream">Next</Tag>}
         </div>
+        {/* One quiet line: who asked (or who sings it), then the hearts. No row of pills. */}
+        <p className="mt-0.5 truncate text-[14px] text-[#F4EFE6]/75">
+          {[requester(song) ? `Asked by ${requester(song)}` : song.original_artist, Number(song.upvotes) > 0 && `♥ ${song.upvotes}`]
+            .filter(Boolean)
+            .join("  ·  ")}
+        </p>
       </div>
       {onStage ? (
         <Tag tone="red">On stage</Tag>
@@ -215,15 +256,28 @@ function SongRow({
     </>
   )
 
-  const cls = cn(
-    "flex items-center gap-2.5 rounded-2xl px-2 py-2 sm:gap-3",
-    onStage ? "bg-[#D92323]/12 ring-1 ring-[#D92323]/50" : "hover:bg-white/[0.04]",
+  const cls = cn("rounded-2xl px-2 py-2.5", onStage ? "bg-[#D92323]/12 ring-1 ring-[#D92323]/50" : "hover:bg-white/[0.04]")
+  const ded = dedicationOf(song)
+  const inner = (
+    <>
+      <div className="flex items-center gap-2.5 sm:gap-3">{body}</div>
+      {/* The dedication gets its own block under the song, lined up with the title, so it reads as a note. */}
+      {ded && (
+        <div className="ml-[3.125rem] mt-2 border-l-2 border-[#F4EFE6]/45 pl-3 sm:ml-[7.25rem]">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="micro text-[#F4EFE6]/85">Dedication{ded.to ? ` · for ${ded.to}` : ""}</p>
+            <PaidTag song={song} />
+          </div>
+          {ded.message && <p className="mt-1 text-[15px] leading-snug text-[#F4EFE6]">“{ded.message}”</p>}
+        </div>
+      )}
+    </>
   )
 
-  if (!draggable) return <div className={cls}>{body}</div>
+  if (!draggable) return <div className={cls}>{inner}</div>
   return (
     <Reorder.Item as="div" value={song} id={song.id} dragListener={false} dragControls={controls} className={cn(cls, "bg-[#0f0d12]/0")}>
-      {body}
+      {inner}
     </Reorder.Item>
   )
 }
@@ -254,6 +308,7 @@ export default function ArtistDashboardPage() {
   const [view, setView] = useState<View>("tonight")
   const [linkCopied, setLinkCopied] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed()
   // Verification can wait: "Do this later" skips the onboarding step, and this browser remembers it, so the
   // artist isn't asked again on every visit. The Money page keeps the form and the reminder.
   const [kycLater, setKycLater] = useState(false)
@@ -275,6 +330,12 @@ export default function ArtistDashboardPage() {
   const [muted, setMuted] = useState(false)
   const [ledOpen, setLedOpen] = useState(false)
   const [doneToast, setDoneToast] = useState<{ id: string; title: string } | null>(null)
+  // Money that just came in (a tip, or a payment with a dedication), cheered for a few seconds.
+  const [moneyToasts, setMoneyToasts] = useState<{ id: string; amount: number; from: string; what: string }[]>([])
+  const seenTx = useRef<Set<string> | null>(null)
+  // The dedication to read out before the song on stage: a pop-up the artist has to answer, so it isn't missed.
+  const [callout, setCallout] = useState<any>(null)
+  const [calledOut, setCalledOut] = useState<Set<string>>(() => new Set())
 
   // Video search
   const [ytQuery, setYtQuery] = useState("")
@@ -409,6 +470,9 @@ export default function ArtistDashboardPage() {
     setVideoId(vid)
     setPlaying(Boolean(vid))
     setYtResults(null)
+    // Someone is waiting to hear their name: ask for the call-out before anything else, once per song.
+    const d = dedicationOf(song)
+    if (song?.id && d && (d.to || d.message) && !calledOut.has(song.id)) setCallout(song)
     if (vid) broadcast(vid, song)
     await patch({ action: "set_now_playing", request_id: song.id })
     fetchDashboard()
@@ -595,7 +659,8 @@ export default function ArtistDashboardPage() {
   } = data || {}
 
   // Their public booking page, and enquiries from the last week (the Bookings badge)
-  const bookingUrl = artist?.slug ? `${typeof window === "undefined" ? "" : window.location.origin}/artists/${artist.slug}` : ""
+  // Always the public site's address: on artist.muse-ing.in the portal's own origin isn't where their page lives.
+  const bookingUrl = artist?.slug ? `${SITE || (typeof window === "undefined" ? "" : window.location.origin)}/artists/${artist.slug}` : ""
   const isNewEnquiry = (q: any) => Date.now() - new Date(q.created_at).getTime() < 7 * 86400000
   const recentEnquiries = enquiries.filter(isNewEnquiry).length
   // Enquiries whose event date hasn't passed (ones with no date yet count as still to come)
@@ -616,12 +681,13 @@ export default function ArtistDashboardPage() {
   // Requests the artist accepted that aren't already on the setlist
   const crowdPicks = [...priorityDedications, ...upvotedQueue.filter((s: any) => !priorityDedications.some((p: any) => p.id === s.id))]
 
-  const queue = [...crowdPicks.filter(isVip), ...setlist, ...crowdPicks.filter((s: any) => !isVip(s))].filter(
-    (s: any, i: number, all: any[]) => all.findIndex((x) => x.id === s.id) === i,
-  )
+  // What the room asked for and the artist accepted goes ahead of the setlist, paid dedications first.
+  const accepted = [...crowdPicks.filter(isVip), ...crowdPicks.filter((s: any) => !isVip(s))]
+  const queue = [...accepted, ...setlist].filter((s: any, i: number, all: any[]) => all.findIndex((x) => x.id === s.id) === i)
   const activeIdx = queue.findIndex((s: any) => s.id === activeSong?.id)
   const isNext = (s: any) => s.status !== "played" && s.id !== activeSong?.id
-  const nextSong = queue.slice(activeIdx + 1).find(isNext) || queue.find(isNext) || null
+  // An accepted request is always the next song, so Next fades straight into it. Otherwise carry on down the setlist.
+  const nextSong = accepted.find(isNext) || queue.slice(activeIdx + 1).find(isNext) || queue.find(isNext) || null
 
   // Put something on the stage card on first load (never autoplays)
   useEffect(() => {
@@ -648,6 +714,29 @@ export default function ArtistDashboardPage() {
     }
     playSong(nextSong)
   }
+
+  // Cheer each tip or dedication payment the first time a poll brings it in. The first load only records
+  // what is already there, so opening the page never replays old money.
+  useEffect(() => {
+    const list: any[] = data?.transactions
+    if (!list) return
+    if (!seenTx.current) {
+      seenTx.current = new Set(list.map((t) => t.id))
+      return
+    }
+    const fresh = list.filter((t) => !seenTx.current!.has(t.id))
+    if (!fresh.length) return
+    fresh.forEach((t) => seenTx.current!.add(t.id))
+    const toasts = fresh.map((t) => ({
+      id: String(t.id),
+      amount: Number(t.amount || 0),
+      from: String(t.payer_name || "").trim() || "Someone in the room",
+      what: t.type === "tip" ? "tip" : t.song_title ? `for “${t.song_title}”` : "with a dedication",
+    }))
+    setMoneyToasts((cur) => [...cur, ...toasts].slice(-4))
+    const ids = new Set(toasts.map((t) => t.id))
+    setTimeout(() => setMoneyToasts((cur) => cur.filter((t) => !ids.has(t.id))), 8000)
+  }, [data?.transactions])
 
   const pendingTx = transactions.filter((t: any) => t.status === "pending")
   const paidTx = transactions.filter((t: any) => t.status === "paid")
@@ -802,38 +891,50 @@ export default function ArtistDashboardPage() {
     { id: "account", label: "Account", icon: UserCheck, badge: kycState?.tone === "fix" ? "!" : undefined, alert: true },
   ]
 
-  const navLinks = (
+  // `mini` is the folded desktop rail: icons only, names as tooltips, badges as a dot.
+  const navLinks = (mini: boolean) => (
     <nav className="flex flex-col gap-1">
       {nav.map(({ id, label, icon: Icon, badge, alert }) => (
         <button
           key={id}
           type="button"
           onClick={() => setView(id)}
+          aria-label={mini ? (badge ? `${label} (${badge})` : label) : undefined}
+          title={mini ? label : undefined}
           className={cn(
-            "micro flex items-center gap-3 rounded-full px-4 py-3 text-[12.5px]! transition",
+            "micro relative flex items-center rounded-full text-[12.5px]! transition",
+            mini ? "h-12 w-12 justify-center" : "gap-3 px-4 py-3",
             view === id ? "bg-[#F4EFE6] text-[#14100a]" : "text-[#F4EFE6]/85 hover:bg-white/[0.06] hover:text-white",
           )}
         >
-          <Icon className="h-4 w-4 shrink-0" />
-          <span className="flex-1 text-left">{label}</span>
-          {badge && (
-            <span
-              className={cn(
-                "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11.5px]",
-                alert ? "bg-[#D92323] text-white" : view === id ? "bg-[#14100a] text-[#F4EFE6]" : "bg-[#F4EFE6]/15 text-[#F4EFE6]",
-              )}
-            >
-              {badge}
-            </span>
-          )}
+          <Icon className={mini ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"} />
+          {!mini && <span className="flex-1 text-left">{label}</span>}
+          {badge &&
+            (mini ? (
+              <span
+                className={cn(
+                  "absolute right-1.5 top-1.5 h-3 w-3 rounded-full border-2 border-[#0b0a0e]",
+                  alert ? "bg-[#D92323]" : "bg-[#F4EFE6]",
+                )}
+              />
+            ) : (
+              <span
+                className={cn(
+                  "flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11.5px]",
+                  alert ? "bg-[#D92323] text-white" : view === id ? "bg-[#14100a] text-[#F4EFE6]" : "bg-[#F4EFE6]/15 text-[#F4EFE6]",
+                )}
+              >
+                {badge}
+              </span>
+            ))}
         </button>
       ))}
     </nav>
   )
 
-  const stageTools = activeGig && (
-    <div className="space-y-1">
-      <p className="micro px-4 pb-1 text-[#F4EFE6]/68">Screens</p>
+  const stageTools = (mini: boolean) => activeGig && (
+    <div className={cn("space-y-1", mini && "border-t border-white/10 pt-4")}>
+      {!mini && <p className="micro px-4 pb-1 text-[#F4EFE6]/68">Screens</p>}
       {[
         { label: ledOpen ? "LED screen on" : "Open LED screen", icon: Tv, onClick: openLedScreen },
         { label: "Table QR", icon: QrCode, onClick: () => setQrOpen(true) },
@@ -842,31 +943,70 @@ export default function ArtistDashboardPage() {
           key={label}
           type="button"
           onClick={onClick}
-          className="micro flex w-full items-center gap-3 rounded-full px-4 text-left py-2.5 text-[12.5px]! text-[#F4EFE6]/85 transition hover:bg-white/[0.06] hover:text-white"
+          aria-label={mini ? label : undefined}
+          title={mini ? label : undefined}
+          className={cn(
+            "micro flex items-center rounded-full text-[12.5px]! text-[#F4EFE6]/85 transition hover:bg-white/[0.06] hover:text-white",
+            mini ? "h-12 w-12 justify-center" : "w-full gap-3 px-4 py-2.5 text-left",
+          )}
         >
-          <Icon className="h-4 w-4" /> {label}
+          <Icon className={mini ? "h-5 w-5" : "h-4 w-4"} /> {!mini && label}
         </button>
       ))}
       <a
         href={`/live/${activeGig.id}`}
         target="_blank"
         rel="noreferrer"
-        className="micro flex items-center gap-3 rounded-full px-4 py-2.5 text-[12.5px]! text-[#F4EFE6]/85 transition hover:bg-white/[0.06] hover:text-white"
+        aria-label={mini ? "Audience view" : undefined}
+        title={mini ? "Audience view" : undefined}
+        className={cn(
+          "micro flex items-center rounded-full text-[12.5px]! text-[#F4EFE6]/85 transition hover:bg-white/[0.06] hover:text-white",
+          mini ? "h-12 w-12 justify-center" : "gap-3 px-4 py-2.5",
+        )}
       >
-        <ExternalLink className="h-4 w-4" /> Audience view
+        <ExternalLink className={mini ? "h-5 w-5" : "h-4 w-4"} /> {!mini && "Audience view"}
       </a>
     </div>
   )
 
-  const footer = (
-    <div className="border-t border-white/10 pt-4">
-      <p className="truncate text-xs text-[#F4EFE6]">{artist?.name}</p>
-      <p className="truncate text-[13px] text-[#F4EFE6]/72">{artist?.email}</p>
-      <div className="mt-3 flex items-center gap-4">
-        <button type="button" onClick={logout} className="micro flex items-center gap-2 whitespace-nowrap text-[#F4EFE6]/82 transition hover:text-white">
-          <LogOut className="h-3.5 w-3.5" /> Sign out
-        </button>
-      </div>
+  const footer = (mini: boolean) => (
+    <div className={cn("border-t border-white/10 pt-4", mini && "flex flex-col items-center gap-1")}>
+      {!mini && (
+        <>
+          <p className="truncate text-xs text-[#F4EFE6]">{artist?.name}</p>
+          <p className="truncate text-[13px] text-[#F4EFE6]/72">{artist?.email}</p>
+        </>
+      )}
+      <Feedback>
+        {(show) => (
+          <button
+            type="button"
+            onClick={show}
+            aria-label={mini ? "Complaint or suggestion" : undefined}
+            title={mini ? "Complaint or suggestion" : undefined}
+            className={cn(
+              "micro flex items-center text-[#F4EFE6]/82 transition hover:text-white",
+              mini ? "h-12 w-12 justify-center rounded-full hover:bg-white/[0.06]" : "mt-3 gap-2 text-left",
+            )}
+          >
+            <MessageSquareWarning className={mini ? "h-5 w-5" : "h-3.5 w-3.5 shrink-0"} />
+            {!mini && "Complaint or suggestion"}
+          </button>
+        )}
+      </Feedback>
+      <button
+        type="button"
+        onClick={logout}
+        aria-label={mini ? "Sign out" : undefined}
+        title={mini ? "Sign out" : undefined}
+        className={cn(
+          "micro flex items-center whitespace-nowrap text-[#F4EFE6]/82 transition hover:text-white",
+          mini ? "h-12 w-12 justify-center rounded-full hover:bg-white/[0.06]" : "mt-3 gap-2",
+        )}
+      >
+        <LogOut className={mini ? "h-5 w-5" : "h-3.5 w-3.5"} />
+        {!mini && "Sign out"}
+      </button>
     </div>
   )
 
@@ -885,10 +1025,10 @@ export default function ArtistDashboardPage() {
     setProfileOpen(true)
   }
 
-  const brand = (
-    <Link href="/" className="block">
+  const brand = (mini: boolean) => (
+    <Link href="/" className="block" aria-label={mini ? "Muse-ing" : undefined}>
       <span className="title-x block text-[26px]">M-</span>
-      <span className="micro mt-1 block text-[#F4EFE6]/75">Artist</span>
+      {!mini && <span className="micro mt-1 block text-[#F4EFE6]/75">Artist</span>}
     </Link>
   )
 
@@ -949,12 +1089,31 @@ export default function ArtistDashboardPage() {
           ? [activeSong.original_artist, requester(activeSong) && `for ${requester(activeSong)}`].filter(Boolean).join(" · ") || "Setlist"
           : "Hit play on any song below."}
       </p>
+      {activeSong && dedicationOf(activeSong) && (
+        <div className="mt-4 rounded-2xl border border-[#F4EFE6]/35 bg-[#F4EFE6]/[0.07] px-4 py-3">
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+            <DedicationNote song={activeSong} className="min-w-0 flex-1 text-[17px]!" />
+            <PaidTag song={activeSong} />
+          </div>
+          {calledOut.has(activeSong.id) ? (
+            <p className="micro mt-3 flex items-center gap-1.5 text-[#F4EFE6]/85">
+              <Check className="h-3.5 w-3.5" /> Called out
+            </p>
+          ) : (
+            <Button size="sm" type="button" className="mt-3" onClick={() => setCalledOut((cur) => new Set(cur).add(activeSong.id))}>
+              <Check className="h-3.5 w-3.5" /> Okay, called it out
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="relative mt-5 aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-black">
         {/* Always mounted, so the song playing can fade into the next one. */}
         <CrossfadePlayer
           videoId={videoId}
           playing={playing}
+          // The music waits while the dedication pop-up is up, and starts when the artist answers it.
+          paused={Boolean(callout)}
           muted={muted}
           fadeSeconds={CROSSFADE_SECONDS}
           title={activeSong?.song_title || "Karaoke video"}
@@ -1064,43 +1223,63 @@ export default function ArtistDashboardPage() {
     </Panel>
   )
 
+  const hasRequests = waitingRequests.length > 0
   const requests = (
     <Panel
-      title="Requests"
-      meta={<span className="micro text-[#F4EFE6]/72">{waitingRequests.length ? `${waitingRequests.length} waiting` : "All clear"}</span>}
+      title="Requests from the room"
+      // Lit up while someone is waiting on an answer, so it can't be missed from across the stage.
+      className={cn(hasRequests && "border-[#D92323]! ring-2 ring-[#D92323]/45 shadow-[0_0_60px_-12px_rgba(217,35,35,0.75)]!")}
+      meta={
+        hasRequests ? (
+          <span className="micro flex items-center gap-2 rounded-full bg-[#D92323] px-3 py-1.5 text-white">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+            </span>
+            {waitingRequests.length} waiting
+          </span>
+        ) : (
+          <span className="micro text-[#F4EFE6]/72">All clear</span>
+        )
+      }
     >
-      {!waitingRequests.length ? (
+      {!hasRequests ? (
         <p className="fine text-[15px]!">No requests waiting. New ones from the room show up here.</p>
       ) : (
         <ul className="space-y-3">
           {waitingRequests.map((batch: any) => {
             const songs = (batch.songs || []).filter((s: any) => s.status === "pending_artist")
-            const paid = Boolean(batch.wants_dedication)
+            // The dedication is the same for every song in the request; read it off whichever carries it.
+            const withNote = songs.find((s: any) => dedicationOf(s)?.paid) || songs.find(dedicationOf) || null
             return (
-              <li key={batch.id} className={cn("rounded-2xl border p-3.5", paid ? "border-[#F4EFE6]/45 bg-[#F4EFE6]/[0.05]" : "border-white/[0.08]")}>
+              <li
+                key={batch.id}
+                className={cn("rounded-2xl border p-3.5", withNote ? "border-[#F4EFE6]/55 bg-[#F4EFE6]/[0.07]" : "border-white/[0.14] bg-white/[0.03]")}
+              >
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[15px] font-medium">{batch.requester_name || "Someone in the room"}</span>
-                    {paid && <Tag tone="cream">₹50 dedication</Tag>}
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="truncate text-[16px] font-bold">{batch.requester_name || "Someone in the room"}</span>
+                    {withNote && <PaidTag song={withNote} />}
                   </div>
                   <button type="button" onClick={() => passBatch(batch.id)} className="micro shrink-0 text-[#F4EFE6]/72 hover:text-[#ff7a7a]">
                     Pass
                   </button>
                 </div>
-                {songs.length > 1 && <p className="fine mb-1.5">Pick one</p>}
-                <ul className="space-y-1">
+                {withNote && <DedicationNote song={withNote} className="mb-3" />}
+                {songs.length > 1 && <p className="fine mb-1.5">Pick one. It goes on as your next song.</p>}
+                <ul className="space-y-1.5">
                   {songs.map((s: any) => (
                     <li key={s.id} className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => acceptSong(s.id)}
-                        className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/[0.08] px-3 py-2 text-left transition hover:border-[#F4EFE6]/60 hover:bg-white/[0.04]"
+                        className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/[0.14] px-3 py-2 text-left transition hover:border-[#F4EFE6]/60 hover:bg-white/[0.04]"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15.5px]">{s.song_title}</span>
-                          {s.original_artist && <span className="block truncate text-[13.5px] text-[#F4EFE6]/72">{s.original_artist}</span>}
+                          <span className="block truncate text-[16px] font-semibold">{s.song_title}</span>
+                          {s.original_artist && <span className="block truncate text-[14px] text-[#F4EFE6]/80">{s.original_artist}</span>}
                         </span>
-                        <span className="micro flex items-center gap-1 text-[#F4EFE6]/75 group-hover:text-white">
+                        <span className="micro flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#F4EFE6] px-3 text-[#14100a] group-hover:bg-white">
                           <Plus className="h-3.5 w-3.5" /> Accept
                         </span>
                       </button>
@@ -1192,17 +1371,20 @@ export default function ArtistDashboardPage() {
 
       {crowdPicks.length > 0 && (
         <div className="mb-4">
-          <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Accepted from the room</p>
-          {crowdPicks.map((s: any) => (
+          <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Up next · accepted from the room</p>
+          <div className="divide-y divide-white/[0.07]">
+          {accepted.map((s: any) => (
             <SongRow
               key={s.id}
               song={s}
+              next={s.id === nextSong?.id}
               onStage={Boolean(onStage && s.id === activeSong?.id)}
               draggable={false}
               onPlay={() => playSong(s)}
               onDone={() => markPlayed(s.id)}
             />
           ))}
+          </div>
         </div>
       )}
 
@@ -1217,6 +1399,7 @@ export default function ArtistDashboardPage() {
                 key={s.id}
                 song={s}
                 slot={i + 1}
+                next={s.id === nextSong?.id}
                 onStage={Boolean(onStage && s.id === activeSong?.id)}
                 draggable
                 onPlay={() => playSong(s)}
@@ -1708,17 +1891,25 @@ export default function ArtistDashboardPage() {
 
   return (
     <div className="admin-noir artist-clear">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col justify-between gap-8 overflow-y-auto glass-bar p-6 lg:flex">
-        <div className="space-y-8">
-          {brand}
-          {navLinks}
-          {stageTools}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden flex-col justify-between gap-8 overflow-y-auto glass-bar lg:flex",
+          collapsed ? "w-[76px] items-center px-3 py-6" : "w-60 p-6",
+        )}
+      >
+        <div className={cn("space-y-8", collapsed && "flex flex-col items-center")}>
+          <div className={cn("flex", collapsed ? "flex-col items-center gap-4" : "items-start justify-between gap-2")}>
+            {brand(collapsed)}
+            <SidebarToggle collapsed={collapsed} onToggle={toggleCollapsed} className={collapsed ? undefined : "-mr-2 -mt-1"} />
+          </div>
+          {navLinks(collapsed)}
+          {stageTools(collapsed)}
         </div>
-        {footer}
+        {footer(collapsed)}
       </aside>
 
       <header className="sticky top-0 z-30 flex items-center justify-between glass-bar px-5 py-4 sm:px-8 lg:hidden">
-        {brand}
+        {brand(false)}
         <button
           type="button"
           onClick={() => setMenuOpen((o) => !o)}
@@ -1734,14 +1925,79 @@ export default function ArtistDashboardPage() {
       {menuOpen && (
         <div className="fixed inset-x-0 bottom-0 top-[73px] z-20 flex flex-col justify-between gap-6 overflow-y-auto glass-thick rounded-none px-5 py-6 sm:px-8 lg:hidden">
           <div className="space-y-8">
-            {navLinks}
-            {stageTools}
+            {navLinks(false)}
+            {stageTools(false)}
           </div>
-          {footer}
+          {footer(false)}
         </div>
       )}
 
-      <main className="min-w-0 px-5 py-8 sm:px-8 lg:ml-60 lg:px-10 lg:py-10">
+      <Dialog open={!!callout} onOpenChange={(o) => !o && setCallout(null)}>
+        <DialogContent className="bg-card border-border" showCloseButton={false}>
+          {callout && (
+            <>
+              <DialogHeader>
+                <p className="micro text-[#ff7a7a]">Call this out before you sing</p>
+                <DialogTitle className="title-x text-[26px] leading-[1.05]! sm:text-[32px]">
+                  {dedicationOf(callout)?.to ? `For ${dedicationOf(callout)?.to}` : "A dedication"}
+                </DialogTitle>
+                <DialogDescription className="text-[16px]! text-[#F4EFE6]/85!">
+                  “{callout.song_title}”{requester(callout) ? `, asked by ${requester(callout)}` : ""}
+                </DialogDescription>
+              </DialogHeader>
+              {dedicationOf(callout)?.message && (
+                <p className="rounded-2xl border border-[#F4EFE6]/35 bg-[#F4EFE6]/[0.07] px-4 py-4 text-[20px] font-semibold leading-snug text-[#F4EFE6]">
+                  “{dedicationOf(callout)?.message}”
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <PaidTag song={callout} />
+                <div className="ml-auto flex gap-2">
+                  <Button variant="secondary" size="sm" type="button" onClick={() => setCallout(null)}>
+                    Later
+                  </Button>
+                  <Button
+                    size="sm"
+                    type="button"
+                    autoFocus
+                    onClick={() => {
+                      setCalledOut((cur) => new Set(cur).add(callout.id))
+                      setCallout(null)
+                    }}
+                  >
+                    <Check className="h-3.5 w-3.5" /> Okay, done
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {moneyToasts.length > 0 && (
+        <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4">
+          {moneyToasts.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setMoneyToasts((cur) => cur.filter((x) => x.id !== t.id))}
+              className="money-toast pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-[#F4EFE6] py-2.5 pl-3 pr-5 text-left text-[#14100a] shadow-[0_20px_60px_-10px_rgba(0,0,0,0.8)]"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#14100a] text-[20px]" aria-hidden>
+                🎉
+              </span>
+              <span className="min-w-0">
+                <span className="title-x block text-[18px] text-[#14100a]! [text-shadow:none]">Woohoo! {rupees(t.amount)}</span>
+                <span className="block truncate text-[15px] font-semibold">
+                  {t.what === "tip" ? `Tip from ${t.from}` : `From ${t.from} ${t.what}`}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <main className={cn("min-w-0 px-5 py-8 sm:px-8 lg:px-10 lg:py-10", collapsed ? "lg:ml-[76px]" : "lg:ml-60")}>
         {(saveError || missedPolls >= 2) && (
           <div
             role="alert"

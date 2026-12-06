@@ -11,6 +11,12 @@ const VENUE_HOSTS = (process.env.VENUE_HOSTS || "venue.muse-ing.in,venue.localho
   .map((h) => h.trim().toLowerCase())
   .filter(Boolean)
 const venueHost = [{ type: "host", value: `(${VENUE_HOSTS.map(escape).join("|")})` }]
+// Hosts that serve the artist portal (keep in sync with ARTIST_HOSTS in lib/hosts.ts).
+const ARTIST_HOSTS = (process.env.ARTIST_HOSTS || "artist.muse-ing.in,artist.localhost")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean)
+const artistHost = [{ type: "host", value: `(${ARTIST_HOSTS.map(escape).join("|")})` }]
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -34,7 +40,8 @@ const nextConfig = {
     ]
   },
   // On the admin host, / is the panel and /login is the admin sign-in; on the venue host, / is the
-  // venue portal (its /login is the shared sign-in on the Venue tab). These live here rather than in
+  // venue portal (its /login is the shared sign-in on the Venue tab); on the artist host, / is the artist
+  // portal (its /login is the artist sign-in). These live here rather than in
   // proxy.ts because a proxy rewrite behind Nginx (X-Forwarded-Proto: https) is treated as external
   // and Next tries to proxy to https://localhost:3000, which fails.
   async rewrites() {
@@ -43,6 +50,7 @@ const nextConfig = {
         { source: "/", has: adminHost, destination: "/admin" },
         { source: "/login", has: adminHost, destination: "/admin-login" },
         { source: "/", has: venueHost, destination: "/venue" },
+        { source: "/", has: artistHost, destination: "/artist" },
       ],
     }
   },

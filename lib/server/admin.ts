@@ -155,6 +155,8 @@ export function adminMenuCounts() {
     // Venues have paid these; the artist has not been paid yet.
     invoices: n("SELECT COUNT(*) AS n FROM gig_invoices WHERE status = 'venue_paid'"),
     refunds: n("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'"),
+    // Complaints and suggestions nobody has closed yet.
+    feedback: n("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'"),
   }
 }
 
@@ -551,7 +553,7 @@ export function listArtists() {
             (SELECT COALESCE(SUM(t.amount), 0) FROM artist_transactions t WHERE t.artist_id = u.id AND t.status = 'paid') AS earnings,
             (SELECT COALESCE(SUM(t.amount - t.platform_fee), 0) FROM artist_transactions t
               WHERE t.artist_id = u.id AND t.status = 'paid' AND t.payout_status = 'owed') AS tips_owed,
-            COALESCE(u.kyc_status, 'none') AS kyc_status, u.kyc_submitted_at, u.cashfree_vendor_status
+            COALESCE(u.kyc_status, 'none') AS kyc_status, u.kyc_submitted_at, u.cashfree_vendor_status, u.cashfree_vendor_note
        FROM users u
       WHERE u.role = 'artist'
       ORDER BY u.kyc_status = 'submitted' DESC, next_gig IS NULL, next_gig, u.name`,

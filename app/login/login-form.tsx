@@ -30,18 +30,29 @@ const COPY: Record<As, { label: string; title: string; body: string }> = {
 // The main site, for links out of the venue host (venue.muse-ing.in has no public pages).
 const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
 
-export default function LoginForm({ googleEnabled, venueHost = false }: { googleEnabled: boolean; venueHost?: boolean }) {
+export default function LoginForm({
+  googleEnabled,
+  venueHost = false,
+  artistHost = false,
+}: {
+  googleEnabled: boolean
+  venueHost?: boolean
+  artistHost?: boolean
+}) {
   return (
     <Suspense fallback={null}>
-      <Login googleEnabled={googleEnabled} venueHost={venueHost} />
+      <Login googleEnabled={googleEnabled} venueHost={venueHost} artistHost={artistHost} />
     </Suspense>
   )
 }
 
 // On venue.muse-ing.in the page is the venue login only: no Artist tab, and other accounts are turned away.
-function Login({ googleEnabled, venueHost }: { googleEnabled: boolean; venueHost: boolean }) {
+// On artist.muse-ing.in it is the artist login only, the same way.
+function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolean; venueHost: boolean; artistHost: boolean }) {
   const params = useSearchParams()
-  const [as, setAs] = useState<As>(venueHost || params.get("as") === "venue" ? "venue" : "artist")
+  const [as, setAs] = useState<As>(!artistHost && (venueHost || params.get("as") === "venue") ? "venue" : "artist")
+  // A portal host has no public pages and one kind of account, so no tabs and links out go to the main site.
+  const portalHost = venueHost || artistHost
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -71,6 +82,10 @@ function Login({ googleEnabled, venueHost }: { googleEnabled: boolean; venueHost
         await fetch("/api/auth/logout", { method: "POST" })
         throw new Error("This login is for venues. Artists sign in at muse-ing.in/login.")
       }
+      if (artistHost && body.role !== "artist") {
+        await fetch("/api/auth/logout", { method: "POST" })
+        throw new Error("This login is for artists. Venues sign in at their venue login.")
+      }
       // Stays "Signing in…" until the dashboard takes over.
       router.push(homeFor(body.role))
     } catch (err: any) {
@@ -85,8 +100,8 @@ function Login({ googleEnabled, venueHost }: { googleEnabled: boolean; venueHost
   }
 
   return (
-    <NoirCardPage backHref={venueHost ? `${SITE}/` : "/"}>
-    <div role="tablist" aria-label="Sign in as" className={`mt-5 flex gap-2 ${venueHost ? "hidden" : ""}`}>
+    <NoirCardPage backHref={portalHost ? `${SITE}/` : "/"}>
+    <div role="tablist" aria-label="Sign in as" className={`mt-5 flex gap-2 ${portalHost ? "hidden" : ""}`}>
       {(["artist", "venue"] as const).map((t) => (
         <button
           key={t}

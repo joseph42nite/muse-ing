@@ -83,25 +83,25 @@ export function GuestList({ eventId }: { eventId: string }) {
           { label: "Not paid", value: String(unpaid), alert: unpaid > 0 },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
-            <p className="micro text-[#F4EFE6]/50">{s.label}</p>
-            <p className={`mt-1 text-[15px] tabular-nums ${s.alert ? "text-[#ff7a7a]" : ""}`}>{s.value}</p>
+            <p className="micro text-[#F4EFE6]/80">{s.label}</p>
+            <p className={`mt-1 text-[16px] tabular-nums ${s.alert ? "text-[#ff7a7a]" : ""}`}>{s.value}</p>
           </div>
         ))}
       </div>
 
       {guests.length > 0 && (
         <label className="relative block">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#F4EFE6]/40" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#F4EFE6]/80" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search name or phone"
-            className="w-full rounded-full border border-white/15 bg-white/[0.04] py-2.5 pl-9 pr-4 text-[13px] text-[#F4EFE6] placeholder:text-[#F4EFE6]/35 focus:border-[#F4EFE6]/60 focus:outline-none"
+            className="w-full rounded-full border border-white/15 bg-white/[0.04] py-2.5 pl-9 pr-4 text-[16px] text-[#F4EFE6] placeholder:text-[#F4EFE6]/80 focus:border-[#F4EFE6]/60 focus:outline-none"
           />
         </label>
       )}
 
-      {error && <p className="text-[12px] text-[#ff9a9a]">{error}</p>}
+      {error && <p className="text-[15px] text-[#ff9a9a]">{error}</p>}
 
       {guests.length === 0 ? (
         <p className="fine">No bookings yet.</p>
@@ -112,16 +112,16 @@ export function GuestList({ eventId }: { eventId: string }) {
           {shown.map((g) => (
             <li key={g.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 py-3 ${g.arrived ? "opacity-70" : ""}`}>
               <div className="min-w-[11rem] flex-1">
-                <p className="text-[14px] font-medium leading-snug">
-                  {g.name} <span className="text-[#F4EFE6]/50">× {g.num_people}</span>
+                <p className="text-[16px] font-medium leading-snug">
+                  {g.name} <span className="text-[#F4EFE6]/80">× {g.num_people}</span>
                 </p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#F4EFE6]/55">
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[15px] text-[#F4EFE6]/80">
                   <a href={`tel:${g.phone}`} className="inline-flex items-center gap-1 hover:text-[#F4EFE6]">
                     <Phone className="h-3 w-3" />
                     {g.phone}
                   </a>
                   <span>{g.total_amount > 0 ? inr(g.total_amount) : "Free"}</span>
-                  {g.coupon_code && <span className="rounded-full border border-white/15 px-1.5 text-[10px] tracking-wider">{g.coupon_code}</span>}
+                  {g.coupon_code && <span className="rounded-full border border-white/15 px-1.5 text-[12.5px] tracking-wider">{g.coupon_code}</span>}
                   <span className={g.paid ? "" : "text-[#ff7a7a]"}>
                     {!g.paid ? "Not paid" : g.paid_at_door ? "Paid at door" : g.total_amount > 0 ? "Paid online" : "Free with coupon"}
                   </span>
@@ -163,7 +163,7 @@ function Toggle({ on, label, disabled, title, onClick }: { on: boolean; label: s
       className={`micro inline-flex h-8 items-center gap-1 rounded-full border px-3 transition disabled:cursor-default ${
         on
           ? "border-[#F4EFE6] bg-[#F4EFE6] text-[#0b0a0e]"
-          : "border-white/20 text-[#F4EFE6]/75 hover:border-[#F4EFE6]/60 disabled:opacity-50"
+          : "border-white/20 text-[#F4EFE6]/90 hover:border-[#F4EFE6]/60 disabled:opacity-50"
       }`}
     >
       {on && <Check className="h-3 w-3" />}

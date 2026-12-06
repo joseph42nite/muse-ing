@@ -199,6 +199,27 @@ export async function GET(req: Request) {
     })
     .filter((b) => b.songs.some((s: any) => s.status === "pending_artist"))
 
+  // A dedication can be written once for the whole request (the batch) rather than on each song. Carry it
+  // onto the songs, so the artist still sees who it is for after accepting one.
+  const batchById = new Map(allBatches.map((b) => [b.id, b]))
+  // Paying for a dedication is optional and any amount, so say what actually came in for each song.
+  const paidFor = new Map<string, number>()
+  for (const t of transactions) {
+    if (t.status === "paid" && t.type === "dedication" && t.request_id) {
+      paidFor.set(t.request_id, (paidFor.get(t.request_id) || 0) + Number(t.amount || 0))
+    }
+  }
+  const withDedication = (s: any) => {
+    const b = s.batch_id ? batchById.get(s.batch_id) : null
+    return {
+      ...s,
+      wants_dedication: s.wants_dedication || b?.wants_dedication || 0,
+      dedicated_to: s.dedicated_to || b?.dedicated_to || null,
+      dedication_message: s.dedication_message || b?.dedication_message || null,
+      dedication_paid_amount: paidFor.get(s.id) || 0,
+    }
+  }
+
   const playedSongs = all<any>(
     `SELECT * FROM song_requests WHERE event_id = ? AND status = 'played' ORDER BY created_at DESC`,
     activeGig.id
@@ -208,10 +229,10 @@ export async function GET(req: Request) {
     artist,
     gigs,
     activeGig,
-    priorityDedications,
-    upvotedQueue,
-    artistPlaylist,
-    pendingBatches,
+    priorityDedications: priorityDedications.map(withDedication),
+    upvotedQueue: upvotedQueue.map(withDedication),
+    artistPlaylist: artistPlaylist.map(withDedication),
+    pendingBatches: pendingBatches.map((b) => ({ ...b, songs: b.songs.map(withDedication) })),
     playedSongs,
     transactions,
     earningsSummary,
@@ -569,6 +590,24 @@ export async function PATCH(req: Request) {
           song.dedication_message,
           existing.id
         )
+      }
+      // The room asked for it, so it plays next: move it to straight after the song on stage (or to the
+      // top when nothing from the setlist is playing) and push the rest down one.
+      if (existing.status !== "playing" && existing.status !== "played") {
+        const onStage = get<{ choice_index: number }>(
+          `SELECT choice_index FROM song_requests
+            WHERE event_id = ? AND source_type = 'artist_playlist' AND status = 'playing' LIMIT 1`,
+          song.event_id
+        )
+        const slot = onStage ? onStage.choice_index + 1 : 1
+        run(
+          `UPDATE song_requests SET choice_index = choice_index + 1
+            WHERE event_id = ? AND source_type = 'artist_playlist' AND id != ? AND choice_index >= ?`,
+          song.event_id,
+          existing.id,
+          slot
+        )
+        run("UPDATE song_requests SET choice_index = ? WHERE id = ?", slot, existing.id)
       }
       // Retire the duplicate request so it doesn't show twice in the queue
       run("UPDATE song_requests SET status = 'played' WHERE id = ?", requestId)

@@ -4,9 +4,10 @@ import type React from "react"
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Menu, X, LogOut, type LucideIcon } from "lucide-react"
+import { Menu, X, LogOut, MessageSquareWarning, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import Feedback from "@/components/feedback"
 
 import "@/app/admin/admin.css"
 
@@ -32,7 +33,8 @@ export default function DashboardShell({
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" })
-    window.location.href = "/login"
+    // ?as= keeps this on the main site: the plain /login is the artists' and may live on its own host.
+    window.location.href = "/login?as=promoter"
   }
 
   return (
@@ -80,7 +82,21 @@ export default function DashboardShell({
             })}
           </nav>
 
-          <div className="p-4 border-t">
+          <div className="p-4 border-t space-y-2">
+            <Feedback plain>
+              {(show) => (
+                <Button
+                  onClick={show}
+                  variant="ghost"
+                  className="w-full justify-start gap-3 hover:bg-accent"
+                  aria-label={sidebarOpen ? undefined : "Complaint or suggestion"}
+                  title={sidebarOpen ? undefined : "Complaint or suggestion"}
+                >
+                  <MessageSquareWarning className="w-5 h-5 flex-shrink-0" />
+                  {sidebarOpen && <span>Complaint or suggestion</span>}
+                </Button>
+              )}
+            </Feedback>
             <Button onClick={handleLogout} variant="ghost" className="w-full justify-start gap-3 hover:bg-accent">
               <LogOut className="w-5 h-5 flex-shrink-0" />
               {sidebarOpen && <span>Logout</span>}

@@ -657,3 +657,16 @@ a.card-noir:hover {
   font-size: 14px;
   color: rgba(244, 239, 230, 0.78);
 }
+
+/* The artist's "Woohoo!" when a tip lands: drops in from the top with a small bounce. */
+@keyframes money-toast-in {
+  0% { opacity: 0; transform: translateY(-24px) scale(0.9); }
+  60% { opacity: 1; transform: translateY(4px) scale(1.04); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.money-toast {
+  animation: money-toast-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .money-toast { animation: none; }
+}

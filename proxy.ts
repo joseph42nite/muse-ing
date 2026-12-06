@@ -1,10 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server"
-import { ADMIN_HOSTS, VENUE_HOSTS, hostOf } from "@/lib/hosts"
+import { ADMIN_HOSTS, ARTIST_HOSTS, VENUE_HOSTS, hostOf } from "@/lib/hosts"
 
-// admin.muse-ing.in serves the admin panel and venue.muse-ing.in the venue portal (lib/hosts.ts).
+// admin.muse-ing.in serves the admin panel, venue.muse-ing.in the venue portal and artist.muse-ing.in the
+// artist portal (lib/hosts.ts).
 // When set (e.g. https://admin.muse-ing.in), /admin on the main site redirects there; the same for /venue.
 const ADMIN_ORIGIN = process.env.ADMIN_ORIGIN?.replace(/\/$/, "")
 const VENUE_ORIGIN = process.env.VENUE_ORIGIN?.replace(/\/$/, "")
+// When set (https://artist.muse-ing.in), the artist portal, artist sign-in and sign-up on the main site
+// all move there. Sessions are per host, so the sign-in has to happen on the host the portal is on.
+const ARTIST_ORIGIN = process.env.ARTIST_ORIGIN?.replace(/\/$/, "")
+// The public site, for pages the artist host doesn't serve (the audience view, artist pages, terms).
+const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + "/")
 
@@ -20,6 +26,16 @@ function toHome(req: NextRequest) {
   // Behind Nginx the app sees http; keep the scheme the browser used.
   const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() || req.nextUrl.protocol.replace(":", "")
   return NextResponse.redirect(`${proto}://${req.headers.get("host")}/`)
+}
+
+/** The artist host only serves the portal: anything else (/live/…, /artists/…, /terms) opens on the public site. */
+function toSite(req: NextRequest) {
+  const { pathname, search } = req.nextUrl
+  const host = req.headers.get("x-forwarded-host")?.split(",")[0].trim() || req.headers.get("host") || ""
+  // In development the public site is the same machine without the "artist." label (artist.localhost:3000 → localhost:3000).
+  if (SITE_ORIGIN && !hostOf(req.headers).endsWith(".localhost")) return NextResponse.redirect(`${SITE_ORIGIN}${pathname}${search}`)
+  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() || req.nextUrl.protocol.replace(":", "")
+  return NextResponse.redirect(`${proto}://${host.replace(/^[^.]+\./, "")}${pathname}${search}`)
 }
 
 export function proxy(req: NextRequest) {
@@ -42,9 +58,22 @@ export function proxy(req: NextRequest) {
     return toHome(req)
   }
 
+  if (ARTIST_HOSTS.includes(host)) {
+    // / is rewritten to /artist in next.config.mjs; /login is the artist sign-in and /auth/sign-up the artist sign-up.
+    if (pathname === "/" || pathname === "/login" || under(pathname, "/artist") || under(pathname, "/api") || under(pathname, "/auth")) {
+      return privateHost()
+    }
+    return toSite(req)
+  }
+
   // Main site
   if (ADMIN_ORIGIN && under(pathname, "/admin")) return NextResponse.redirect(`${ADMIN_ORIGIN}${pathname}${search}`)
   if (VENUE_ORIGIN && under(pathname, "/venue")) return NextResponse.redirect(`${VENUE_ORIGIN}${pathname}${search}`)
+  if (ARTIST_ORIGIN) {
+    if (under(pathname, "/artist") || under(pathname, "/auth")) return NextResponse.redirect(`${ARTIST_ORIGIN}${pathname}${search}`)
+    // The plain sign-in is the artists'. /login?as=venue (and ?as=promoter) stay here.
+    if (pathname === "/login" && !req.nextUrl.searchParams.has("as")) return NextResponse.redirect(`${ARTIST_ORIGIN}/login${search}`)
+  }
   return NextResponse.next()
 }
 

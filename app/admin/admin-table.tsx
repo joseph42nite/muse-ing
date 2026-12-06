@@ -19,6 +19,8 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: "border-[#F4EFE6]/15 text-[#F4EFE6]/45",
   rejected: "border-[#D92323]/50 text-[#ff7a7a]",
   failed: "border-[#D92323]/50 text-[#ff7a7a]",
+  open: "border-[#F4EFE6]/30 text-[#F4EFE6]/80",
+  resolved: "border-[#F4EFE6]/20 text-[#F4EFE6]/55",
 }
 
 export function StatusBadge({ status }: { status: string }) {

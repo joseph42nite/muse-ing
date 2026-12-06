@@ -22,7 +22,7 @@ export default function VenueShell({
     { href: "/venue/billing", label: "Billing", icon: Receipt, badge: billingBadge },
   ]
   return (
-    <PortalShell label="Venue portal" nav={nav} user={user} signOutTo="/login?as=venue">
+    <PortalShell label="Venue portal" nav={nav} user={user} signOutTo="/login?as=venue" feedback clear>
       {children}
     </PortalShell>
   )

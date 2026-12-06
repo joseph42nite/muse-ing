@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { createSession, requireRole } from "@/lib/server/auth"
-import { fetchProfile, googleEnabled, googleSignIn, isLinkState, linkGoogle, STATE_COOKIE, stateMatches } from "@/lib/server/google"
+import { artistPortalOrigin, fetchProfile, googleEnabled, googleSignIn, isLinkState, linkGoogle, STATE_COOKIE, stateMatches } from "@/lib/server/google"
 
 // Google sends the visitor back here. Problems go back to /login with a short code the page explains;
 // when an artist was connecting Google to their account, they go back to /artist with one instead.
 export async function GET(req: Request) {
   const url = new URL(req.url)
-  const site = process.env.NEXT_PUBLIC_SITE_URL || url.origin
+  // A sign-in that started on the artist host finishes there; otherwise on the main site.
+  const portal = artistPortalOrigin(req)
+  const site = portal || process.env.NEXT_PUBLIC_SITE_URL || url.origin
 
   const jar = await cookies()
   const expected = jar.get(STATE_COOKIE)?.value
@@ -23,7 +25,7 @@ export async function GET(req: Request) {
   if (!code) return fail("failed")
 
   try {
-    const profile = await fetchProfile(code, url.origin)
+    const profile = portal ? await fetchProfile(code, portal, true) : await fetchProfile(code, url.origin)
     if (linking) {
       const artist = await requireRole("artist")
       if (!artist) return NextResponse.redirect(`${site}/login`)

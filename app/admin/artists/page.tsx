@@ -9,7 +9,7 @@ import { AccountDialog, type EditableAccount } from "../account-dialog"
 import { EventDialog } from "../event-dialog"
 import { adminWrite, Notice } from "../admin-form"
 import { ArtistPaymentsDialog } from "../artist-payments-dialog"
-import { KYC_LABEL, KycDialog } from "../kyc-dialog"
+import { KYC_LABEL, KycDialog, cashfreeState } from "../kyc-dialog"
 import { Button, buttonClass } from "@/components/button"
 
 interface Bucket {
@@ -45,6 +45,7 @@ interface ArtistRow extends EditableAccount {
   kyc_status: "none" | "submitted" | "approved" | "rejected"
   kyc_submitted_at: string | null
   cashfree_vendor_status: string | null
+  cashfree_vendor_note: string | null
   commission_percent: number | null
 }
 
@@ -144,16 +145,17 @@ export default function ArtistsPage() {
           className={
             "micro rounded-full px-2.5 py-1 text-[9px]! " +
             (a.kyc_status === "approved"
-              ? a.cashfree_vendor_status?.startsWith("ERROR")
-                ? "border border-[#ffc46b]/50 text-[#ffc46b]"
+              ? cashfreeState(a.cashfree_vendor_status, a.cashfree_vendor_note).tone === "bad"
+                ? "border border-[#ff7a7a]/60 text-[#ff7a7a]"
                 : "border border-[#F4EFE6]/25 text-[#F4EFE6]/75"
               : a.kyc_status === "submitted"
                 ? "bg-[#D92323] text-white"
                 : "border border-white/10 text-[#F4EFE6]/45")
           }
-          title={a.cashfree_vendor_status ?? undefined}
+          title={a.kyc_status === "approved" ? `Cashfree: ${cashfreeState(a.cashfree_vendor_status, a.cashfree_vendor_note).label}` : undefined}
         >
           {KYC_LABEL[a.kyc_status] ?? "Not sent"}
+          {a.kyc_status === "approved" && cashfreeState(a.cashfree_vendor_status, a.cashfree_vendor_note).tone === "bad" && " · Cashfree"}
         </button>
       ),
     },

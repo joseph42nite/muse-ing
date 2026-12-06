@@ -11,7 +11,7 @@
 // An artist can use the portal before approval; raising gig invoices waits for it.
 import { get, run } from "./db"
 import type { WriteResult } from "./admin"
-import { cashfreeConfigured, upsertVendor } from "./cashfree"
+import { cashfreeConfigured, fetchVendor, upsertVendor, type Vendor } from "./cashfree"
 import { payoutComplete } from "./payout-details"
 import { isValidGstin } from "./settings"
 import { seal, unseal, vaultReady } from "./vault"
@@ -44,6 +44,8 @@ interface KycRow {
   agreement_accepted_at: string | null
   cashfree_vendor_id: string | null
   cashfree_vendor_status: string | null
+  cashfree_vendor_note: string | null
+  cashfree_vendor_checked_at: string | null
   upi_id: string | null
   payee_name: string | null
   account_number: string | null
@@ -54,7 +56,7 @@ const read = (id: string) =>
   get<KycRow>(
     `SELECT id, name, email, phone, kyc_status, kyc_submitted_at, kyc_reviewed_at, kyc_note, legal_name, entity_type, pan,
             billing_address, artist_gstin, tax_resident, agreement_accepted_at, cashfree_vendor_id, cashfree_vendor_status,
-            upi_id, payee_name, account_number, ifsc_code
+            cashfree_vendor_note, cashfree_vendor_checked_at, upi_id, payee_name, account_number, ifsc_code
        FROM users WHERE id = ? AND role = 'artist'`,
     id,
   )
@@ -161,10 +163,88 @@ export function kycDetail(artistId: string) {
     upi_id: unseal(r.upi_id),
     cashfree_vendor_id: r.cashfree_vendor_id,
     cashfree_vendor_status: r.cashfree_vendor_status,
+    cashfree_vendor_note: r.cashfree_vendor_note,
+    cashfree_vendor_checked_at: r.cashfree_vendor_checked_at,
+    // Whether this server has Cashfree keys at all, so the panel can say why nothing is registered.
+    cashfree_configured: cashfreeConfigured(),
   }
 }
 
 const vendorIdFor = (artistId: string) => `muse_${artistId.replace(/[^a-zA-Z0-9_]/g, "_")}`.slice(0, 50)
+
+/* ── Cashfree registration ──
+ * Done from Admin → Artists, never from Cashfree's own dashboard: approving registers the artist, the
+ * panel shows where Cashfree has got to and why it is stuck, and "Register again" resends corrected details.
+ */
+
+/** Registration is still moving on Cashfree's side, so it's worth asking again. */
+export const vendorInProgress = (status: string | null | undefined) => !!status && /^IN_/.test(status)
+/** Cashfree (or our call to it) turned the registration down. */
+export const vendorFailed = (status: string | null | undefined) => !!status && (status.startsWith("ERROR") || /FAILED|BLOCKED|DELETED/.test(status))
+
+/** Cashfree's reasons in one line: the bank check, then any document it wants fixed. */
+function vendorNote(v: Vendor, hasGst: boolean): string | null {
+  const parts: string[] = []
+  if (v.remarks?.trim()) parts.push(v.remarks.trim())
+  for (const d of v.related_docs ?? []) {
+    if (d.status === "VERIFIED") continue
+    if (d.doc_name === "GSTIN" && !hasGst) continue // not GST registered: nothing to verify
+    parts.push(`${d.doc_name}: ${d.remarks?.trim() || d.status.toLowerCase().replace(/_/g, " ")}`)
+  }
+  return parts.join(". ").slice(0, 400) || null
+}
+
+function saveVendor(artistId: string, id: string, v: Vendor, hasGst: boolean) {
+  run(
+    "UPDATE users SET cashfree_vendor_id = ?, cashfree_vendor_status = ?, cashfree_vendor_note = ?, cashfree_vendor_checked_at = ? WHERE id = ?",
+    v.vendor_id || id,
+    v.status || "CREATED",
+    vendorNote(v, hasGst),
+    new Date().toISOString(),
+    artistId,
+  )
+}
+
+/** Sends the artist's details to Cashfree (create, or update if they are already there) and records the answer. */
+async function registerVendor(r: KycRow): Promise<string> {
+  const id = r.cashfree_vendor_id || vendorIdFor(r.id)
+  const holder = r.payee_name || r.legal_name || r.name
+  const account = unseal(r.account_number)
+  const vpa = unseal(r.upi_id)
+  try {
+    const v = await upsertVendor({
+      vendorId: id,
+      name: r.legal_name || r.name,
+      email: r.email,
+      phone: r.phone || "",
+      bank: account ? { account_number: account, account_holder: holder, ifsc: r.ifsc_code || "" } : null,
+      upi: vpa ? { vpa, account_holder: holder } : null,
+      kyc: { account_type: r.entity_type === "individual" ? "INDIVIDUAL" : "BUSINESS", pan: unseal(r.pan) || "", gst: r.artist_gstin },
+    })
+    saveVendor(r.id, id, v, !!r.artist_gstin)
+    return `Sent to Cashfree as ${v.vendor_id || id}. It checks the bank account and PAN next, which takes a few minutes.`
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Cashfree error"
+    // Cashfree won't take changes while it is still setting a vendor up ("Pending beneficiary creation").
+    // That isn't a refusal: keep showing where it really is, and say to try again shortly.
+    if (r.cashfree_vendor_id && /pending/i.test(msg)) {
+      try {
+        saveVendor(r.id, id, await fetchVendor(id), !!r.artist_gstin)
+        return "Cashfree is still setting this artist up, so it can't take changes yet. Try again in a few minutes."
+      } catch {
+        // fall through and record the error
+      }
+    }
+    run(
+      "UPDATE users SET cashfree_vendor_id = ?, cashfree_vendor_status = ?, cashfree_vendor_note = NULL, cashfree_vendor_checked_at = ? WHERE id = ?",
+      id,
+      `ERROR: ${msg}`.slice(0, 200),
+      new Date().toISOString(),
+      r.id,
+    )
+    return `Cashfree didn't accept the registration: ${msg}`
+  }
+}
 
 /**
  * Admin approves. With Cashfree keys set, registers (or updates) the artist as an Easy Split vendor; a
@@ -178,33 +258,32 @@ export async function approveKyc(artistId: string): Promise<WriteResult<{ id: st
 
   run("UPDATE users SET kyc_status = 'approved', kyc_reviewed_at = ?, kyc_note = NULL WHERE id = ?", new Date().toISOString(), artistId)
 
-  let vendor = "Cashfree isn't set up, so the artist wasn't registered for split payouts."
-  if (cashfreeConfigured()) {
-    const id = r.cashfree_vendor_id || vendorIdFor(artistId)
-    try {
-      const v = await upsertVendor({
-        vendorId: id,
-        name: r.legal_name || r.name,
-        email: r.email,
-        phone: r.phone || "",
-        bank: { account_number: unseal(r.account_number) || "", account_holder: r.payee_name || r.legal_name || r.name, ifsc: r.ifsc_code || "" },
-        upi: unseal(r.upi_id) ? { vpa: unseal(r.upi_id)!, account_holder: r.payee_name || r.name } : null,
-        kyc: {
-          account_type: r.entity_type === "individual" ? "INDIVIDUAL" : "BUSINESS",
-          business_type: r.entity_type === "company" ? "Private Limited" : r.entity_type === "band" ? "Partnership" : "Individual",
-          pan: unseal(r.pan) || "",
-          gst: r.artist_gstin,
-        },
-      })
-      run("UPDATE users SET cashfree_vendor_id = ?, cashfree_vendor_status = ? WHERE id = ?", v.vendor_id || id, v.status || "CREATED", artistId)
-      vendor = `Registered with Cashfree as ${v.vendor_id || id} (${v.status || "created"}).`
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Cashfree error"
-      run("UPDATE users SET cashfree_vendor_id = ?, cashfree_vendor_status = ? WHERE id = ?", id, `ERROR: ${msg}`.slice(0, 200), artistId)
-      vendor = `Approved, but Cashfree didn't accept the vendor: ${msg}. Approve again to retry.`
-    }
-  }
+  const vendor = cashfreeConfigured() ? await registerVendor(r) : "Cashfree isn't set up, so the artist wasn't registered for split payouts."
   return { ok: true, id: artistId, vendor }
+}
+
+/** Registers a verified artist with Cashfree again: after a refusal, or once they have fixed their bank details. */
+export async function registerWithCashfree(artistId: string): Promise<WriteResult<{ id: string; vendor: string }>> {
+  const r = read(artistId)
+  if (!r) return bad("Artist not found.", 404)
+  if (statusOf(r) !== "approved") return bad("Approve the artist's details first.", 409)
+  if (!cashfreeConfigured()) return bad("Cashfree isn't set up on this server: add CASHFREE_APP_ID and CASHFREE_SECRET_KEY.", 503)
+  return { ok: true, id: artistId, vendor: await registerVendor(r) }
+}
+
+/** Asks Cashfree where the registration has got to and saves it. Quietly does nothing when there is nothing to ask. */
+export async function refreshVendor(artistId: string): Promise<WriteResult<{ id: string; vendor: string }>> {
+  const r = read(artistId)
+  if (!r) return bad("Artist not found.", 404)
+  if (!r.cashfree_vendor_id) return bad("This artist hasn't been sent to Cashfree yet.", 409)
+  if (!cashfreeConfigured()) return bad("Cashfree isn't set up on this server.", 503)
+  try {
+    const v = await fetchVendor(r.cashfree_vendor_id)
+    saveVendor(artistId, r.cashfree_vendor_id, v, !!r.artist_gstin)
+    return { ok: true, id: artistId, vendor: v.status }
+  } catch (e) {
+    return bad(`Couldn't reach Cashfree: ${e instanceof Error ? e.message : "error"}`, 503)
+  }
 }
 
 /** Admin sends it back with a reason the artist sees. */

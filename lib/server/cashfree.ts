@@ -111,21 +111,43 @@ export function bookingStatusFor(linkStatus: string): "paid" | "failed" | "cance
  * Each artist is registered once as a vendor with their bank account and PAN; after that a payment only
  * names the vendor and its share (order_splits, or Split After Payment). Easy Split must be enabled on the
  * Cashfree account first. Docs: https://www.cashfree.com/docs/api-reference/payments/previous/v2023-08-01/split/vendors/create
+ *
+ * What the sandbox actually does (checked 6 Dec 2026), where it differs from or adds to the docs:
+ *  - bank and upi together are refused ("only one of Bank or UPI can be present").
+ *  - business_type must be one of Cashfree's own categories; ours is always the entertainment one.
+ *  - Registration is not instant: IN_BANK_VALIDATION, then IN_BENE_CREATION, then ACTIVE (minutes in
+ *    sandbox, longer live). A bad account ends in BANK_VALIDATION_FAILED with the reason in `remarks`
+ *    ("Account holder name matching failed, name at bank is - ..."). The PAN is checked too, in related_docs.
+ *  - Creating an id that exists answers "vendor already exists". Updating must not send `status`
+ *    while the vendor isn't active ("Invalid state"), so updates leave it out.
  */
 export interface VendorInput {
   vendorId: string // letters, digits and _ only
   name: string
   email: string
   phone: string // 10 digits, no +91
-  bank: { account_number: string; account_holder: string; ifsc: string }
+  /** The bank account is what's registered. The UPI ID is only used when there is no bank account. */
+  bank?: { account_number: string; account_holder: string; ifsc: string } | null
   upi?: { vpa: string; account_holder: string } | null
-  kyc: { account_type: "INDIVIDUAL" | "BUSINESS"; business_type: string; pan: string; gst?: string | null }
+  kyc: { account_type: "INDIVIDUAL" | "BUSINESS"; pan: string; gst?: string | null }
+}
+
+export interface VendorDoc {
+  doc_name: string // PAN, GSTIN, ...
+  doc_value: string
+  status: string // VERIFIED, ACTION_REQUIRED, IN_REVIEW
+  remarks: string | null
 }
 
 export interface Vendor {
   vendor_id: string
-  status: string // e.g. IN_BENE_CREATION, ACTIVE, BLOCKED
+  status: string // IN_BANK_VALIDATION, BANK_VALIDATION_FAILED, IN_BENE_CREATION, ACTIVE, BLOCKED, DELETED
+  remarks?: string | null
+  related_docs?: VendorDoc[]
 }
+
+/** The category Cashfree files performers under. It refuses anything not on its own list. */
+const VENDOR_BUSINESS_TYPE = "Social Media and Entertainment"
 
 const vendorBody = (v: VendorInput) => ({
   name: v.name.replace(/[^a-zA-Z0-9 ./&-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100),
@@ -133,12 +155,16 @@ const vendorBody = (v: VendorInput) => ({
   phone: v.phone,
   verify_account: true, // Cashfree checks the account and the name on it
   dashboard_access: false,
-  bank: v.bank,
-  ...(v.upi ? { upi: v.upi } : {}),
-  kyc_details: { account_type: v.kyc.account_type, business_type: v.kyc.business_type, pan: v.kyc.pan, ...(v.kyc.gst ? { gst: v.kyc.gst } : {}) },
+  ...(v.bank?.account_number ? { bank: v.bank } : v.upi ? { upi: v.upi } : {}),
+  kyc_details: {
+    account_type: v.kyc.account_type,
+    business_type: VENDOR_BUSINESS_TYPE,
+    pan: v.kyc.pan,
+    ...(v.kyc.gst ? { gst: v.kyc.gst } : {}),
+  },
 })
 
-/** Creates the vendor, or updates it when one with this id already exists (an artist re-verified). */
+/** Creates the vendor, or updates it when one with this id already exists (an artist re-verified or fixed their bank). */
 export async function upsertVendor(v: VendorInput): Promise<Vendor> {
   try {
     return await call("/easy-split/vendors", {
@@ -148,6 +174,11 @@ export async function upsertVendor(v: VendorInput): Promise<Vendor> {
     })
   } catch (e) {
     if (!(e instanceof Error) || !/exist/i.test(e.message)) throw e
-    return call(`/easy-split/vendors/${encodeURIComponent(v.vendorId)}`, { method: "PATCH", json: { status: "ACTIVE", ...vendorBody(v) } })
+    return call(`/easy-split/vendors/${encodeURIComponent(v.vendorId)}`, { method: "PATCH", json: vendorBody(v) })
   }
+}
+
+/** Where the vendor's registration has got to, with Cashfree's reason when it is stuck. */
+export async function fetchVendor(vendorId: string): Promise<Vendor> {
+  return call(`/easy-split/vendors/${encodeURIComponent(vendorId)}`)
 }

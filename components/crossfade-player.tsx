@@ -63,6 +63,7 @@ export interface PlayerTick {
 export function CrossfadePlayer({
   videoId,
   playing,
+  paused = false,
   muted = false,
   fadeSeconds = 5,
   title = "Karaoke video",
@@ -75,6 +76,8 @@ export function CrossfadePlayer({
   videoId: string
   /** Whether the video should play, or only sit ready (cued). */
   playing: boolean
+  /** Holds everything silent while true (a pop-up the artist must answer). Playback picks up again when it clears. */
+  paused?: boolean
   muted?: boolean
   fadeSeconds?: number
   title?: string
@@ -250,9 +253,19 @@ export function CrossfadePlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // While paused a new video is only cued (no crossfade into it), and it starts when the pause clears.
+  const shouldPlay = playing && !paused
   useEffect(() => {
-    engine.show(videoId, playing, fadeSeconds)
-  }, [engine, videoId, playing, fadeSeconds])
+    engine.show(videoId, shouldPlay, fadeSeconds)
+  }, [engine, videoId, shouldPlay, fadeSeconds])
+
+  // show() never pauses a video that is already running, so the pause itself is done here. Declared
+  // after the effect above so a video changed in the same render is cued first, then held.
+  useEffect(() => {
+    if (!paused) return
+    engine.finishFade()
+    for (const i of [0, 1]) engine.call(i, (p) => p.pauseVideo())
+  }, [engine, paused, videoId])
 
   useEffect(() => {
     for (const i of [0, 1]) engine.call(i, (p) => (muted ? p.mute() : p.unMute()))

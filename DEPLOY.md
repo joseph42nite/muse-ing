@@ -99,6 +99,21 @@ Works like the admin host: on a host in `VENUE_HOSTS` (default `venue.muse-ing.i
 
 Sessions are per host, so a venue signed in on muse-ing.in signs in again on venue.muse-ing.in.
 
+## Artist portal (artist.muse-ing.in)
+
+Works like the venue host: on a host in `ARTIST_HOSTS` (default `artist.muse-ing.in,artist.localhost`), `/` is the artist portal, `/login` is an artist-only sign-in (other accounts are turned away) and `/auth/sign-up` is the artist sign-up. The host serves nothing else: the audience view (`/live/…`), artist pages (`/artists/…`) and the policy pages open on the main site. Locally, open http://artist.localhost:3000 (demo login `artist@museing.com`, the demo password).
+
+Set it up in this order, so artists are never sent to a host that isn't ready:
+
+1. DNS: an `A` record `artist` → `150.241.246.95` at GoDaddy.
+2. Nginx: copy `/etc/nginx/sites-available/muse-venue` to `muse-artist` with `server_name artist.muse-ing.in`, link it in `sites-enabled`, `nginx -t && systemctl reload nginx`.
+3. SSL, once DNS resolves: `ssh root@150.241.246.95 certbot --nginx -d artist.muse-ing.in --redirect`
+4. Google sign-in: in the Google Cloud console, add `https://artist.muse-ing.in/api/auth/google/callback` to the OAuth client's authorised redirect URIs (keep the muse-ing.in one). A Google sign-in started on the artist host comes back to the artist host. Without this entry, "Continue with Google" fails there with a redirect_uri error.
+5. Check https://artist.muse-ing.in/login signs an artist in.
+6. Then set `ARTIST_ORIGIN=https://artist.muse-ing.in` in `muse.env` and restart. From then on `muse-ing.in/login`, `muse-ing.in/artist` and `muse-ing.in/auth/sign-up` redirect to the artist host. `muse-ing.in/login?as=venue` stays on the main site (promoters use `/login?as=promoter`).
+
+Sessions are per host, so artists signed in on muse-ing.in sign in once more on artist.muse-ing.in. Links and QR codes for the audience keep pointing at muse-ing.in.
+
 ## Gig invoices and settlement
 
 Each gig is one of two kinds (Admin → event → How the artist is paid):
@@ -121,7 +136,13 @@ After their payout details, artists see "Get verified": legal name, paid as (ind
 
 Admin → Artists → the Verified column (To review / Verified / Sent back) opens the details in full. Approve, or Send back with a note the artist sees. Changing bank or KYC details after approval sends the artist back to To review.
 
-With Cashfree keys set, approval also registers the artist once as a Cashfree Easy Split vendor (`muse_<artist id>`, with their bank account, UPI and PAN). If Cashfree refuses, the approval stands, the error shows on the badge, and "Retry Cashfree" tries again. Easy Split must be enabled on the Cashfree account first. Payments don't use the vendors yet: splitting tips and tickets at checkout is the next step.
+With Cashfree keys set, approval also registers the artist as a Cashfree Easy Split vendor (`muse_<artist id>`, with their bank account and PAN). Nobody has to open Cashfree's dashboard: the verification panel has a **Cashfree registration** section that shows where it has got to and why it is stuck.
+
+- Registration is not instant. Cashfree checks the bank account (seconds), then finishes the setup (about 10 minutes in sandbox, longer live). The panel updates by itself while it is open; **Check status** asks Cashfree on the spot.
+- If the name on the bank account doesn't match, or the PAN is wrong, the panel shows Cashfree's own reason (for example "name at bank is - JOHN DOE") and the Verified badge in the artists list turns red. Send it back, the artist corrects it, and approving again sends the corrected details to Cashfree.
+- **Register again** resends after a refusal. Cashfree won't take changes while it is still setting a vendor up; the panel says to try again in a few minutes.
+- Cashfree takes a bank account or a UPI ID, not both: we send the bank account, and the UPI ID only when there is no bank account. Every artist is filed under Cashfree's "Social Media and Entertainment" category.
+- Easy Split must be enabled on the Cashfree account first (sandbox and live are separate). Payments don't use the vendors yet: splitting tips and tickets at checkout is the next step.
 
 ## End-to-end tests
 

@@ -363,6 +363,23 @@ CREATE TABLE IF NOT EXISTS inquiries (
   message TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+
+-- Complaints and suggestions sent from the bottom of a portal's menu (artist, venue, promoter).
+-- Read and closed by the admin under Enquiries.
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  role TEXT NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('complaint', 'suggestion')),
+  message TEXT NOT NULL,
+  page TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+  resolved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS feedback_status_idx ON feedback (status, created_at);
 `
 
 // Columns added after the first release. ALTER TABLE ADD COLUMN fails if the column exists,
@@ -445,6 +462,9 @@ const ADDED_COLUMNS = [
   // The artist's Cashfree Easy Split vendor, created once when their verification is approved.
   "ALTER TABLE users ADD COLUMN cashfree_vendor_id TEXT",
   "ALTER TABLE users ADD COLUMN cashfree_vendor_status TEXT",
+  // What Cashfree said is wrong with the registration (bank name mismatch, bad PAN), and when we last asked.
+  "ALTER TABLE users ADD COLUMN cashfree_vendor_note TEXT",
+  "ALTER TABLE users ADD COLUMN cashfree_vendor_checked_at TEXT",
   // Our commission for this artist: percent (NULL = the default in Settings) and whether GST is added
   // on it (NULL = only once our GSTIN is set). A gig can override both.
   "ALTER TABLE users ADD COLUMN commission_percent REAL",
@@ -478,7 +498,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 25
+const SCHEMA_VERSION = 27
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
