@@ -12,6 +12,8 @@ import { addUrl, splitInstagramInput } from "./artists"
 
 const PAID_TICKETS = "payment_status = 'paid'"
 const NOT_CANCELLED = "COALESCE(e.fee_status, '') <> 'Cancelled'"
+/** 1 when the gig's fee is going through an invoice that isn't paid out yet (pay it from Invoices instead). */
+const OPEN_INVOICE = "EXISTS (SELECT 1 FROM gig_invoices i WHERE i.event_id = e.id AND i.status IN ('raised', 'venue_paid')) AS open_invoice"
 
 export function dashboardStats() {
   const count = (sql: string) => get<{ n: number }>(sql)?.n ?? 0
@@ -77,7 +79,7 @@ export function listEvents() {
     `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
             e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
-            e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name,
+            e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name, ${OPEN_INVOICE},
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.total_amount END), 0) AS ticket_revenue,
             COUNT(b.id) AS bookings,
@@ -643,6 +645,7 @@ export interface ScheduleRow {
   fee_status: string | null
   swiggy_link: string | null
   zomato_link: string | null
+  open_invoice: number
   tickets_sold: number
   day: string
   clashes: string[]
@@ -657,7 +660,7 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
   const rows = all<Omit<ScheduleRow, "day" | "clashes">>(
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.location_name, e.artist_id, a.name AS artist_name,
             e.venue_id, v.name AS venue_name, e.is_listed, e.artist_fee, e.advance_paid, e.fee_status,
-            e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
+            e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link, ${OPEN_INVOICE},
             COALESCE((SELECT SUM(b.num_people) FROM audience_bookings b WHERE b.event_id = e.id AND b.${PAID_TICKETS}), 0) AS tickets_sold
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id

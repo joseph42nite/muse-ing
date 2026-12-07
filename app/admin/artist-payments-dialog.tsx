@@ -57,7 +57,7 @@ export function ArtistPaymentsDialog({
           </div>
           <DialogTitle className="title-x mt-3 text-[24px] sm:text-[28px]">{artist?.name ?? "Payments"}</DialogTitle>
           <DialogDescription className="fine text-[12.5px]!">
-            Change a gig&apos;s status and it saves straight away. Due is the fee minus any advance.
+            Change a gig&apos;s status and it saves straight away. Due is the fee minus anything already paid.
           </DialogDescription>
         </DialogHeader>
         {artist && <Body key={url} url={url} artistId={artist.id} onChanged={onChanged} />}
@@ -160,8 +160,8 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                       type="number"
                       min="0"
                       step="1"
-                      aria-label="Advance paid"
-                      placeholder="Advance ₹"
+                      aria-label="Paid so far"
+                      placeholder="Paid so far ₹"
                       className="admin-field w-28! py-1.5! text-[13px]"
                       value={advance[g.id] ?? ""}
                       onChange={(e) => setAdvance((a) => ({ ...a, [g.id]: e.target.value }))}

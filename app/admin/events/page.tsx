@@ -7,7 +7,7 @@ import { GuestList } from "@/components/guest-list"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { dateTime, inr, useAdminData } from "../use-admin-data"
 import { EventDialog, type EditableEvent } from "../event-dialog"
-import { FeeStatusPill } from "../fee-status"
+import { FeeStatusPill, gigBalance } from "../fee-status"
 import { Button } from "@/components/button"
 
 interface EventRow extends EditableEvent {
@@ -40,10 +40,17 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
       e.artist_fee != null ? (
         <div>
           <p>{inr(e.artist_fee)}</p>
-          {e.fee_status && (
-            <p>
-              <FeeStatusPill status={e.fee_status} />
+          {e.fee_status === "Advance Paid" ? (
+            <p className="text-[11px] whitespace-nowrap">
+              <span className="text-[#F4EFE6]/60">{inr(gigBalance(e).paid)} paid</span>
+              {gigBalance(e).due > 0 && <span className="text-[#ff7a7a]"> · {inr(gigBalance(e).due)} due</span>}
             </p>
+          ) : (
+            e.fee_status && (
+              <p>
+                <FeeStatusPill status={e.fee_status} />
+              </p>
+            )
           )}
         </div>
       ) : (
@@ -97,7 +104,7 @@ export default function EventsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Events"
-        subtitle="Every gig on the platform. Click a row to edit it, reassign the artist or move it."
+        subtitle="Every gig on the platform. Click a row to record a payment, reassign the artist or move it."
         actions={
           <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add event

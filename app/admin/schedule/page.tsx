@@ -6,7 +6,7 @@ import { AlertTriangle, Plus } from "lucide-react"
 import { PageHeader } from "../admin-table"
 import { inr, useAdminData } from "../use-admin-data"
 import { EventDialog, type EditableEvent } from "../event-dialog"
-import { feeStatusLabel } from "../fee-status"
+import { feeStatusLabel, gigBalance } from "../fee-status"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/button"
 
@@ -129,7 +129,11 @@ function Schedule() {
                     {r.artist_fee != null && (
                       <span className={r.fee_status === "Paid" || !r.fee_status ? undefined : "text-[#ff7a7a]"}>
                         Fee {inr(r.artist_fee)}
-                        {r.fee_status ? ` · ${feeStatusLabel(r.fee_status)}` : ""}
+                        {r.fee_status === "Advance Paid"
+                          ? ` · ${inr(gigBalance(r).paid)} paid, ${inr(gigBalance(r).due)} due`
+                          : r.fee_status
+                            ? ` · ${feeStatusLabel(r.fee_status)}`
+                            : ""}
                       </span>
                     )}
                     {r.is_listed === 0 && <span>Not on website</span>}

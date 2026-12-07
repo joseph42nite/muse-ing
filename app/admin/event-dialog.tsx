@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react"
 import { useAdminData } from "./use-admin-data"
 import { adminWrite, Field, FormDialog, toLocalInput } from "./admin-form"
 import { FEE_STATUS_OPTIONS } from "./fee-status"
+import { inr } from "./use-admin-data"
 
 export interface EditableEvent {
   id: string
@@ -24,6 +25,7 @@ export interface EditableEvent {
   commission_gst?: number | null
   swiggy_link?: string | null
   zomato_link?: string | null
+  open_invoice?: number | null
 }
 
 interface Pickers {
@@ -100,6 +102,20 @@ export function EventDialog({
 
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
 
+  // Opening a gig that already has a fee is usually to record money, so its payment comes first.
+  const paymentFirst = !!event && event.artist_fee != null
+  const payment = (
+    <PaymentFields
+      fee={f.artist_fee}
+      paid={f.advance_paid}
+      status={f.fee_status}
+      feeLabel={f.gig_type === "ticketed" ? "Guarantee (₹)" : "Fee (₹)"}
+      feeHint={f.gig_type === "ticketed" ? "Not invoiced; for your records" : undefined}
+      openInvoice={!!event?.open_invoice}
+      onChange={(p) => setF((s) => ({ ...s, ...p }))}
+    />
+  )
+
   const save = async () => {
     if (confirmDelete && event) {
       await adminWrite(`/api/admin/events/${encodeURIComponent(event.id)}`, "DELETE")
@@ -143,6 +159,7 @@ export function EventDialog({
     >
       {!confirmDelete && (
         <>
+          {paymentFirst && <div className="space-y-4 border-b border-white/10 pb-5">{payment}</div>}
           <Field label="Title">
             <input className="admin-field" value={f.title} onChange={set("title")} placeholder="Unplugged request night" required />
           </Field>
@@ -188,7 +205,7 @@ export function EventDialog({
             <textarea className="admin-field min-h-[80px] resize-y" value={f.description} onChange={set("description")} />
           </Field>
           <div className="space-y-4 border-t border-white/10 pt-4">
-            <p className="micro text-[#F4EFE6]/55">Artist payment</p>
+            <p className="micro text-[#F4EFE6]/55">Booking terms</p>
             <Field
               label="How the artist is paid"
               hint={
@@ -214,24 +231,7 @@ export function EventDialog({
                 </select>
               </Field>
             </div>
-            <div className="grid gap-5 sm:grid-cols-3">
-              <Field label={f.gig_type === "ticketed" ? "Guarantee (₹)" : "Fee (₹)"} hint={f.gig_type === "ticketed" ? "Not invoiced; for your records" : undefined}>
-                <input type="number" min="0" step="1" className="admin-field" value={f.artist_fee} onChange={set("artist_fee")} />
-              </Field>
-              <Field label="Advance (₹)">
-                <input type="number" min="0" step="1" className="admin-field" value={f.advance_paid} onChange={set("advance_paid")} />
-              </Field>
-              <Field label="Status">
-                <select className="admin-field" value={f.fee_status} onChange={set("fee_status")}>
-                  <option value="">—</option>
-                  {FEE_STATUS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
+            {!paymentFirst && payment}
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Swiggy link" hint="The venue's Swiggy page for this gig">
                 <input type="url" className="admin-field" value={f.swiggy_link} onChange={set("swiggy_link")} placeholder="https://" />
@@ -256,5 +256,133 @@ export function EventDialog({
         </>
       )}
     </FormDialog>
+  )
+}
+
+type PaymentPatch = Partial<Record<"artist_fee" | "advance_paid" | "fee_status", string>>
+const amount = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? 0 : Math.max(0, Number(v)))
+
+/**
+ * Fee, what the artist has had so far, and the balance, with quick ways to record a part payment or
+ * the rest of it. Changes go into the form; "Save changes" stores them.
+ */
+export function PaymentFields({
+  fee,
+  paid,
+  status,
+  feeLabel,
+  feeHint,
+  openInvoice,
+  onChange,
+}: {
+  fee: string
+  paid: string
+  status: string
+  feeLabel: string
+  feeHint?: string
+  openInvoice: boolean
+  onChange: (p: PaymentPatch) => void
+}) {
+  const [part, setPart] = useState("")
+  const feeN = amount(fee)
+  const paidN = status === "Paid" ? feeN : amount(paid)
+  const balance = status === "Paid" || status === "Cancelled" ? 0 : Math.max(0, feeN - paidN)
+  const partN = amount(part)
+
+  const addPart = () => {
+    if (!partN) return
+    const total = amount(paid) + partN
+    onChange({
+      advance_paid: String(total),
+      // Paying the whole fee this way closes it; anything less leaves it part paid.
+      fee_status: feeN > 0 && total >= feeN ? "Paid" : "Advance Paid",
+    })
+    setPart("")
+  }
+
+  return (
+    <div className="space-y-4" data-testid="gig-payment">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="micro text-[#F4EFE6]/55">Artist payment</p>
+        {feeN > 0 && (
+          <p className="text-[13px] tabular-nums" data-testid="gig-balance">
+            <span className="text-[#F4EFE6]/60">Paid {inr(paidN)}</span>
+            {" · "}
+            {status === "Cancelled" ? (
+              <span className="text-[#F4EFE6]/45">Cancelled</span>
+            ) : balance > 0 ? (
+              <span className="text-[#ff7a7a]">{inr(balance)} due</span>
+            ) : (
+              <span>Nothing due</span>
+            )}
+          </p>
+        )}
+      </div>
+      {openInvoice && (
+        <p className="rounded-xl border border-[#D92323]/40 bg-[#D92323]/10 px-3 py-2 text-[12px] text-[#F4EFE6]/85">
+          This gig has an open invoice. Pay the artist from Invoices, which records the bank reference and marks it paid.
+        </p>
+      )}
+      <div className="grid gap-5 sm:grid-cols-3">
+        <Field label={feeLabel} hint={feeHint}>
+          <input type="number" min="0" step="1" className="admin-field" value={fee} onChange={(e) => onChange({ artist_fee: e.target.value })} />
+        </Field>
+        <Field label="Paid so far (₹)" hint="Advances and part payments">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            className="admin-field"
+            value={paid}
+            onChange={(e) => {
+              const v = e.target.value
+              // Typing an amount on a gig marked Due makes it part paid; clearing it makes it Due again.
+              const st = status === "Paid" || status === "Cancelled" ? status : amount(v) > 0 ? "Advance Paid" : status === "Advance Paid" ? "Pending" : status
+              onChange({ advance_paid: v, fee_status: st })
+            }}
+          />
+        </Field>
+        <Field label="Status">
+          <select className="admin-field" value={status} onChange={(e) => onChange({ fee_status: e.target.value })}>
+            <option value="">—</option>
+            {FEE_STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {feeN > 0 && balance > 0 && !openInvoice && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            aria-label="Part payment amount"
+            placeholder="Part payment ₹"
+            className="admin-field w-40!"
+            value={part}
+            onChange={(e) => setPart(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                addPart()
+              }
+            }}
+          />
+          <button type="button" className="pill-dark micro" onClick={addPart} disabled={!partN}>
+            Add part payment
+          </button>
+          <button
+            type="button"
+            className="pill-dark micro"
+            onClick={() => onChange({ advance_paid: String(feeN), fee_status: "Paid" })}
+          >
+            Paid in full ({inr(balance)} more)
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
