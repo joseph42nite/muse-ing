@@ -1135,7 +1135,7 @@ export default function ArtistDashboardPage() {
         <a href="https://www.youtube.com/account" target="_blank" rel="noreferrer" className="text-[#F4EFE6] underline underline-offset-4 hover:text-white">
           Sign in to YouTube
         </a>{" "}
-        with your Premium account and they stop.
+        with your Premium account and they stop. Use Chrome: Safari often still shows ads.
       </p>
 
       {doneToast && (

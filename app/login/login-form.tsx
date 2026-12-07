@@ -135,8 +135,9 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
       <div className="mt-6 space-y-4">
         <GoogleButton />
         <p className="fine">
-          Use the Google account you watch YouTube with. If it has YouTube Premium, your karaoke videos play without ads on
-          this browser.
+          Have YouTube Premium? Signing in here doesn&apos;t turn it on. Also sign in to YouTube with your Premium account on
+          the laptop you use for shows, and your karaoke videos play without ads. Use Chrome: Safari often still shows
+          ads.
         </p>
         {showForm ? (
           <OrDivider />
