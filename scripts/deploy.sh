@@ -32,8 +32,10 @@ ssh "$HOST" 'chown -R muse:muse /srv/muse/app && /srv/muse/deploy.sh > /srv/muse
 
 echo "==> Smoke test"
 fail=0
-for path in / /login; do
-  code=$(curl -s -o /dev/null -w "%{http_code}" "$SITE$path")
+# -L follows redirects: /login sends artists on to their own host. /live is checked because a
+# half-built deploy once broke it while / and /login still answered.
+for path in / /login /live; do
+  code=$(curl -sL -o /dev/null -w "%{http_code}" "$SITE$path")
   echo "  $path $code"; [ "$code" = 200 ] || fail=1
 done
 code=$(curl -s -o /dev/null -w "%{http_code}" "$SITE/api/admin/stats")
