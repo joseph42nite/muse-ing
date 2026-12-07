@@ -495,10 +495,15 @@ const ADDED_COLUMNS = [
   "ALTER TABLE users ADD COLUMN site_listed INTEGER",
   // The playlist last loaded into this show, to show its name beside the show.
   "ALTER TABLE events ADD COLUMN playlist_id TEXT",
+  // The venue's Swiggy / Zomato pages for this gig (carried over from Hyphening; edited in Admin → Events).
+  "ALTER TABLE events ADD COLUMN swiggy_link TEXT",
+  "ALTER TABLE events ADD COLUMN zomato_link TEXT",
+  // What scripts/import-hyphening.mjs last wrote to this account, so a re-run keeps edits made here.
+  "ALTER TABLE users ADD COLUMN external_snapshot TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 27
+const SCHEMA_VERSION = 28
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

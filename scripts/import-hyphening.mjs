@@ -1,7 +1,9 @@
-// Upserts Hyphening curation venues and artists into the Muse-ing database, reading the JSON that
-// scripts/hyphening-export.mjs prints on stdin. Matches on users.external_ref, so re-running updates
-// instead of duplicating. New accounts get an unusable random password: set one in the admin panel
-// (Artists / Venues → click the row) to let someone sign in. Add --dry-run to preview without writing.
+// Upserts Hyphening curation venues, artists, gigs and quick artist messages into the Muse-ing
+// database, reading the JSON that scripts/hyphening-export.mjs prints on stdin. Matches on
+// external_ref, so re-running updates instead of duplicating, and keeps anything changed in the
+// admin panel since the last run. New accounts get an unusable random password: set one in the admin
+// panel (Artists / Venues → click the row) to let someone sign in. Add --dry-run to preview without
+// writing. Restart the app afterwards so the payout details it wrote are encrypted.
 import { DatabaseSync } from "node:sqlite"
 import crypto from "node:crypto"
 import fs from "node:fs"
@@ -82,8 +84,16 @@ export function parseBank(raw) {
 const byRef = db.prepare("SELECT id FROM users WHERE external_ref = ?")
 const byEmail = db.prepare("SELECT id, role, external_ref FROM users WHERE email = ?")
 const emailTaken = (email) => !!byEmail.get(email)
-const report = { created: [], linked: [], updated: [] }
+const report = { created: [], linked: [], updated: [], kept: [] }
 const idByRef = new Map()
+
+// Figures Hyphening works out from its gigs: always take the latest. Muse-ing works out payments
+// from its own gigs, so these are only for reference.
+const ROLLUPS = new Set(["reliability_score", "average_fee", "total_performances", "perf_with_m", "last_perf_date", "payment_status", "amount_paid", "amount_pending"])
+// Payout details: artists keep their own up to date in Muse-ing, so only fill them in when empty.
+// They are also left out of the snapshot, which isn't encrypted.
+const FILL_ONLY = new Set(["payee_name", "bank_name", "account_number", "ifsc_code", "upi_id", "bank_details"])
+const blank = (v) => v === null || v === undefined || v === ""
 
 function upsert(role, ref, name, preferredEmail, fallbackEmail, fields) {
   let id = byRef.get(ref)?.id
@@ -96,12 +106,13 @@ function upsert(role, ref, name, preferredEmail, fallbackEmail, fields) {
       action = "linked"
     }
   }
+  const incoming = { name, ...fields }
+  const snapshot = JSON.stringify(Object.fromEntries(Object.entries(incoming).filter(([k]) => !FILL_ONLY.has(k))))
   if (!id) {
-    action = "created"
     id = crypto.randomUUID()
     let email = preferredEmail && !emailTaken(preferredEmail) ? preferredEmail : fallbackEmail
     for (let i = 2; emailTaken(email); i++) email = fallbackEmail.replace("@", `-${i}@`)
-    if (!dry)
+    if (!dry) {
       db.prepare("INSERT INTO users (id, name, email, role, password_hash, external_ref) VALUES (?,?,?,?,?,?)").run(
         id,
         name,
@@ -110,18 +121,32 @@ function upsert(role, ref, name, preferredEmail, fallbackEmail, fields) {
         unusablePassword(),
         ref,
       )
+      const cols = [...Object.entries(incoming), ["external_snapshot", snapshot]]
+      db.prepare(`UPDATE users SET ${cols.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...cols.map(([, v]) => v), id)
+    }
     report.created.push(`${role}: ${name} <${email}>`)
-  } else {
-    report[action].push(`${role}: ${name}`)
+    idByRef.set(ref, id)
+    return
   }
+
+  // Each field follows Hyphening only while nobody has changed it here since the last import. An
+  // account with no snapshot yet (made by hand, or imported before snapshots) only gets its gaps filled.
+  const current = db.prepare(`SELECT ${Object.keys(incoming).join(", ")}, external_snapshot FROM users WHERE id = ?`).get(id)
+  const last = current.external_snapshot ? JSON.parse(current.external_snapshot) : null
+  const cols = []
+  const kept = []
+  for (const [k, v] of Object.entries(incoming)) {
+    const now = current[k] ?? null
+    if ((v ?? null) === now) continue
+    const follow = ROLLUPS.has(k) || blank(now) || (!FILL_ONLY.has(k) && last !== null && now === (last[k] ?? null))
+    if (follow) cols.push([k, v])
+    else if (!FILL_ONLY.has(k)) kept.push(k) // payout details already set here are kept by design
+  }
+  cols.push(["external_ref", ref], ["external_snapshot", snapshot])
+  if (!dry) db.prepare(`UPDATE users SET ${cols.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`).run(...cols.map(([, v]) => v), id)
+  report[action].push(`${role}: ${name}`)
+  if (kept.length) report.kept.push(`${role}: ${name} (${kept.join(", ")})`)
   idByRef.set(ref, id)
-  if (!dry) {
-    const cols = [["name", name], ["external_ref", ref], ...Object.entries(fields)]
-    db.prepare(`UPDATE users SET ${cols.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`).run(
-      ...cols.map(([, v]) => v),
-      id,
-    )
-  }
 }
 
 // Gigs become Muse events. Hyphening only stores the day, so new gigs start at 8pm India time. They
@@ -133,12 +158,20 @@ const gigReport = { created: 0, updated: 0, unchanged: 0, kept: 0, skipped: [] }
 const CITY = { blr: "Bengaluru", bangalore: "Bengaluru", bengaluru: "Bengaluru", mum: "Mumbai", mumbai: "Mumbai" }
 const userId = (ref) => idByRef.get(ref) ?? byRef.get(ref)?.id ?? null
 const istDay = (iso) => new Date(new Date(iso).getTime() + 330 * 60e3).toISOString().slice(0, 10)
-const STATUS = { paid: "Paid", pending: "Pending", "advance paid": "Advance Paid", cancelled: "Cancelled" }
-const SYNCED = ["artist_id", "venue_id", "artist_fee", "advance_paid", "fee_status", "day"]
+// Hyphening's "Hold" and "Confirmed" are booking states with nothing paid yet, so they're "Pending" (Due) here.
+const STATUS = {
+  paid: "Paid",
+  pending: "Pending",
+  "advance paid": "Advance Paid",
+  cancelled: "Cancelled",
+  hold: "Pending",
+  confirmed: "Pending",
+}
+const SYNCED = ["artist_id", "venue_id", "artist_fee", "advance_paid", "fee_status", "day", "swiggy_link", "zomato_link"]
 
 function importGigs(gigs) {
   const eventByRef = db.prepare(
-    "SELECT id, date, artist_id, venue_id, artist_fee, advance_paid, fee_status, external_snapshot FROM events WHERE external_ref = ?",
+    "SELECT id, date, artist_id, venue_id, artist_fee, advance_paid, fee_status, swiggy_link, zomato_link, external_snapshot FROM events WHERE external_ref = ?",
   )
   for (const g of gigs) {
     const ref = `hyphening:gig:${g.id}`
@@ -157,6 +190,8 @@ function importGigs(gigs) {
       advance_paid: num(g.advance_paid),
       fee_status: status,
       day: g.gig_date,
+      swiggy_link: clean(g.swiggy_link, 500),
+      zomato_link: clean(g.zomato_link, 500),
     }
     const snapshot = JSON.stringify(incoming)
 
@@ -206,6 +241,43 @@ function importGigs(gigs) {
   }
 }
 
+// Quick artist messages (Admin → Settings → Artist messages), stored in app_settings as
+// artist_message:<type> for the defaults and artist_message:<venue user id>:<type> for one venue.
+// Same rule as gigs: a message changed here since the last import is kept.
+const templateReport = { written: 0, unchanged: 0, kept: [], skipped: [] }
+const MESSAGE_TYPES = new Set(["onboarding", "confirmation", "venue"])
+function importTemplates(t) {
+  const getSetting = db.prepare("SELECT value FROM app_settings WHERE key = ?")
+  const setSetting = db.prepare(
+    `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  )
+  const SNAP = "hyphening_import:artist_messages"
+  const last = JSON.parse(getSetting.get(SNAP)?.value ?? "{}")
+  const next = {}
+  const put = (key, raw, label) => {
+    const text = String(raw ?? "").trim().slice(0, 5000)
+    if (!text) return // empty in Hyphening means "use the default"
+    next[key] = text
+    const now = getSetting.get(key)?.value ?? null
+    if (now === text) return templateReport.unchanged++
+    if (now !== null && now !== (last[key] ?? null)) return templateReport.kept.push(label)
+    if (!dry) setSetting.run(key, text)
+    templateReport.written++
+  }
+  for (const [type, text] of Object.entries(t.defaults ?? {}))
+    if (MESSAGE_TYPES.has(type)) put(`artist_message:${type}`, text, `default ${type}`)
+  for (const v of t.venues ?? []) {
+    const venueId = v.client_id ? userId(`hyphening:client:${v.client_id}`) : null
+    if (!venueId || !MESSAGE_TYPES.has(v.key)) {
+      templateReport.skipped.push(`${v.key} for Hyphening client ${v.client_id ?? "?"}`)
+      continue
+    }
+    put(`artist_message:${venueId}:${v.key}`, v.text, `${v.key} for venue ${venueId}`)
+  }
+  if (!dry) setSetting.run(SNAP, JSON.stringify(next))
+}
+
 db.exec("BEGIN")
 try {
   for (const { client, venue } of input.venues ?? []) {
@@ -253,6 +325,7 @@ try {
     })
   }
   importGigs(input.gigs ?? [])
+  if (input.templates) importTemplates(input.templates)
   db.exec(dry ? "ROLLBACK" : "COMMIT")
 } catch (e) {
   db.exec("ROLLBACK")
@@ -268,4 +341,10 @@ for (const s of gigReport.skipped) console.log(`  skipped: ${s}`)
 console.log(
   `${dry ? "[dry run] " : ""}venues ${input.venues?.length ?? 0}, artists ${input.artists?.length ?? 0} (${withBank} with bank details)`,
 )
+if (input.templates)
+  console.log(
+    `artist messages: ${templateReport.written} written, ${templateReport.unchanged} unchanged, ${templateReport.kept.length} Muse edits kept, ${templateReport.skipped.length} skipped`,
+  )
+for (const s of templateReport.skipped) console.log(`  skipped: ${s}`)
 for (const k of ["created", "linked", "updated"]) if (report[k].length) console.log(`${k}:\n  ${report[k].join("\n  ")}`)
+if (report.kept.length) console.log(`kept Muse edits:\n  ${report.kept.join("\n  ")}`)

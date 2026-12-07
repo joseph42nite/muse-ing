@@ -6,6 +6,7 @@ import { PageHeader } from "../admin-table"
 import { useAdminData } from "../use-admin-data"
 import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
 import { Button } from "@/components/button"
+import { ArtistMessages } from "./artist-messages"
 
 interface Account {
   account_name: string
@@ -182,6 +183,7 @@ export default function SettingsPage() {
           </Button>
         </form>
       )}
+      <ArtistMessages />
     </div>
   )
 }

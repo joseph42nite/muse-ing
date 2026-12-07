@@ -22,6 +22,8 @@ export interface EditableEvent {
   gig_type?: string | null
   commission_percent?: number | null
   commission_gst?: number | null
+  swiggy_link?: string | null
+  zomato_link?: string | null
 }
 
 interface Pickers {
@@ -44,6 +46,8 @@ const blank = {
   gig_type: "fee",
   commission_percent: "",
   commission_gst: "",
+  swiggy_link: "",
+  zomato_link: "",
 }
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v))
 
@@ -87,6 +91,8 @@ export function EventDialog({
             gig_type: event.gig_type === "ticketed" ? "ticketed" : "fee",
             commission_percent: num(event.commission_percent),
             commission_gst: event.commission_gst == null ? "" : String(event.commission_gst),
+            swiggy_link: event.swiggy_link ?? "",
+            zomato_link: event.zomato_link ?? "",
           }
         : { ...blank, ...(JSON.parse(defaultsKey) as Partial<typeof blank>) },
     )
@@ -224,6 +230,14 @@ export function EventDialog({
                     </option>
                   ))}
                 </select>
+              </Field>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Swiggy link" hint="The venue's Swiggy page for this gig">
+                <input type="url" className="admin-field" value={f.swiggy_link} onChange={set("swiggy_link")} placeholder="https://" />
+              </Field>
+              <Field label="Zomato link" hint="The venue's Zomato page for this gig">
+                <input type="url" className="admin-field" value={f.zomato_link} onChange={set("zomato_link")} placeholder="https://" />
               </Field>
             </div>
           </div>

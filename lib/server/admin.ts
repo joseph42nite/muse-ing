@@ -76,7 +76,7 @@ export function listEvents() {
   return all(
     `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
-            e.gig_type, e.commission_percent, e.commission_gst,
+            e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
             e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.total_amount END), 0) AS ticket_revenue,
@@ -231,6 +231,8 @@ export interface EventInput {
   gig_type?: unknown
   commission_percent?: unknown
   commission_gst?: unknown
+  swiggy_link?: unknown
+  zomato_link?: unknown
 }
 
 
@@ -283,6 +285,12 @@ function eventFields(b: EventInput, partial: boolean) {
   if (has("commission_gst")) {
     const g = b.commission_gst
     out.commission_gst = g === "1" || g === 1 || g === true ? 1 : g === "0" || g === 0 || g === false ? 0 : null
+  }
+  for (const k of ["swiggy_link", "zomato_link"] as const) {
+    if (!has(k)) continue
+    const url = text(b[k], 500)
+    if (url && !/^https?:\/\/\S+$/i.test(url)) return bad(`Enter the full ${k === "swiggy_link" ? "Swiggy" : "Zomato"} link, starting with https://.`)
+    out[k] = url
   }
   if (has("fee_status")) {
     const st = text(b.fee_status, 20)
@@ -351,7 +359,8 @@ export function deleteEvent(id: string): WriteResult {
 export function getEvent(id: string) {
   return get(
     `SELECT id, title, description, date, ticket_price, artist_id, venue_id, location_name,
-            is_listed, artist_fee, advance_paid, fee_status, gig_type, commission_percent, commission_gst FROM events WHERE id = ?`,
+            is_listed, artist_fee, advance_paid, fee_status, gig_type, commission_percent, commission_gst,
+            swiggy_link, zomato_link FROM events WHERE id = ?`,
     id,
   )
 }
@@ -632,6 +641,8 @@ export interface ScheduleRow {
   artist_fee: number | null
   advance_paid: number | null
   fee_status: string | null
+  swiggy_link: string | null
+  zomato_link: string | null
   tickets_sold: number
   day: string
   clashes: string[]
@@ -646,7 +657,7 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
   const rows = all<Omit<ScheduleRow, "day" | "clashes">>(
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.location_name, e.artist_id, a.name AS artist_name,
             e.venue_id, v.name AS venue_name, e.is_listed, e.artist_fee, e.advance_paid, e.fee_status,
-            e.gig_type, e.commission_percent, e.commission_gst,
+            e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
             COALESCE((SELECT SUM(b.num_people) FROM audience_bookings b WHERE b.event_id = e.id AND b.${PAID_TICKETS}), 0) AS tickets_sold
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
