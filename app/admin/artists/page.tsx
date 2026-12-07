@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import Link from "next/link"
 import { CalendarPlus, Pencil, Plus } from "lucide-react"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
@@ -57,7 +57,19 @@ export default function ArtistsPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [paying, setPaying] = useState<ArtistRow | null>(null)
   const [reviewing, setReviewing] = useState<string | null>(null)
+  const [q, setQ] = useState("")
   const toReview = (data ?? []).filter((a) => a.kyc_status === "submitted").length
+  const rows = useMemo(() => {
+    if (!data) return null
+    const needle = q.trim().toLowerCase().replace(/^@/, "")
+    if (!needle) return data
+    const digits = needle.replace(/\D/g, "")
+    return data.filter(
+      (a) =>
+        [a.name, a.email, a.instagram_handle, a.category, a.city].some((s) => s?.toLowerCase().includes(needle)) ||
+        (digits.length >= 3 && a.phone?.replace(/\D/g, "").includes(digits)),
+    )
+  }, [data, q])
 
   const payOutTips = async (a: ArtistRow) => {
     if (!window.confirm(`Mark ${inr(a.tips_owed)} of tips and dedications as paid out to ${a.name}?`)) return
@@ -225,14 +237,28 @@ export default function ArtistsPage() {
           {toReview} artist{toReview === 1 ? " is" : "s are"} waiting for verification. Open “To review” to check their PAN and bank details.
         </p>
       )}
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search name, phone, email, Instagram or city"
+        aria-label="Search artists"
+        className="admin-field w-full max-w-sm"
+      />
       <AdminTable
         title="All artists"
-        description={data ? `${data.length} artists` : undefined}
+        description={
+          data && rows ? (q.trim() ? `${rows.length} of ${data.length} artists` : `${data.length} artists`) : undefined
+        }
         columns={columns}
-        rows={data}
+        rows={rows}
         loading={loading}
         error={error}
-        empty="No artists yet. Add one, or they can sign up at /auth/sign-up."
+        empty={
+          q.trim() && data?.length
+            ? `No artists match “${q.trim()}”.`
+            : "No artists yet. Add one, or they can sign up at /auth/sign-up."
+        }
       />
       <AccountDialog
         kind="artist"
