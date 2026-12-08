@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { artistBySlug } from "@/lib/server/artists"
+import { photoData, photoIdFrom } from "@/lib/server/photos"
 
 // The picture WhatsApp, Instagram, Facebook and X show when an artist's page link is shared: their photo,
 // their name and what they play, with a small Muse-ing mark. Without a photo, their initial on the
@@ -26,6 +27,14 @@ const loadSharp = async (): Promise<Sharp | null> => {
 async function photo(url: string | null, sharp: Sharp | null): Promise<string | null> {
   if (!url) return null
   try {
+    // A photo the artist uploaded is read straight from the database.
+    const uploaded = photoIdFrom(url)
+    if (uploaded) {
+      const data = photoData(uploaded)
+      if (!data) return null
+      const jpg = sharp ? await sharp(data).resize(size.height, size.height, { fit: "cover", position: "attention" }).jpeg({ quality: 85 }).toBuffer() : data
+      return `data:image/jpeg;base64,${jpg.toString("base64")}`
+    }
     const abs = new URL(url, process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000")
     if (!/^https?:$/.test(abs.protocol)) return null
     const res = await fetch(abs, { signal: AbortSignal.timeout(6000), headers: { Accept: "image/*" } })

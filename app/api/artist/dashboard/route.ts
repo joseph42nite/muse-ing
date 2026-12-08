@@ -11,6 +11,7 @@ import { companyName, tipFeePercent } from "@/lib/server/settings"
 import { kycSummary, submitKyc } from "@/lib/server/kyc"
 import { googleEnabled } from "@/lib/server/google"
 import { mapUrl } from "@/lib/server/directions"
+import { deletePhotoAt } from "@/lib/server/photos"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -386,7 +387,10 @@ export async function POST(req: Request) {
     for (const [k, max] of [["category", 160], ["city", 60], ["instruments", 200], ["booking_fees", 1500]] as const) {
       if (body[k] !== undefined) sets.push(`${k} = ?`), params.push(String(body[k] ?? "").trim().slice(0, max) || null)
     }
+    const oldAvatar = get<{ a: string | null }>("SELECT avatar_url AS a FROM users WHERE id = ?", sessionUser.id)?.a
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)
+    // An uploaded photo they've removed or replaced goes too.
+    if (oldAvatar && oldAvatar !== (avatarUrl || null)) deletePhotoAt(sessionUser.id, oldAvatar)
 
     return NextResponse.json({ ok: true })
   }

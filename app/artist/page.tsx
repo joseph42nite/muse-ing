@@ -44,6 +44,7 @@ import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
 import { KycForm, kycLine, type KycSummary } from "./kyc-form"
 import { InstagramStep } from "./instagram-step"
+import { PhotoUpload } from "./photo-upload"
 import { DirectionsLink, GigCalendar } from "./gig-calendar"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 import { Button, buttonClass } from "@/components/button"
@@ -2092,14 +2093,18 @@ export default function ArtistDashboardPage() {
         <Field label="Name">
           <input className="admin-field" value={profile.name ?? ""} onChange={setP("name")} required />
         </Field>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Instagram">
-            <input className="admin-field" value={profile.instagram_handle ?? ""} onChange={setP("instagram_handle")} placeholder="@handle" />
-          </Field>
-          <Field label="Photo URL (your page, and the picture when your link is shared)">
-            <input className="admin-field" value={profile.avatar_url ?? ""} onChange={setP("avatar_url")} />
-          </Field>
-        </div>
+        <PhotoUpload
+          value={profile.avatar_url ?? ""}
+          name={profile.name || artist?.name || ""}
+          onChange={(url) => {
+            setProfile((p) => ({ ...p, avatar_url: url }))
+            // An upload is already saved; refresh so the photo shows everywhere in the portal.
+            if (url) fetchDashboard()
+          }}
+        />
+        <Field label="Instagram">
+          <input className="admin-field" value={profile.instagram_handle ?? ""} onChange={setP("instagram_handle")} placeholder="@handle" />
+        </Field>
         <Field label="Bio">
           <textarea className="admin-field min-h-[70px] resize-y" value={profile.bio ?? ""} onChange={setP("bio")} />
         </Field>

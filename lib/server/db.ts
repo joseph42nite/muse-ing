@@ -399,6 +399,18 @@ CREATE TABLE IF NOT EXISTS pin_attempts (
   fails INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT
 );
+
+-- Photos artists upload (lib/server/photos.ts), served at /photos/<id>.jpg. Kept in the database, not on
+-- disk: deploys replace the app folder, and the nightly backup then covers the photos too.
+CREATE TABLE IF NOT EXISTS uploaded_photos (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  data BLOB NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS uploaded_photos_user_idx ON uploaded_photos (user_id);
 `
 
 // Columns added after the first release. ALTER TABLE ADD COLUMN fails if the column exists,
@@ -531,7 +543,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 30
+const SCHEMA_VERSION = 31
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
