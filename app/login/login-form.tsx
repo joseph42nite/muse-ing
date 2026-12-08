@@ -63,7 +63,31 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
   // accounts made before that (and open by themselves if a Google sign-in just failed).
   const googleFirst = as === "artist" && googleEnabled
   const [emailOpen, setEmailOpen] = useState(Boolean(error))
-  const showForm = !googleFirst || emailOpen
+  // Venues sign in with their phone number and the 4-digit PIN from the Muse-ing team. Email and
+  // password stay one tap away for venue logins made before PINs.
+  const pinFirst = as === "venue" && !emailOpen
+  const showForm = (!googleFirst || emailOpen) && !pinFirst
+  const [phone, setPhone] = useState("")
+  const [pin, setPin] = useState("")
+
+  const pinLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setError(null)
+    try {
+      const res = await fetch("/api/auth/venue-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, pin }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body.error || "Could not sign in.")
+      router.push(homeFor("venue"))
+    } catch (err: any) {
+      setError(err.message)
+      setIsLoading(false)
+    }
+  }
 
   const doLogin = async (loginEmail: string, loginPass: string) => {
     setIsLoading(true)
@@ -111,6 +135,7 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
           onClick={() => {
             setAs(t)
             setError(null)
+            setEmailOpen(false)
             // Keep the tab in the address, so a venue can bookmark its own login.
             window.history.replaceState(null, "", t === "venue" ? "/login?as=venue" : "/login")
           }}
@@ -153,9 +178,75 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
       </div>
     )}
 
-    {error && !showForm && <p className="mt-4 rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-[14px] text-[#ff9a9a]">{error}</p>}
+    {pinFirst && (
+      <form onSubmit={pinLogin} className="mt-6 space-y-5">
+        <div>
+          <label htmlFor="phone" className="micro block text-[#F4EFE6]/78">
+            Phone number
+          </label>
+          <input
+            id="phone"
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="98765 43210"
+            className="field-noir"
+            autoComplete="tel"
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="pin" className="micro block text-[#F4EFE6]/78">
+            4-digit PIN
+          </label>
+          <input
+            id="pin"
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]{4}"
+            maxLength={4}
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            placeholder="••••"
+            className="field-noir tracking-[0.4em]"
+            autoComplete="current-password"
+            required
+          />
+          <p className="fine mt-2">The Muse-ing team gives you your PIN. Forgot it? Ask them to set a new one.</p>
+        </div>
+        {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-2.5 text-[14px] text-[#ff9a9a]">{error}</p>}
+        <Button block type="submit" className="mt-2" disabled={isLoading}>
+          {isLoading ? "Signing in…" : "Sign in to your dashboard"}
+        </Button>
+        <button
+          type="button"
+          onClick={() => {
+            setEmailOpen(true)
+            setError(null)
+          }}
+          className="block w-full text-center text-[14px] text-[#F4EFE6]/80 underline underline-offset-4 transition hover:text-white"
+        >
+          Use email and password instead
+        </button>
+      </form>
+    )}
+
+    {error && !showForm && !pinFirst && <p className="mt-4 rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-3 text-[14px] text-[#ff9a9a]">{error}</p>}
 
     <form onSubmit={handleSubmit} className={`${googleFirst ? "mt-2" : "mt-6"} space-y-5 ${showForm ? "" : "hidden"}`}>
+      {as === "venue" && (
+        <button
+          type="button"
+          onClick={() => {
+            setEmailOpen(false)
+            setError(null)
+          }}
+          className="text-[14px] text-[#F4EFE6]/80 underline underline-offset-4 transition hover:text-white"
+        >
+          Sign in with phone number and PIN
+        </button>
+      )}
       <div>
         <label htmlFor="email" className="micro block text-[#F4EFE6]/78">
           Email
@@ -205,7 +296,7 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
         </>
       ) : (
         <>
-          Venue logins come from the Muse-ing team.{" "}
+          Your phone number and PIN come from the Muse-ing team.{" "}
           <Link href={venueHost ? `${SITE}/#book` : "/#book"} className="text-[#F4EFE6] underline underline-offset-4 transition hover:text-white">
             Host nights with us
           </Link>

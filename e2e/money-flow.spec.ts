@@ -177,7 +177,10 @@ test("venue signs in on venue.localhost, sees the gig and the invoice, never the
   await venue.goto(`${VENUE}/`)
   await expect(venue).toHaveURL(`${VENUE}/login?as=venue`, FIRST_LOAD)
   await expect(venue.getByRole("tab", { name: "Artist" })).toBeHidden() // venue-only login on this host
-  await signIn(venue, venue.url(), "venue@museing.com")
+  // Venues sign in with their phone number and PIN (the demo venue's PIN is 1234).
+  await venue.getByLabel("Phone number").fill("98765 43220")
+  await venue.getByLabel("4-digit PIN").fill("1234")
+  await venue.getByRole("button", { name: /sign in to your dashboard/i }).click()
   await expect(venue).toHaveURL(`${VENUE}/venue`, FIRST_LOAD)
   await expect(venue.getByText("Invoices to pay")).toBeVisible()
   await expect(venue.locator("main")).toContainText("₹10,000")

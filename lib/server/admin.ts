@@ -6,6 +6,7 @@ import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
 import { payoutComplete } from "./payout-details"
 import { addUrl, splitInstagramInput } from "./artists"
+import { NO_EMAIL_DOMAIN, clearPinLock, hashPin, isPin, normPhone, phoneTakenBy } from "./venue-login"
 
 // Read models for the admin panel. Every function here is reached only through
 // app/api/admin/*, which checks requireRole("admin") first.
@@ -53,6 +54,7 @@ export function dashboardStats() {
   )
 
   return {
+    charts: dashboardCharts(months[0]),
     totals: {
       events: count("SELECT COUNT(*) AS n FROM events"),
       revenue: ticketRevenue + artistRevenue,
@@ -69,9 +71,70 @@ export function dashboardStats() {
       month: m,
       events: events.get(m) ?? 0,
       revenue: (tickets.get(m) ?? 0) + (artist.get(m) ?? 0),
+      tickets: tickets.get(m) ?? 0,
+      tips: artist.get(m) ?? 0,
       refunds: refunds.get(m) ?? 0,
     })),
   }
+}
+
+/**
+ * The overview's charts: gigs by month (played, upcoming, cancelled) from six months back to two ahead,
+ * which nights of the week gigs fall on, and the busiest venues, companies and artists, all counting
+ * gigs from `since` (the first of the month six months ago) onwards, upcoming included.
+ */
+function dashboardCharts(since: string) {
+  const now = new Date()
+  const nowIso = now.toISOString()
+  const months: string[] = []
+  for (let i = 5; i >= -2; i--) months.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7))
+  const rows = all<{ m: string; played: number; upcoming: number; cancelled: number }>(
+    `SELECT substr(e.date, 1, 7) AS m,
+            SUM(CASE WHEN ${NOT_CANCELLED} AND e.date < ? THEN 1 ELSE 0 END) AS played,
+            SUM(CASE WHEN ${NOT_CANCELLED} AND e.date >= ? THEN 1 ELSE 0 END) AS upcoming,
+            SUM(CASE WHEN ${NOT_CANCELLED} THEN 0 ELSE 1 END) AS cancelled
+       FROM events e WHERE substr(e.date, 1, 7) BETWEEN ? AND ? GROUP BY m`,
+    nowIso,
+    nowIso,
+    months[0],
+    months[months.length - 1],
+  )
+  const byM = new Map(rows.map((r) => [r.m, r]))
+  const gigsByMonth = months.map((m) => ({
+    month: m,
+    played: byM.get(m)?.played ?? 0,
+    upcoming: byM.get(m)?.upcoming ?? 0,
+    cancelled: byM.get(m)?.cancelled ?? 0,
+  }))
+
+  const inWindow = `${NOT_CANCELLED} AND e.date >= ?`
+  // Weekday in India (UTC+5:30): 0 = Sunday.
+  const days = new Map(
+    all<{ d: string; n: number }>(
+      `SELECT strftime('%w', datetime(e.date, '+330 minutes')) AS d, COUNT(*) AS n FROM events e WHERE ${inWindow} GROUP BY d`,
+      since,
+    ).map((r) => [Number(r.d), r.n]),
+  )
+  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => ({ day, gigs: days.get((i + 1) % 7) ?? 0 }))
+
+  const topVenues = all<{ name: string; company: string | null; gigs: number }>(
+    `SELECT v.name, c.name AS company, COUNT(*) AS gigs
+       FROM events e JOIN users v ON v.id = e.venue_id LEFT JOIN venue_companies c ON c.id = v.company_id
+      WHERE ${inWindow} GROUP BY v.id ORDER BY gigs DESC, v.name LIMIT 8`,
+    since,
+  )
+  const byCompany = all<{ name: string; venues: number; gigs: number }>(
+    `SELECT c.name, COUNT(DISTINCT v.id) AS venues, COUNT(*) AS gigs
+       FROM events e JOIN users v ON v.id = e.venue_id JOIN venue_companies c ON c.id = v.company_id
+      WHERE ${inWindow} GROUP BY c.id ORDER BY gigs DESC, c.name LIMIT 8`,
+    since,
+  )
+  const topArtists = all<{ name: string; gigs: number }>(
+    `SELECT a.name, COUNT(*) AS gigs FROM events e JOIN users a ON a.id = e.artist_id
+      WHERE ${inWindow} GROUP BY a.id ORDER BY gigs DESC, a.name LIMIT 8`,
+    since,
+  )
+  return { gigsByMonth, weekdays, topVenues, byCompany, topArtists }
 }
 
 export function listEvents() {
@@ -108,12 +171,14 @@ export function listPromoters() {
 
 export function listVenues() {
   return all<any>(
-    `SELECT u.id, u.name, u.email, u.phone, u.created_at,
+    `SELECT u.id, u.name, u.email, u.phone, u.created_at, u.company_id, c.name AS company_name,
+            u.pin_hash IS NOT NULL AS has_pin, u.email LIKE '%@${NO_EMAIL_DOMAIN}' AS no_email,
             ${Object.keys(PROFILE_FIELDS.venue).map((k) => "u." + k).join(", ")},
             (SELECT COUNT(*) FROM events e WHERE e.venue_id = u.id) AS events_hosted,
             (SELECT COUNT(*) FROM events e WHERE e.venue_id = u.id AND e.date >= strftime('%Y-%m-%dT%H:%M:%fZ','now')) AS events_upcoming,
-            (SELECT COUNT(*) FROM venue_checkins c WHERE c.verified_by = u.id) AS checkins
+            (SELECT COUNT(*) FROM venue_checkins k WHERE k.verified_by = u.id) AS checkins
        FROM users u
+       LEFT JOIN venue_companies c ON c.id = u.company_id
       WHERE u.role = 'venue'
       ORDER BY u.created_at DESC`,
   ).map((v) => ({ ...v, subscription: statusFrom(v) }))
@@ -514,9 +579,15 @@ const vaultMissing = (b: AccountInput) =>
 
 export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{ id: string; promoter_code: string | null }> {
   const name = text(b.name, 120)
-  const email = String(b.email ?? "").trim().toLowerCase()
-  const password = String(b.password ?? "")
-  if (!name || !/^\S+@\S+\.\S+$/.test(email)) return bad("A name and valid email are required.")
+  const id = crypto.randomUUID()
+  // Venues sign in with their phone and a PIN; an email and password are optional for them.
+  const venue = role === "venue" ? venueLogin(b, null) : null
+  if (venue && !venue.ok) return venue
+  const email = String(b.email ?? "").trim().toLowerCase() || (role === "venue" ? `venue-${id.slice(0, 8)}@${NO_EMAIL_DOMAIN}` : "")
+  const password = String(b.password ?? "") || (role === "venue" ? crypto.randomBytes(24).toString("base64url") : "")
+  if (!name) return bad("A name is required.")
+  if (!/^\S+@\S+\.\S+$/.test(email)) return bad("Enter a valid email.")
+  if (role === "venue" && !venue?.pin && !String(b.password ?? "")) return bad("Set a 4-digit PIN so the venue can sign in with its phone number.")
   if (password.length < 8) return bad("Password must be at least 8 characters.")
   if (get("SELECT 1 FROM users WHERE email = ?", email)) return bad("An account with this email already exists.", 409)
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
@@ -531,7 +602,6 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
     if (!code) return bad("Couldn't generate a promoter code. Try again.", 409)
   }
   const handle = text(b.instagram_handle, 60)
-  const id = crypto.randomUUID()
   run(
     `INSERT INTO users (id, name, email, phone, role, promoter_code, instagram_handle, bio, password_hash)
      VALUES (?,?,?,?,?,?,?,?,?)`,
@@ -547,15 +617,23 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
   )
   const extra = profileFields(role, b)
   if (extra.length) run(`UPDATE users SET ${extra.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`, ...extra.map(([, v]) => v), id)
+  if (venue?.ok) {
+    run("UPDATE users SET company_id = ?, pin_hash = COALESCE(?, pin_hash) WHERE id = ?", venue.companyId ?? null, venue.pin ? hashPin(venue.pin) : null, id)
+    if (venue.pin) clearPinLock(b.phone)
+  }
   if (role === "venue") startChargingIfNeeded(id)
   return { ok: true, id, promoter_code: code }
 }
 
 /** Edits an artist, venue or promoter. A non-empty password resets it and signs them out. */
 export function updateAccount(id: string, b: AccountInput): WriteResult {
-  const user = get<{ role: string }>("SELECT role FROM users WHERE id = ?", id)
+  const user = get<{ role: string; phone: string | null; pin_hash: string | null }>("SELECT role, phone, pin_hash FROM users WHERE id = ?", id)
   if (!user || !isAccountRole(user.role)) return bad("Account not found.", 404)
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
+  // A venue left without an email keeps the one it has (a stand-in when it was added with only a phone).
+  if (user.role === "venue" && b.email !== undefined && !String(b.email ?? "").trim()) b = { ...b, email: undefined }
+  const venue = user.role === "venue" ? venueLogin(b, { id, phone: user.phone, hasPin: !!user.pin_hash }) : null
+  if (venue && !venue.ok) return venue
   // A reel or post link pasted into the Instagram field goes into the artist's videos instead.
   const ig = b.instagram_handle !== undefined ? splitInstagramInput(b.instagram_handle) : undefined
   if (ig?.video && user.role === "artist") {
@@ -577,6 +655,10 @@ export function updateAccount(id: string, b: AccountInput): WriteResult {
     sets.push("email = ?"), vals.push(email)
   }
   if (b.phone !== undefined) sets.push("phone = ?"), vals.push(text(b.phone, 30))
+  if (venue?.ok) {
+    if (venue.companyId !== undefined) sets.push("company_id = ?"), vals.push(venue.companyId)
+    if (venue.pin) sets.push("pin_hash = ?"), vals.push(hashPin(venue.pin))
+  }
   if (b.bio !== undefined) sets.push("bio = ?"), vals.push(text(b.bio, 600))
   if (ig && !ig.video) sets.push("instagram_handle = ?"), vals.push(ig.handle ? text(ig.handle, 60) : null)
   const password = String(b.password ?? "")
@@ -587,10 +669,90 @@ export function updateAccount(id: string, b: AccountInput): WriteResult {
   if (!sets.length) return bad("Nothing to update.")
   transaction(() => {
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...vals, id)
-    if (password) run("DELETE FROM sessions WHERE user_id = ?", id)
+    // A new password or PIN signs the account out everywhere (a company's sessions keep going).
+    if (password || venue?.pin) run("DELETE FROM sessions WHERE user_id = ? AND company_id IS NULL", id)
+    // A venue moved out of a company: that company's sessions sitting on it start over.
+    if (venue?.ok && venue.companyId !== undefined) run("DELETE FROM sessions WHERE user_id = ? AND company_id IS NOT NULL AND company_id IS NOT ?", id, venue.companyId)
+    if (venue?.pin) clearPinLock(b.phone ?? user.phone)
     if (user.role === "venue") startChargingIfNeeded(id)
   })
   return { ok: true, id }
+}
+
+/**
+ * Checks a venue's PIN, login phone and company from an admin form. `self` is the venue being edited
+ * (null when adding one). companyId is undefined when the form didn't send one.
+ */
+function venueLogin(b: AccountInput, self: { id: string; phone: string | null; hasPin: boolean } | null) {
+  const pin = String(b.pin ?? "").trim()
+  if (pin && !isPin(pin)) return bad("The PIN must be exactly 4 digits.")
+  const phone = b.phone !== undefined ? String(b.phone ?? "") : (self?.phone ?? "")
+  const signsInByPhone = pin || self?.hasPin
+  if (signsInByPhone) {
+    if (!normPhone(phone)) return bad("Enter the venue's 10-digit phone number: it's how they sign in.")
+    const taken = phoneTakenBy(phone, { kind: "venue", id: self?.id ?? null })
+    if (taken) return bad(`${taken} already signs in with this phone number. Use another number, or put both venues under one company.`, 409)
+  }
+  let companyId: string | null | undefined
+  if (b.company_id !== undefined) {
+    companyId = text(b.company_id, 100)
+    if (companyId && !get("SELECT 1 FROM venue_companies WHERE id = ?", companyId)) return bad("That company doesn't exist.")
+  }
+  return { ok: true as const, pin: pin || null, companyId }
+}
+
+// ---------------------------------------------------------------------------
+// Venue companies: one company running several venues, signing in once to see them all.
+
+export function listCompanies() {
+  return all<any>(
+    `SELECT c.id, c.name, c.phone, c.poc_name, c.notes, c.created_at, c.pin_hash IS NOT NULL AS has_pin,
+            (SELECT COUNT(*) FROM users u WHERE u.company_id = c.id AND u.role = 'venue') AS venues,
+            (SELECT GROUP_CONCAT(u.name, ', ') FROM users u WHERE u.company_id = c.id AND u.role = 'venue') AS venue_names,
+            (SELECT COUNT(*) FROM events e JOIN users u ON u.id = e.venue_id WHERE u.company_id = c.id AND ${NOT_CANCELLED}) AS gigs,
+            (SELECT COUNT(*) FROM events e JOIN users u ON u.id = e.venue_id
+              WHERE u.company_id = c.id AND ${NOT_CANCELLED} AND e.date >= strftime('%Y-%m-%dT%H:%M:%fZ','now')) AS gigs_upcoming
+       FROM venue_companies c
+      ORDER BY c.name COLLATE NOCASE`,
+  )
+}
+
+interface CompanyInput {
+  name?: unknown
+  phone?: unknown
+  poc_name?: unknown
+  notes?: unknown
+  pin?: unknown
+}
+
+/** Adds a company (id null) or edits one. A new PIN signs the company out everywhere. */
+export function saveCompany(id: string | null, b: CompanyInput): WriteResult {
+  const current = id ? get<{ phone: string | null; pin_hash: string | null }>("SELECT phone, pin_hash FROM venue_companies WHERE id = ?", id) : null
+  if (id && !current) return bad("Company not found.", 404)
+  const name = b.name !== undefined || !id ? text(b.name, 120) : undefined
+  if (name === null || name === "") return bad("A company name is required.")
+  const pin = String(b.pin ?? "").trim()
+  if (pin && !isPin(pin)) return bad("The PIN must be exactly 4 digits.")
+  const phone = b.phone !== undefined ? text(b.phone, 30) : (current?.phone ?? null)
+  if (pin || current?.pin_hash) {
+    if (!normPhone(phone)) return bad("Enter the company's 10-digit phone number: it's how they sign in.")
+    const taken = phoneTakenBy(phone!, { kind: "company", id })
+    if (taken) return bad(`${taken} already signs in with this phone number. Use another number for the company.`, 409)
+  }
+  const fields: [string, string | null][] = []
+  if (name !== undefined) fields.push(["name", name])
+  if (b.phone !== undefined || !id) fields.push(["phone", phone])
+  if (b.poc_name !== undefined) fields.push(["poc_name", text(b.poc_name, 120)])
+  if (b.notes !== undefined) fields.push(["notes", text(b.notes, 2000)])
+  if (pin) fields.push(["pin_hash", hashPin(pin)])
+  const rowId = id ?? crypto.randomUUID()
+  transaction(() => {
+    if (!id) run("INSERT INTO venue_companies (id, name) VALUES (?, ?)", rowId, name!)
+    if (fields.length) run(`UPDATE venue_companies SET ${fields.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ?`, ...fields.map(([, v]) => v), rowId)
+    if (pin && id) run("DELETE FROM sessions WHERE company_id = ?", id)
+  })
+  if (pin) clearPinLock(phone)
+  return { ok: true, id: rowId }
 }
 
 // ---------------------------------------------------------------------------

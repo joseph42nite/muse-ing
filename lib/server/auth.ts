@@ -16,16 +16,24 @@ export interface SessionUser {
   instagram_handle?: string | null
   avatar_url?: string | null
   bio?: string | null
+  /** Set when a venue company signed in: the session can switch between its venues. */
+  company_id?: string | null
 }
 
 export { hashPassword, verifyPassword } from "./password"
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex")
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, companyId: string | null = null) {
   const token = crypto.randomBytes(32).toString("base64url")
   const expires = new Date(Date.now() + SESSION_DAYS * 86400e3)
-  run("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)", sha(token), userId, expires.toISOString())
+  run(
+    "INSERT INTO sessions (token_hash, user_id, expires_at, company_id) VALUES (?, ?, ?, ?)",
+    sha(token),
+    userId,
+    expires.toISOString(),
+    companyId,
+  )
   const jar = await cookies()
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -48,7 +56,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const token = jar.get(SESSION_COOKIE)?.value
   if (!token) return null
   const row = get<SessionUser & { expires_at: string }>(
-    `SELECT u.id, u.name, u.email, u.phone, u.role, u.promoter_code, u.instagram_handle, u.avatar_url, u.bio, s.expires_at
+    `SELECT u.id, u.name, u.email, u.phone, u.role, u.promoter_code, u.instagram_handle, u.avatar_url, u.bio, s.company_id, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
     sha(token),
   )
@@ -59,6 +67,21 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   }
   const { expires_at: _e, ...user } = row
   return user
+}
+
+/**
+ * Moves a company's session to another of its venues. Only for sessions a company signed in to, and only
+ * to venues that are still under that company.
+ */
+export async function switchVenue(venueId: string): Promise<boolean> {
+  const jar = await cookies()
+  const token = jar.get(SESSION_COOKIE)?.value
+  if (!token) return false
+  const s = get<{ company_id: string | null }>("SELECT company_id FROM sessions WHERE token_hash = ?", sha(token))
+  if (!s?.company_id) return false
+  if (!get("SELECT 1 FROM users WHERE id = ? AND role = 'venue' AND company_id = ?", venueId, s.company_id)) return false
+  run("UPDATE sessions SET user_id = ? WHERE token_hash = ?", venueId, sha(token))
+  return true
 }
 
 /** Returns the signed-in user if their role is allowed, else null. */

@@ -167,23 +167,31 @@ export function AccountDialog({
   kind,
   open,
   account,
+  companies = [],
   onClose,
   onSaved,
 }: {
   kind: AccountKind
   open: boolean
   account?: EditableAccount | null
+  /** Venue companies to put a venue under (venues only). */
+  companies?: { id: string; name: string }[]
   onClose: () => void
   onSaved: (msg: string) => void
 }) {
+  const venue = kind === "venue"
+  // Venues added with only a phone have a stand-in email that isn't worth showing or editing.
+  const noEmail = Boolean(account?.no_email)
   const [f, setF] = useState<Record<string, string>>({})
   useEffect(() => {
     if (!open) return
     const base: Record<string, string> = {
       name: str(account?.name),
-      email: str(account?.email),
+      email: account?.no_email ? "" : str(account?.email),
       phone: str(account?.phone),
       password: "",
+      pin: "",
+      company_id: str(account?.company_id),
     }
     for (const k of extraKeys(kind)) base[k] = str(account?.[k])
     setF(base)
@@ -194,12 +202,26 @@ export function AccountDialog({
     const body: Record<string, string> = { name: f.name, email: f.email, phone: f.phone }
     for (const k of extraKeys(kind)) body[k] = f[k] ?? ""
     if (f.password) body.password = f.password
+    if (venue) {
+      body.company_id = f.company_id ?? ""
+      if (f.pin) body.pin = f.pin
+    }
     if (account) {
       await adminWrite(`/api/admin/accounts/${encodeURIComponent(account.id)}`, "PATCH", body)
-      onSaved(f.password ? `Saved. ${f.name} has been signed out and must use the new password.` : "Saved.")
+      onSaved(
+        f.pin
+          ? `Saved. ${f.name} signs in with ${f.phone} and the new PIN ${f.pin}. Send it to them on WhatsApp.`
+          : f.password
+            ? `Saved. ${f.name} has been signed out and must use the new password.`
+            : "Saved.",
+      )
     } else {
       const r = await adminWrite<{ promoter_code: string | null }>(`/api/admin/${ROUTE[kind]}`, "POST", body)
-      onSaved(`${f.name} can now sign in with ${f.email}.` + (r.promoter_code ? ` Promoter code: ${r.promoter_code}.` : ""))
+      onSaved(
+        venue && f.pin
+          ? `${f.name} can now sign in at the venue login with ${f.phone} and PIN ${f.pin}. Send it to them on WhatsApp.`
+          : `${f.name} can now sign in with ${f.email}.` + (r.promoter_code ? ` Promoter code: ${r.promoter_code}.` : ""),
+      )
     }
   }
 
@@ -209,7 +231,13 @@ export function AccountDialog({
       onClose={onClose}
       title={`${account ? "Edit" : "Add"} ${kind}`}
       description={
-        account ? "Leave the password empty to keep it." : `Creates a ${kind} login. Share the email and password with them yourself.`
+        venue
+          ? account
+            ? "Leave the PIN empty to keep it."
+            : "The venue signs in with its phone number and a 4-digit PIN. Send both to them yourself."
+          : account
+            ? "Leave the password empty to keep it."
+            : `Creates a ${kind} login. Share the email and password with them yourself.`
       }
       submitLabel={account ? "Save changes" : `Add ${kind}`}
       onSubmit={save}
@@ -217,14 +245,50 @@ export function AccountDialog({
       <Field label={kind === "venue" ? "Venue name" : "Name"}>
         <input className="admin-field" value={f.name ?? ""} onChange={set("name")} required />
       </Field>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Email (login)">
-          <input type="email" className="admin-field" value={f.email ?? ""} onChange={set("email")} required />
-        </Field>
-        <Field label="Phone">
-          <input type="tel" className="admin-field" value={f.phone ?? ""} onChange={set("phone")} />
-        </Field>
-      </div>
+      {venue ? (
+        <>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Phone (login)" hint="The venue signs in with this number">
+              <input type="tel" className="admin-field" value={f.phone ?? ""} onChange={set("phone")} required={!account || !!account.has_pin} />
+            </Field>
+            <Field
+              label={account?.has_pin ? "New 4-digit PIN" : "4-digit PIN"}
+              hint={account?.has_pin ? "Empty keeps the current PIN" : account ? "Set one so they can sign in with their phone" : undefined}
+            >
+              <input
+                className="admin-field tracking-[0.3em]"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                value={f.pin ?? ""}
+                onChange={(e) => setF((s) => ({ ...s, pin: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+                placeholder="1234"
+                autoComplete="off"
+                required={!account}
+              />
+            </Field>
+          </div>
+          <Field label="Company" hint="For a company running several venues: it signs in once and switches between them.">
+            <select className="admin-field" value={f.company_id ?? ""} onChange={set("company_id")}>
+              <option value="">No company</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Email (login)">
+            <input type="email" className="admin-field" value={f.email ?? ""} onChange={set("email")} required />
+          </Field>
+          <Field label="Phone">
+            <input type="tel" className="admin-field" value={f.phone ?? ""} onChange={set("phone")} />
+          </Field>
+        </div>
+      )}
       {SECTIONS[kind].map((section) => (
         <div key={section.title} className="space-y-4 border-t border-white/10 pt-4">
           <p className="micro text-[#F4EFE6]/55">{section.title}</p>
@@ -263,17 +327,38 @@ export function AccountDialog({
           </div>
         </div>
       ))}
-      <Field label={account ? "New password" : "Password"} hint="At least 8 characters">
-        <input
-          type="password"
-          className="admin-field"
-          value={f.password ?? ""}
-          onChange={set("password")}
-          autoComplete="new-password"
-          minLength={8}
-          required={!account}
-        />
-      </Field>
+      {venue ? (
+        <div className="space-y-4 border-t border-white/10 pt-4">
+          <p className="micro text-[#F4EFE6]/55">Email login (optional)</p>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Email" hint={noEmail ? "None yet" : undefined}>
+              <input type="email" className="admin-field" value={f.email ?? ""} onChange={set("email")} />
+            </Field>
+            <Field label={account ? "New password" : "Password"} hint="Only if they also sign in by email · 8+ characters">
+              <input
+                type="password"
+                className="admin-field"
+                value={f.password ?? ""}
+                onChange={set("password")}
+                autoComplete="new-password"
+                minLength={8}
+              />
+            </Field>
+          </div>
+        </div>
+      ) : (
+        <Field label={account ? "New password" : "Password"} hint="At least 8 characters">
+          <input
+            type="password"
+            className="admin-field"
+            value={f.password ?? ""}
+            onChange={set("password")}
+            autoComplete="new-password"
+            minLength={8}
+            required={!account}
+          />
+        </Field>
+      )}
     </FormDialog>
   )
 }

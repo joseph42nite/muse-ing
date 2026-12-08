@@ -380,6 +380,25 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS feedback_status_idx ON feedback (status, created_at);
+
+-- A company that runs several venues. It signs in with its own phone number and PIN and switches
+-- between its venues in the venue portal (users.company_id, sessions.company_id).
+CREATE TABLE IF NOT EXISTS venue_companies (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  poc_name TEXT,
+  notes TEXT,
+  pin_hash TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Wrong PINs per phone number (last 10 digits), so a 4-digit PIN can't be guessed (lib/server/venue-login.ts).
+CREATE TABLE IF NOT EXISTS pin_attempts (
+  phone TEXT PRIMARY KEY,
+  fails INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT
+);
 `
 
 // Columns added after the first release. ALTER TABLE ADD COLUMN fails if the column exists,
@@ -500,13 +519,19 @@ const ADDED_COLUMNS = [
   "ALTER TABLE events ADD COLUMN zomato_link TEXT",
   // What scripts/import-hyphening.mjs last wrote to this account, so a re-run keeps edits made here.
   "ALTER TABLE users ADD COLUMN external_snapshot TEXT",
+  // Venues sign in with their phone number and a 4-digit PIN (lib/server/venue-login.ts).
+  "ALTER TABLE users ADD COLUMN pin_hash TEXT",
+  // The company a venue belongs to (venue_companies), if any.
+  "ALTER TABLE users ADD COLUMN company_id TEXT REFERENCES venue_companies(id) ON DELETE SET NULL",
+  // Set when a company signed in: the session can switch between that company's venues.
+  "ALTER TABLE sessions ADD COLUMN company_id TEXT",
   // The artist's own fee options, one per line ("Solo, 2 hours: ₹25,000"), set in their portal. They are
   // the budget choices on the artist's booking form (none set: no budget question there).
   "ALTER TABLE users ADD COLUMN booking_fees TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 29
+const SCHEMA_VERSION = 30
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
@@ -605,6 +630,12 @@ type Row = SQLInputValue[]
  * trying the venue portal locally. Separate from seedDemoData so databases seeded before it get it too.
  */
 function seedDemoVenue(conn: DatabaseSync) {
+  addDemoVenue(conn)
+  // The demo venue signs in with its phone number (9876543220) and PIN 1234.
+  conn.prepare("UPDATE users SET pin_hash = ? WHERE email = 'venue@museing.com' AND pin_hash IS NULL").run(hashPassword("1234"))
+}
+
+function addDemoVenue(conn: DatabaseSync) {
   if (conn.prepare("SELECT 1 FROM users WHERE email = ?").get("venue@museing.com")) return
   const id = "venue-demo-01"
   conn

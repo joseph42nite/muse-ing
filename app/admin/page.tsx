@@ -20,8 +20,16 @@ interface Stats {
     pendingRefunds: number
     inquiries: number
   }
-  monthly: { month: string; events: number; revenue: number; refunds: number }[]
+  monthly: { month: string; events: number; revenue: number; tickets: number; tips: number; refunds: number }[]
   payments: Payments
+  charts: Charts
+}
+interface Charts {
+  gigsByMonth: { month: string; played: number; upcoming: number; cancelled: number }[]
+  weekdays: { day: string; gigs: number }[]
+  topVenues: { name: string; company: string | null; gigs: number }[]
+  byCompany: { name: string; venues: number; gigs: number }[]
+  topArtists: { name: string; gigs: number }[]
 }
 interface Bucket {
   count: number
@@ -70,11 +78,30 @@ const monthLabel = (m: string) =>
 
 const CREAM = "#F4EFE6"
 const RED = "#D92323"
+// Series colours for charts with more than one series, checked for colour-blind separation on the dark panel.
+const AMBER = "#C98F2E"
+const BLUE = "#5B9BD5"
+const ROSE = "#D9534F"
 const axis = { stroke: "rgba(244,239,230,0.45)", fontSize: 11, tickLine: false, axisLine: false }
 const tooltip = {
   contentStyle: { background: "#121014", border: "1px solid rgba(244,239,230,0.15)", borderRadius: 12, color: CREAM },
   labelStyle: { color: CREAM },
   cursor: { fill: "rgba(244,239,230,0.05)" },
+  itemStyle: { color: CREAM },
+}
+
+/** Swatches naming each series, above a chart with more than one. */
+function Legend({ items }: { items: { label: string; color: string }[] }) {
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[#F4EFE6]/65">
+      {items.map((i) => (
+        <span key={i.label} className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: i.color }} />
+          {i.label}
+        </span>
+      ))}
+    </p>
+  )
 }
 
 export default function AdminOverview() {
@@ -119,6 +146,8 @@ export default function AdminOverview() {
         ))}
       </div>
 
+      <AtAGlance c={data.charts} />
+
       <ArtistPaymentsSection p={data.payments} onOpen={setPaying} />
       <ArtistPaymentsDialog artist={paying} onClose={() => setPaying(null)} onChanged={() => void reload()} />
 
@@ -157,41 +186,138 @@ export default function AdminOverview() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="admin-panel p-5 sm:p-6">
           <h2 className="micro text-[#F4EFE6]">Revenue</h2>
-          <p className="fine mt-1">Paid tickets, dedications and tips, last six months</p>
-          <div className="mt-5 h-[260px]">
+          <p className="fine mt-1">Money collected through Muse-ing, last six months</p>
+          <Legend items={[{ label: "Tickets", color: AMBER }, { label: "Tips and dedications", color: BLUE }]} />
+          <div className="mt-4 h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthly}>
                 <CartesianGrid vertical={false} stroke="rgba(244,239,230,0.07)" />
                 <XAxis dataKey="month" {...axis} />
                 <YAxis {...axis} width={56} tickFormatter={(v) => inr(Number(v))} />
                 <Tooltip {...tooltip} formatter={(v) => inr(Number(v))} />
-                <Bar dataKey="revenue" name="Revenue" fill={CREAM} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="tickets" name="Tickets" stackId="r" fill={AMBER} />
+                <Bar dataKey="tips" name="Tips and dedications" stackId="r" fill={BLUE} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </section>
 
         <section className="admin-panel p-5 sm:p-6">
-          <h2 className="micro text-[#F4EFE6]">Events and refunds</h2>
-          <p className="fine mt-1">
-            <span className="text-[#F4EFE6]">━</span> events by month · <span className="text-[#ff7a7a]">━</span> refunded ₹
-          </p>
+          <h2 className="micro text-[#F4EFE6]">Refunds</h2>
+          <p className="fine mt-1">Ticket money refunded, by month</p>
           <div className="mt-5 h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={monthly}>
                 <CartesianGrid vertical={false} stroke="rgba(244,239,230,0.07)" />
                 <XAxis dataKey="month" {...axis} />
-                <YAxis yAxisId="events" {...axis} allowDecimals={false} width={32} />
-                <YAxis yAxisId="refunds" orientation="right" {...axis} width={56} />
-                <Tooltip {...tooltip} cursor={{ stroke: "rgba(244,239,230,0.2)" }} />
-                <Line yAxisId="events" type="monotone" dataKey="events" name="Events" stroke={CREAM} strokeWidth={2} dot={false} />
-                <Line yAxisId="refunds" type="monotone" dataKey="refunds" name="Refunds (₹)" stroke={RED} strokeWidth={2} dot={false} />
+                <YAxis {...axis} width={56} tickFormatter={(v) => inr(Number(v))} />
+                <Tooltip {...tooltip} cursor={{ stroke: "rgba(244,239,230,0.2)" }} formatter={(v) => inr(Number(v))} />
+                <Line type="monotone" dataKey="refunds" name="Refunded" stroke={CREAM} strokeWidth={2} dot={{ r: 3, fill: CREAM }} activeDot={{ r: 5 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </section>
       </div>
     </div>
+  )
+}
+
+/** Busiest venues, companies or artists as a horizontal bar chart of gigs. */
+function RankChart({ rows, label }: { rows: { name: string; gigs: number }[]; label: string }) {
+  if (!rows.length) return <p className="fine mt-4 text-[13px]!">No gigs yet.</p>
+  return (
+    <div className="mt-4" style={{ height: rows.length * 34 + 30 }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={rows} layout="vertical" margin={{ left: 0, right: 16 }}>
+          <CartesianGrid horizontal={false} stroke="rgba(244,239,230,0.07)" />
+          <XAxis type="number" {...axis} allowDecimals={false} />
+          <YAxis type="category" dataKey="name" {...axis} width={130} tick={{ fill: "rgba(244,239,230,0.75)", fontSize: 11 }} />
+          <Tooltip {...tooltip} />
+          <Bar dataKey="gigs" name={label} fill={CREAM} radius={[0, 4, 4, 0]} barSize={16} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Where the gigs are: by month, by night of the week, and the busiest venues, companies and artists. */
+function AtAGlance({ c }: { c: Charts }) {
+  const months = c.gigsByMonth.map((m) => ({ ...m, label: monthLabel(m.month) }))
+  const total = c.weekdays.reduce((n, d) => n + d.gigs, 0)
+  return (
+    <section className="space-y-4">
+      <h2 className="micro text-[#F4EFE6]">At a glance</h2>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <div className="admin-panel p-5 sm:p-6">
+          <h3 className="micro text-[#F4EFE6]">Gigs by month</h3>
+          <p className="fine mt-1">Six months back and two months ahead</p>
+          <Legend
+            items={[
+              { label: "Played", color: AMBER },
+              { label: "Upcoming", color: BLUE },
+              { label: "Cancelled", color: ROSE },
+            ]}
+          />
+          <div className="mt-4 h-[260px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={months} maxBarSize={44}>
+                <CartesianGrid vertical={false} stroke="rgba(244,239,230,0.07)" />
+                <XAxis dataKey="label" {...axis} />
+                <YAxis {...axis} allowDecimals={false} width={32} />
+                <Tooltip {...tooltip} />
+                <Bar dataKey="played" name="Played" stackId="g" fill={AMBER} />
+                <Bar dataKey="upcoming" name="Upcoming" stackId="g" fill={BLUE} />
+                <Bar dataKey="cancelled" name="Cancelled" stackId="g" fill={ROSE} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="admin-panel p-5 sm:p-6">
+          <h3 className="micro text-[#F4EFE6]">Nights of the week</h3>
+          <p className="fine mt-1">{total} gigs since {monthLabel(c.gigsByMonth[0].month)}, upcoming included</p>
+          <div className="mt-4 h-[260px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={c.weekdays} maxBarSize={44}>
+                <CartesianGrid vertical={false} stroke="rgba(244,239,230,0.07)" />
+                <XAxis dataKey="day" {...axis} />
+                <YAxis {...axis} allowDecimals={false} width={32} />
+                <Tooltip {...tooltip} />
+                <Bar dataKey="gigs" name="Gigs" fill={CREAM} radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+      <div className={`grid grid-cols-1 gap-6 ${c.byCompany.length ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+        <div className="admin-panel p-5 sm:p-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="micro text-[#F4EFE6]">Busiest venues</h3>
+            <Link href="/admin/venues" className="micro text-[#F4EFE6]/55 hover:text-white">
+              Venues
+            </Link>
+          </div>
+          <p className="fine mt-1">Gigs since {monthLabel(c.gigsByMonth[0].month)}, upcoming included</p>
+          <RankChart rows={c.topVenues} label="Gigs" />
+        </div>
+        {c.byCompany.length > 0 && (
+          <div className="admin-panel p-5 sm:p-6">
+            <h3 className="micro text-[#F4EFE6]">By company</h3>
+            <p className="fine mt-1">Gigs across all of each company&apos;s venues</p>
+            <RankChart rows={c.byCompany} label="Gigs" />
+          </div>
+        )}
+        <div className="admin-panel p-5 sm:p-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="micro text-[#F4EFE6]">Busiest artists</h3>
+            <Link href="/admin/artists" className="micro text-[#F4EFE6]/55 hover:text-white">
+              Artists
+            </Link>
+          </div>
+          <p className="fine mt-1">Gigs since {monthLabel(c.gigsByMonth[0].month)}, upcoming included</p>
+          <RankChart rows={c.topArtists} label="Gigs" />
+        </div>
+      </div>
+    </section>
   )
 }
 
