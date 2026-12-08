@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { BOOKING_TYPES } from "@/lib/booking"
 import { Button, buttonClass } from "@/components/button"
+import { trackLead } from "@/components/meta-pixel"
 
 const TRACKING_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "gbraid", "wbraid"]
 
@@ -70,6 +71,9 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || "Could not send that.")
+      // Accepted: one Meta "Lead" (an enquiry, not a confirmed booking) for the artist-page ads. No form
+      // contents go with it. The hidden honeypot field is only ever filled by bots.
+      if (artist && !form.website) trackLead()
       setSent(form.name.trim().split(/\s+/)[0])
       setForm({ ...EMPTY, bookingType: form.bookingType })
     } catch (err: any) {

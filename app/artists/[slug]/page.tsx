@@ -8,6 +8,7 @@ import SiteHeader from "@/components/site-header"
 import BookingForm from "@/app/booking/booking-form"
 import { artistBySlug, instagramUser } from "@/lib/server/artists"
 import { buttonClass } from "@/components/button"
+import { META_PIXEL_ID } from "@/lib/meta-pixel-id"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -59,6 +60,10 @@ export default async function ArtistPage({ params }: Props) {
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-[80vh] bg-[radial-gradient(90%_70%_at_50%_0%,rgba(90,9,16,0.6)_0%,rgba(26,5,7,0.3)_45%,transparent_100%)]"
         />
+        {/* Meta Pixel PageView for visitors without JavaScript (the script itself runs from the root layout) */}
+        <noscript>
+          <img height="1" width="1" style={{ display: "none" }} alt="" src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`} />
+        </noscript>
         <SiteHeader />
 
         {/* Top: who they are, and the booking form */}

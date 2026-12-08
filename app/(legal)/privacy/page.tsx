@@ -64,6 +64,10 @@ export default function PrivacyPage() {
           <strong>Cashfree Payments</strong>, our payment partner, to process your payment.
         </li>
         <li>
+          <strong>Meta Platforms</strong>, through the Meta Pixel on artists&rsquo; booking pages, as described under
+          Cookies.
+        </li>
+        <li>
           <strong>Service providers</strong> that host the site or help us run it, under confidentiality obligations.
         </li>
         <li>
@@ -73,8 +77,12 @@ export default function PrivacyPage() {
 
       <h2>4. Cookies</h2>
       <p>
-        We use only essential cookies, to keep you signed in and remember basic preferences. We do not use advertising
-        or tracking cookies.
+        We use essential cookies to keep you signed in and remember basic preferences. On artists&rsquo; booking
+        pages (muse-ing.in/artists/&hellip;) we also use the Meta Pixel, which sets Meta cookies and tells Meta
+        (Facebook/Instagram) that the page was viewed and, if you send a booking enquiry, that an enquiry was made.
+        It helps us measure our ads. Your name, phone, email and the details you type in the form are not sent to
+        Meta. You can block it with your browser&rsquo;s tracking protection or an ad blocker, and manage ad
+        preferences in your Meta account settings. The rest of the site uses no advertising or tracking cookies.
       </p>
 
       <h2>5. How long we keep it</h2>
