@@ -19,12 +19,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = artistBySlug((await params).slug)
   if (!a) return { title: "Artist not found | Muse-ing" }
   const what = a.category || "Live musician"
+  const title = `${a.name} | Book on Muse-ing`
+  const shareTitle = `${a.name} · ${what}${a.city ? `, ${a.city}` : ""}`
+  const bio = (a.bio ?? "").replace(/\s+/g, " ").trim()
+  // What a shared link says under the artist's name: who they are first, then what Muse-ing is.
+  const description = `${bio ? `${bio.length > 160 ? `${bio.slice(0, 157).trimEnd()}…` : bio} ` : ""}Book ${a.name} for weddings, private parties, corporate events and venues on Muse-ing, the artist booking platform for live music.`
+  const url = `/artists/${a.slug}`
+  // The share picture (opengraph-image.tsx). The query changes with the photo, name and line-up, so
+  // WhatsApp and Facebook fetch it afresh rather than showing an old cached one.
+  const v = [a.name, what, a.city, a.avatar_url, a.photos[0]].join("|")
+  let h = 0
+  for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) | 0
+  const image = { url: `${url}/opengraph-image?v=${(h >>> 0).toString(36)}`, width: 1200, height: 630, alt: `${a.name}, ${what}`, type: "image/jpeg" }
   return {
-    title: `Book ${a.name} | Muse-ing`,
-    description: `Book ${a.name} (${what}${a.city ? `, ${a.city}` : ""}) for your private party, wedding, corporate event or venue. ${a.bio ?? ""}`
-      .trim()
-      .slice(0, 300),
-    openGraph: a.avatar_url ? { images: [{ url: a.avatar_url, alt: a.name }] } : undefined,
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "profile", siteName: "Muse-ing", locale: "en_IN", url, title: shareTitle, description, images: [image] },
+    twitter: { card: "summary_large_image", title: shareTitle, description, images: [image] },
   }
 }
 
@@ -90,7 +102,7 @@ export default async function ArtistPage({ params }: Props) {
           <section id="book" aria-label={`Book ${a.name}`} className="rounded-[28px] border border-white/10 bg-white/[0.03] p-6 sm:p-9 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
             {/* useSearchParams (for utm_* tags) needs a Suspense boundary */}
             <Suspense fallback={null}>
-              <BookingForm artist={{ id: a.id, name: a.name }} />
+              <BookingForm artist={{ id: a.id, name: a.name, fees: a.fees }} />
             </Suspense>
           </section>
 

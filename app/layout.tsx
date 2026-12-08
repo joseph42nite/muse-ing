@@ -63,10 +63,13 @@ export const metadata: Metadata = {
   // Makes share-image and canonical URLs absolute in production
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   applicationName: "Muse-ing",
-  title: "Muse-ing | Interactive Live Artists, Hosted Events & Real-Time Setlists",
+  title: "Muse-ing | Artist Booking Platform for Live Music",
   description:
-    "Discover live performing artists, explore events hosted currently across venues, scan table QR codes to shape the setlist, or book & host an experience.",
+    "Muse-ing is an artist booking platform: book singers, duos and bands for weddings, private parties, corporate events and venues, discover live gigs near you, and request songs from your table.",
   keywords: [
+    "artist booking platform",
+    "book a singer",
+    "live band for wedding",
     "live music",
     "artist booking",
     "gig discovery",
@@ -75,18 +78,18 @@ export const metadata: Metadata = {
     "table voting",
   ],
   openGraph: {
-    title: "Muse-ing | Interactive Live Music Experience",
+    title: "Muse-ing | Artist Booking Platform for Live Music",
     description:
-      "Connecting independent artists with live venue crowds through real-time setlists, requests, and dedications.",
+      "Book live artists for weddings, private parties, corporate events and venues, and catch them at gigs near you.",
     type: "website",
     locale: "en_US",
     siteName: "Muse-ing",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Muse-ing | Interactive Live Music Experience",
+    title: "Muse-ing | Artist Booking Platform for Live Music",
     description:
-      "Connecting independent artists with live venue crowds through real-time setlists, requests, and dedications.",
+      "Book live artists for weddings, private parties, corporate events and venues, and catch them at gigs near you.",
   },
 }
 

@@ -107,6 +107,8 @@ export interface ArtistProfile {
   song_count: number
   videos: { url: string; youtube: string | null; instagram: string | null }[]
   photos: string[]
+  /** The artist's fee options from their portal, one per line: the booking form's budget choices. */
+  fees: string[]
   upcoming: { id: string; title: string; date: string; location_name: string | null; ticket_price: number }[]
   songs: { title: string; artist: string | null }[]
 }
@@ -126,9 +128,10 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     total_performances: number | null
     portfolio_videos: string | null
     portfolio_photos: string | null
+    booking_fees: string | null
   }>(
     `SELECT id, slug, name, bio, avatar_url, instagram_handle, category, city, instruments, total_performances,
-            portfolio_videos, portfolio_photos
+            portfolio_videos, portfolio_photos, booking_fees
        FROM users WHERE role = 'artist' AND slug = ? AND COALESCE(site_listed, 1) = 1`,
     slug.toLowerCase(),
   )
@@ -185,6 +188,7 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     song_count: songCount,
     videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url), instagram: instagramPath(url) })),
     photos: urlList(a.portfolio_photos),
+    fees: (a.booking_fees ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 12),
     upcoming,
     songs,
   }

@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   const artist = sessionUser
     ? get<any>(
           `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos,
-                  category, city, instruments, google_sub IS NOT NULL AS google_linked
+                  category, city, instruments, booking_fees, google_sub IS NOT NULL AS google_linked
              FROM users WHERE id = ?`,
           sessionUser.id
         )
@@ -383,7 +383,7 @@ export async function POST(req: Request) {
     if (videos !== undefined) sets.push("portfolio_videos = ?"), params.push(videos)
     if (photos !== undefined) sets.push("portfolio_photos = ?"), params.push(photos)
     // Shown on their booking page; left alone when not sent.
-    for (const [k, max] of [["category", 160], ["city", 60], ["instruments", 200]] as const) {
+    for (const [k, max] of [["category", 160], ["city", 60], ["instruments", 200], ["booking_fees", 1500]] as const) {
       if (body[k] !== undefined) sets.push(`${k} = ?`), params.push(String(body[k] ?? "").trim().slice(0, max) || null)
     }
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)

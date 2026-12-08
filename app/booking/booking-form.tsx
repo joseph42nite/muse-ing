@@ -33,7 +33,7 @@ const ARTIST_TYPES = BOOKING_TYPES.filter((b) => b !== "Join as an artist" && b 
  * The booking enquiry form. Posts to /api/public/leads, which files it in the ops portal.
  * Given an artist (on /artists/<slug>), the enquiry is for booking them.
  */
-export default function BookingForm({ artist }: { artist?: { id: string; name: string } }) {
+export default function BookingForm({ artist }: { artist?: { id: string; name: string; fees?: string[] } }) {
   const params = useSearchParams()
   const types: readonly string[] = artist ? ARTIST_TYPES : BOOKING_TYPES
   const [form, setForm] = useState(() => {
@@ -48,6 +48,9 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
   const set = <K extends keyof typeof EMPTY>(k: K, v: (typeof EMPTY)[K]) => setForm((f) => ({ ...f, [k]: v }))
   const isArtist = form.bookingType === "Join as an artist"
   const isVenue = form.bookingType === "Host a gig at my venue"
+  // On an artist's page the budget choices are the fee options they set in their portal (none set, no
+  // budget question). Elsewhere, the general ranges.
+  const budgets = artist ? (artist.fees?.length ? [...artist.fees, "Not sure yet"] : []) : BUDGETS
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -149,20 +152,22 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
               <input type="date" value={form.eventDate} onChange={(e) => set("eventDate", e.target.value)} className={`${field} [color-scheme:dark]`} />
             </label>
           </div>
-          <div className="grid gap-6 sm:grid-cols-2">
+          <div className={budgets.length ? "grid gap-6 sm:grid-cols-2" : ""}>
             <label className="block">
               <span className={label}>{isVenue ? "Venue capacity" : "Guests"}</span>
               <input inputMode="numeric" placeholder="e.g. 80" value={form.guests} onChange={(e) => set("guests", e.target.value)} className={field} />
             </label>
-            <label className="block">
-              <span className={label}>Budget</span>
-              <select value={form.budget} onChange={(e) => set("budget", e.target.value)} className={`${field} bg-transparent`}>
-                <option value="" className="bg-[#14131a] text-white">Choose a range</option>
-                {BUDGETS.map((b) => (
-                  <option key={b} value={b} className="bg-[#14131a] text-white">{b}</option>
-                ))}
-              </select>
-            </label>
+            {budgets.length > 0 && (
+              <label className="block">
+                <span className={label}>Budget</span>
+                <select value={form.budget} onChange={(e) => set("budget", e.target.value)} className={`${field} bg-transparent`}>
+                  <option value="" className="bg-[#14131a] text-white">{artist ? "Choose an option" : "Choose a range"}</option>
+                  {budgets.map((b) => (
+                    <option key={b} value={b} className="bg-[#14131a] text-white">{b}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <label className="block">
             <span className={label}>{isVenue ? "Venue name" : "Venue or area"}</span>

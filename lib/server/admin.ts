@@ -162,6 +162,50 @@ export function adminMenuCounts() {
   }
 }
 
+/**
+ * Booking-form enquiries (artist pages and /booking) with the client's contact details, so the team can
+ * call them for the artist. Each artist's own fee options come along to quote from.
+ */
+export function listBookingEnquiries() {
+  const enquiries = all<{
+    id: string
+    artist_id: string | null
+    name: string
+    phone: string
+    email: string | null
+    booking_type: string | null
+    city: string | null
+    event_date: string | null
+    guests: string | null
+    budget: string | null
+    venue: string | null
+    message: string | null
+    page_url: string | null
+    created_at: string
+  }>(
+    `SELECT id, artist_id, name, phone, email, booking_type, city, event_date, guests, budget, venue, message, page_url, created_at
+       FROM booking_enquiries ORDER BY created_at DESC LIMIT 2000`,
+  )
+  const artists = all<{
+    id: string
+    name: string
+    slug: string | null
+    phone: string | null
+    email: string | null
+    city: string | null
+    category: string | null
+    booking_fees: string | null
+    enquiries: number
+    latest: string
+  }>(
+    `SELECT u.id, u.name, u.slug, u.phone, u.email, u.city, u.category, u.booking_fees,
+            COUNT(b.id) AS enquiries, MAX(b.created_at) AS latest
+       FROM booking_enquiries b JOIN users u ON u.id = b.artist_id
+      GROUP BY u.id ORDER BY latest DESC`,
+  )
+  return { enquiries, artists }
+}
+
 export function listInquiries() {
   return all(
     `SELECT i.id, i.name, i.email, i.phone, i.inquiry_type, i.event_id, i.message, i.created_at,

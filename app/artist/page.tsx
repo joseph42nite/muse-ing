@@ -1021,6 +1021,7 @@ export default function ArtistDashboardPage() {
       instruments: artist?.instruments || "",
       portfolio_videos: artist?.portfolio_videos || "",
       portfolio_photos: artist?.portfolio_photos || "",
+      booking_fees: artist?.booking_fees || "",
     })
     setProfileOpen(true)
   }
@@ -2095,7 +2096,7 @@ export default function ArtistDashboardPage() {
           <Field label="Instagram">
             <input className="admin-field" value={profile.instagram_handle ?? ""} onChange={setP("instagram_handle")} placeholder="@handle" />
           </Field>
-          <Field label="Photo URL">
+          <Field label="Photo URL (your page, and the picture when your link is shared)">
             <input className="admin-field" value={profile.avatar_url ?? ""} onChange={setP("avatar_url")} />
           </Field>
         </div>
@@ -2123,6 +2124,14 @@ export default function ArtistDashboardPage() {
         </Field>
         <Field label="Photos (one image URL per line)">
           <textarea className="admin-field min-h-[70px] resize-y" value={profile.portfolio_photos ?? ""} onChange={setP("portfolio_photos")} />
+        </Field>
+        <Field label="Your fees (one option per line; bookers pick from these as their budget on your booking page)">
+          <textarea
+            className="admin-field min-h-[90px] resize-y"
+            value={profile.booking_fees ?? ""}
+            onChange={setP("booking_fees")}
+            placeholder={"Solo acoustic, 2 hours: ₹25,000\nWith a guitarist, 3 hours: ₹45,000\nFull band, wedding sangeet: ₹1,20,000"}
+          />
         </Field>
         {artist?.role === "artist" && artist.google_available && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3">

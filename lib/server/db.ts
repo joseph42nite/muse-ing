@@ -500,10 +500,13 @@ const ADDED_COLUMNS = [
   "ALTER TABLE events ADD COLUMN zomato_link TEXT",
   // What scripts/import-hyphening.mjs last wrote to this account, so a re-run keeps edits made here.
   "ALTER TABLE users ADD COLUMN external_snapshot TEXT",
+  // The artist's own fee options, one per line ("Solo, 2 hours: ₹25,000"), set in their portal. They are
+  // the budget choices on the artist's booking form (none set: no budget question there).
+  "ALTER TABLE users ADD COLUMN booking_fees TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 28
+const SCHEMA_VERSION = 29
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

@@ -70,7 +70,7 @@ export async function POST(req: Request) {
       city: str(body.city, 80) || null,
       event_date: str(body.eventDate, 20) || null,
       guests: str(body.guests, 20) || null,
-      budget: str(body.budget, 40) || null,
+      budget: str(body.budget, 160) || null,
       venue: str(body.venue, 160) || null,
       message: str(body.message, 2000) || null,
       ...tracking,
