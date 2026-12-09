@@ -1,4 +1,5 @@
 import { all } from "./db"
+import { payoutBreakdown } from "./invoices"
 
 /**
  * Artist gig payments, worked out live from events (never from stored rollups, which drift).
@@ -8,6 +9,8 @@ import { all } from "./db"
  *  - Due     = fee − advance, for gigs that aren't Paid or Cancelled (never below zero).
  *  - Paid out = the whole fee for Paid gigs, plus any advance handed over on the others.
  * On top of that, Muse splits what's due into "due now" (the gig has been played) and "upcoming".
+ * A ticketed gig's "fee" here is the artist's payout from its ticket sales (sales less our commission and GST
+ * on it), not the guarantee typed on the event: that is the money we hand over for it.
  */
 
 export const FEE_STATUSES = ["Pending", "Advance Paid", "Paid", "Cancelled"] as const
@@ -28,6 +31,7 @@ export interface PaymentGig {
   /** What we'll pay the artist, set by an admin, and whether 18% GST goes on top (1). */
   amount_due?: number | null
   amount_due_gst?: number | null
+  gig_type?: string | null
 }
 
 /** India calendar day, which is how "played" and months are judged. */
@@ -46,18 +50,23 @@ export const paidOn = (g: Pick<PaymentGig, "fee_status" | "artist_fee" | "advanc
   isPaid(g) ? money(g.artist_fee) : money(g.advance_paid)
 
 export function paymentGigs(artistId?: string): PaymentGig[] {
-  return all<PaymentGig>(
+  const rows = all<PaymentGig>(
     `SELECT e.id, e.title, e.date, e.artist_id, a.name AS artist_name, e.venue_id, v.name AS venue_name,
-            e.location_name, e.artist_fee, e.advance_paid, e.fee_status, e.amount_due, e.amount_due_gst
+            e.location_name, e.artist_fee, e.advance_paid, e.fee_status, e.amount_due, e.amount_due_gst, e.gig_type
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
        LEFT JOIN users v ON v.id = e.venue_id
-      WHERE (e.artist_fee IS NOT NULL OR e.fee_status IS NOT NULL OR e.amount_due IS NOT NULL)
+      WHERE (e.artist_fee IS NOT NULL OR e.fee_status IS NOT NULL OR e.amount_due IS NOT NULL OR e.gig_type = 'ticketed')
         AND (? IS NULL OR e.artist_id = ?)
       ORDER BY e.date`,
     artistId ?? null,
     artistId ?? null,
   )
+  return rows.map((g) => {
+    if (g.gig_type !== "ticketed") return g
+    const payout = payoutBreakdown(g.id)?.net_payout
+    return { ...g, artist_fee: payout ?? null }
+  })
 }
 
 interface Bucket {

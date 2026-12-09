@@ -2,6 +2,7 @@ import crypto from "node:crypto"
 import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
 import { FEE_STATUSES, paymentGigs, paymentSummary } from "./payments"
+import { payoutBreakdown } from "./invoices"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
 import { payoutComplete } from "./payout-details"
@@ -829,8 +830,9 @@ export function payOutArtistTips(artistId: string): WriteResult<{ id: string; pa
 /** One artist's gigs that carry a fee, oldest first, for the payments dialog. */
 export function artistGigs(artistId: string) {
   if (!get("SELECT 1 FROM users WHERE id = ? AND role = 'artist'", artistId)) return null
-  const gigs = paymentGigs(artistId)
-  return { gigs, summary: paymentSummary(gigs).byArtist[0] ?? null }
+  const tracked = paymentGigs(artistId)
+  const gigs = tracked.map((g) => ({ ...g, breakdown: payoutBreakdown(g.id) }))
+  return { gigs, summary: paymentSummary(tracked).byArtist[0] ?? null }
 }
 
 /**

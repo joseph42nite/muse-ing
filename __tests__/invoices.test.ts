@@ -243,6 +243,39 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
     if (!r.ok) return
     expect(get("SELECT * FROM gig_invoices WHERE id = ?", r.id)).toMatchObject({ gross_amount: 10000, commission: 2000, commission_gst: 360, net_payout: 7640, tickets_sold: 20 })
   })
+
+  it("shows the admin each gig's commission and GST breakdown, ticketed gigs included", () => {
+    const admin = require("../lib/server/admin") as typeof import("../lib/server/admin")
+    const gigs = admin.artistGigs(MAYA.id)!.gigs
+    // Raised: the invoice's fixed figures.
+    expect(gigs.find((g) => g.id === "gig-outside-tickets")?.breakdown).toMatchObject({
+      kind: "ticketed", gross: 10000, tickets: 20, commission_percent: 20, commission: 2000, commission_gst: 360, net_payout: 7640, invoice_status: "venue_paid",
+    })
+    expect(gigs.find((g) => g.id === "gig-outside-tickets")?.breakdown?.invoice_number).toMatch(/^MI\//)
+    // Not raised yet: an estimate at today's rates.
+    const id = "gig-estimate"
+    run(`INSERT INTO events (id, title, date, artist_id, venue_id, gig_type, outside_ticket_amount, commission_percent, commission_gst)
+         VALUES (?, 'Estimate', ?, ?, ?, 'ticketed', 5000, 10, 0)`, id, new Date().toISOString(), MAYA.id, VENUE)
+    expect(inv.payoutBreakdown(id)).toMatchObject({ gross: 5000, commission: 500, commission_gst: 0, net_payout: 4500, invoice_number: null })
+    expect(admin.artistGigs(MAYA.id)!.gigs.some((g) => g.id === id)).toBe(true)
+    run("UPDATE events SET outside_ticket_amount = NULL WHERE id = ?", id)
+    expect(inv.payoutBreakdown(id)).toBeNull()
+  })
+
+  it("counts a ticketed gig paid outside invoices at its ticket payout, not its ₹0 fee", () => {
+    const admin = require("../lib/server/admin") as typeof import("../lib/server/admin")
+    const id = "gig-paid-tickets"
+    // Like Anjana Issar's Collective at Fisherman's Wharf: ₹15,426 sold elsewhere, 10%, no GST, marked Paid, fee 0.
+    run(`INSERT INTO events (id, title, date, artist_id, venue_id, gig_type, artist_fee, advance_paid, fee_status, outside_ticket_amount, commission_percent, commission_gst)
+         VALUES (?, 'Paid tickets', '2026-11-13T14:30:00.000Z', ?, ?, 'ticketed', 0, 0, 'Paid', 15426, 10, 0)`, id, MAYA.id, VENUE)
+    const before = admin.artistGigs(MAYA.id)!
+    const gig = before.gigs.find((g) => g.id === id)!
+    expect(gig.artist_fee).toBe(13883.4)
+    expect(gig.breakdown).toMatchObject({ kind: "ticketed", gross: 15426, commission: 1542.6, commission_gst: 0, net_payout: 13883.4, invoice_number: null })
+    run("DELETE FROM events WHERE id = ?", id)
+    const after = admin.artistGigs(MAYA.id)!
+    expect(before.summary!.paid.amount - after.summary!.paid.amount).toBeCloseTo(13883.4)
+  })
 })
 
 describe("venues paying invoices online", () => {

@@ -19,6 +19,21 @@ interface Gig {
   fee_status: string | null
   amount_due: number | null
   amount_due_gst: number | null
+  gig_type: string | null
+  breakdown: Breakdown | null
+}
+interface Breakdown {
+  kind: "fee" | "ticketed"
+  gross: number
+  tickets: number | null
+  commission_percent: number
+  commission: number
+  commission_gst: number
+  artist_gst: number
+  tds_amount: number
+  net_payout: number
+  invoice_number: string | null
+  invoice_status: "raised" | "venue_paid" | "settled" | null
 }
 interface Bucket {
   count: number
@@ -40,6 +55,41 @@ const day = (iso: string) =>
 const played = (iso: string) => new Date(iso).getTime() <= Date.now()
 const GST_PERCENT = 18
 const gstOf = (amount: number) => Math.round(amount * GST_PERCENT) / 100
+/** Rupees with paise when there are any (GST on a commission often has them). */
+const rs = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+const INVOICE_STATUS = { raised: "waiting on the venue", venue_paid: "ready to pay the artist", settled: "paid to the artist" } as const
+
+/** Sales or fee, our commission and GST on it, and what the artist gets. */
+function BreakdownLines({ b, paid }: { b: Breakdown; paid: boolean }) {
+  const rows: [string, string, string?][] = [
+    [b.kind === "ticketed" ? `Ticket sales${b.tickets != null ? ` (${b.tickets} sold)` : ""}` : "Fee", rs(b.gross)],
+    [`Our commission (${b.commission_percent}%)`, `− ${rs(b.commission)}`],
+    [`GST on commission (${GST_PERCENT}%)`, b.commission_gst ? `− ${rs(b.commission_gst)}` : "none"],
+  ]
+  if (b.artist_gst) rows.push(["Artist's GST, from the venue", `+ ${rs(b.artist_gst)}`])
+  if (b.tds_amount) rows.push(["TDS the venue deducted", `− ${rs(b.tds_amount)}`])
+  return (
+    <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[12px]" data-testid="payout-breakdown">
+      {rows.map(([k, v]) => (
+        <p key={k} className="flex justify-between gap-4 text-[#F4EFE6]/70">
+          <span>{k}</span>
+          <span className="tabular-nums">{v}</span>
+        </p>
+      ))}
+      <p className="mt-1 flex justify-between gap-4 border-t border-white/10 pt-1 font-medium">
+        <span>Artist gets</span>
+        <span className="tabular-nums">{rs(b.net_payout)}</span>
+      </p>
+      <p className="mt-0.5 text-[11px] text-[#F4EFE6]/45">
+        {b.invoice_number && b.invoice_status
+          ? `Invoice ${b.invoice_number}, ${INVOICE_STATUS[b.invoice_status]}. Figures fixed.`
+          : paid
+            ? "Marked paid. Worked out from the ticket sales and the gig's commission."
+            : `Estimate: fixed when the artist ${b.kind === "ticketed" ? "asks for payout" : "raises the invoice"}.`}
+      </p>
+    </div>
+  )
+}
 
 /** Every gig of one artist with a payment status dropdown on each. */
 export function ArtistPaymentsDialog({
@@ -158,9 +208,13 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                   </p>
                   <p className="truncate text-[12px] text-[#F4EFE6]/55">{g.venue_name ?? g.location_name ?? g.title}</p>
                   <p className="mt-1 text-[12px] text-[#F4EFE6]/70">
-                    Fee {inr(g.artist_fee)}
+                    {g.gig_type === "ticketed" ? (g.breakdown ? "Ticketed" : "Ticketed · no ticket sales entered yet") : `Fee ${inr(g.artist_fee)}`}
                     {due > 0 && <span className="text-[#ff7a7a]"> · {inr(due)} due</span>}
                   </p>
+                  {/* A fee gig paid outside invoices (older bookkeeping) has no record of the split, so none is shown. */}
+                  {g.breakdown && (g.breakdown.kind === "ticketed" || g.breakdown.invoice_number || g.fee_status !== "Paid") && (
+                    <BreakdownLines b={g.breakdown} paid={g.fee_status === "Paid"} />
+                  )}
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <input
                       type="number"

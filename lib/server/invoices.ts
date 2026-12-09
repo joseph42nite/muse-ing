@@ -191,6 +191,64 @@ function quote(g: GigForInvoice) {
   return { ...splitFee(gross, c.percent, c.gst, artistGst), tickets }
 }
 
+export interface PayoutBreakdown {
+  kind: GigType
+  /** The fee, or the gig's ticket sales. */
+  gross: number
+  tickets: number | null
+  commission_percent: number
+  commission: number
+  /** 18% GST on our commission (0 when it doesn't apply). */
+  commission_gst: number
+  /** The artist's own GST on a fee, collected from the venue and passed on. */
+  artist_gst: number
+  tds_amount: number
+  /** What the artist gets. */
+  net_payout: number
+  /** Set once the artist has raised the invoice or asked for payout: the figures are then fixed. */
+  invoice_number: string | null
+  invoice_status: InvoiceStatus | null
+}
+
+/**
+ * A gig's money split for the admin: the invoice's fixed figures once raised, otherwise what it would be
+ * raised at right now. Null when there is nothing to split yet (no fee, no ticket sales).
+ */
+export function payoutBreakdown(eventId: string): PayoutBreakdown | null {
+  const i = get<GigInvoice>("SELECT * FROM gig_invoices WHERE event_id = ? AND status <> 'void' ORDER BY raised_at DESC LIMIT 1", eventId)
+  if (i)
+    return {
+      kind: i.kind === "ticketed" ? "ticketed" : "fee",
+      gross: i.gross_amount,
+      tickets: i.tickets_sold,
+      commission_percent: i.commission_percent,
+      commission: i.commission,
+      commission_gst: i.commission_gst,
+      artist_gst: i.artist_gst,
+      tds_amount: i.tds_amount,
+      net_payout: i.net_payout,
+      invoice_number: i.number,
+      invoice_status: i.status,
+    }
+  const g = gigFor(eventId)
+  if (!g) return null
+  const q = quote(g)
+  if (!(q.gross_amount > 0)) return null
+  return {
+    kind: gigTypeOf(g),
+    gross: q.gross_amount,
+    tickets: q.tickets,
+    commission_percent: q.commission_percent,
+    commission: q.commission,
+    commission_gst: q.commission_gst,
+    artist_gst: q.artist_gst,
+    tds_amount: 0,
+    net_payout: q.net_payout,
+    invoice_number: null,
+    invoice_status: null,
+  }
+}
+
 /**
  * Step 1: the artist raises the invoice (a fee gig) or asks for their ticket money (a ticketed gig).
  * Admins may raise one for any artist. A ticketed gig's money is already with us, so it starts at venue_paid
