@@ -276,6 +276,21 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
     const after = admin.artistGigs(MAYA.id)!
     expect(before.summary!.paid.amount - after.summary!.paid.amount).toBeCloseTo(13883.4)
   })
+
+  it("lists what we paid the artist on each gig in Events", () => {
+    const admin = require("../lib/server/admin") as typeof import("../lib/server/admin")
+    run(`INSERT INTO events (id, title, date, artist_id, venue_id, gig_type, artist_fee, fee_status, outside_ticket_amount, commission_percent, commission_gst) VALUES
+           ('ev-tix', 'Tix', '2026-11-13T14:30:00.000Z', ?, ?, 'ticketed', 0, 'Paid', 15426, 10, 0),
+           ('ev-adv', 'Adv', '2026-11-14T14:30:00.000Z', ?, ?, 'fee', 6000, 'Advance Paid', NULL, NULL, NULL)`, MAYA.id, VENUE, MAYA.id, VENUE)
+    run("UPDATE events SET advance_paid = 2500 WHERE id = 'ev-adv'")
+    const rows = admin.listEvents() as unknown as { id: string; paid_to_artist: number }[]
+    const paid = (id: string) => rows.find((r) => r.id === id)?.paid_to_artist
+    expect(paid("ev-tix")).toBe(13883.4)
+    expect(paid("ev-adv")).toBe(2500)
+    // Paid through a settled invoice: the payout, not the fee (ticketed gig from the earlier test).
+    const settled = get("SELECT event_id, net_payout FROM gig_invoices WHERE status = 'settled' LIMIT 1")
+    expect(paid(settled.event_id)).toBe(settled.net_payout)
+  })
 })
 
 describe("venues paying invoices online", () => {

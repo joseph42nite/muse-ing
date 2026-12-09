@@ -18,6 +18,7 @@ interface EventRow extends EditableEvent {
   ticket_revenue: number
   bookings: number
   directions_clicks: number
+  paid_to_artist: number
 }
 
 const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => [
@@ -37,7 +38,16 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
   {
     header: "Artist fee",
     cell: (e) =>
-      e.artist_fee != null ? (
+      e.gig_type === "ticketed" ? (
+        <div>
+          <p>Ticketed</p>
+          {e.fee_status && (
+            <p>
+              <FeeStatusPill status={e.fee_status} />
+            </p>
+          )}
+        </div>
+      ) : e.artist_fee != null ? (
         <div>
           <p>{inr(e.artist_fee)}</p>
           {e.fee_status === "Advance Paid" ? (
@@ -57,9 +67,27 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
         <Muted>{null}</Muted>
       ),
   },
-  { header: "Sold", cell: (e) => e.tickets_sold, className: "text-right" },
+  {
+    header: "Paid to artist",
+    cell: (e) => (e.paid_to_artist > 0 ? <span className="whitespace-nowrap">{inr(e.paid_to_artist)}</span> : <Muted>{null}</Muted>),
+    className: "text-right",
+  },
+  {
+    header: "Sold",
+    cell: (e) => e.tickets_sold + (e.outside_tickets_sold ?? 0),
+    className: "text-right",
+  },
   { header: "Directions", cell: (e) => e.directions_clicks || <Muted>0</Muted>, className: "text-right" },
-  { header: "Revenue", cell: (e) => <span className="font-semibold">{inr(e.ticket_revenue)}</span>, className: "text-right" },
+  {
+    header: "Revenue",
+    cell: (e) => (
+      <div>
+        <p className="font-semibold">{inr(e.ticket_revenue + (e.outside_ticket_amount ?? 0))}</p>
+        {!!e.outside_ticket_amount && <p className="text-[11px] whitespace-nowrap text-[#F4EFE6]/45">incl. {inr(e.outside_ticket_amount)} elsewhere</p>}
+      </div>
+    ),
+    className: "text-right",
+  },
   {
     header: " ",
     className: "text-right",

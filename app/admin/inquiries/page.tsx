@@ -1,11 +1,13 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { MessageCircle, Phone } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { CalendarPlus, MessageCircle, Phone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { buttonClass } from "@/components/button"
+import { Button, buttonClass } from "@/components/button"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
-import { dateTime, shortDate, useAdminData } from "../use-admin-data"
+import { dateTime, inr, shortDate, useAdminData } from "../use-admin-data"
+import { adminWrite, Field, FormDialog } from "../admin-form"
+import { EventDialog } from "../event-dialog"
 
 interface InquiryRow {
   id: string
@@ -34,7 +36,27 @@ interface BookingEnquiry {
   message: string | null
   page_url: string | null
   created_at: string
+  status: EnquiryStatus
+  quoted_amount: number | null
+  admin_notes: string | null
+  updated_at: string | null
+  event_id: string | null
+  event_title: string | null
+  event_date_at: string | null
 }
+
+type EnquiryStatus = "pending" | "contacted" | "quoted" | "confirmed" | "lost"
+const STATUSES: { value: EnquiryStatus; label: string; tone: string }[] = [
+  { value: "pending", label: "Pending", tone: "border-[#ff7a7a]/50 text-[#ff9a9a]" },
+  { value: "contacted", label: "Contacted", tone: "border-white/25 text-[#F4EFE6]/85" },
+  { value: "quoted", label: "Quote sent", tone: "border-[#e8c46a]/50 text-[#e8c46a]" },
+  { value: "confirmed", label: "Confirmed", tone: "border-transparent bg-[#F4EFE6] text-[#14100a]" },
+  { value: "lost", label: "Not going ahead", tone: "border-white/10 text-[#F4EFE6]/45" },
+]
+const statusOf = (v: string) => STATUSES.find((s) => s.value === v) ?? STATUSES[0]
+const StatusPill = ({ status }: { status: string }) => (
+  <span className={`inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[12px] ${statusOf(status).tone}`}>{statusOf(status).label}</span>
+)
 
 interface EnquiryArtist {
   id: string
@@ -57,6 +79,139 @@ interface Data {
 
 const ALL = "all"
 const GENERAL = "general"
+const ANY_STATUS = "any"
+
+/** A typed date like 2026-12-20 becomes 7:30 pm that day for the new event's form; anything else is left blank. */
+const eventStart = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d.trim()) ? `${d.trim()}T19:30` : "")
+
+/** The event form, filled in from a confirmed enquiry. */
+function eventDefaults(e: BookingEnquiry, artistName: string | undefined) {
+  const where = e.venue || e.city || ""
+  return {
+    title: [artistName ? `${artistName} live` : e.booking_type || "Private event", where && `at ${where}`].filter(Boolean).join(" "),
+    date: eventStart(e.event_date),
+    artist_id: e.artist_id ?? "",
+    location_name: [e.venue, e.city].filter(Boolean).join(" • "),
+    artist_fee: e.quoted_amount != null ? String(e.quoted_amount) : "",
+    fee_status: "Pending",
+    is_listed: "0",
+    description: [
+      `From an enquiry by ${e.name} (${e.phone})`,
+      e.booking_type && `Type: ${e.booking_type}`,
+      e.guests && `Guests: ${e.guests}`,
+      e.message,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  }
+}
+
+/** Artist, status, our quote and notes for one enquiry; a confirmed one can become an event. */
+function EnquiryDialog({
+  enquiry,
+  artists,
+  onClose,
+  onSaved,
+  onCreateEvent,
+}: {
+  enquiry: BookingEnquiry | null
+  artists: { id: string; name: string }[]
+  onClose: () => void
+  onSaved: () => void
+  onCreateEvent: (e: BookingEnquiry) => void
+}) {
+  const [f, setF] = useState({ artist_id: "", status: "pending", quoted_amount: "", admin_notes: "" })
+  useEffect(() => {
+    if (enquiry)
+      setF({
+        artist_id: enquiry.artist_id ?? "",
+        status: enquiry.status,
+        quoted_amount: enquiry.quoted_amount == null ? "" : String(enquiry.quoted_amount),
+        admin_notes: enquiry.admin_notes ?? "",
+      })
+  }, [enquiry])
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
+  const save = async () => {
+    if (!enquiry) return
+    await adminWrite(`/api/admin/inquiries/${encodeURIComponent(enquiry.id)}`, "PATCH", f)
+    onSaved()
+  }
+  const canConvert = !!enquiry && !enquiry.event_id && f.status === "confirmed"
+
+  return (
+    <FormDialog
+      open={!!enquiry}
+      onClose={onClose}
+      title={enquiry ? enquiry.name : "Enquiry"}
+      description={
+        enquiry
+          ? [enquiry.booking_type, enquiry.event_date && shortDate(enquiry.event_date), enquiry.city, enquiry.budget && `Budget: ${enquiry.budget}`]
+              .filter(Boolean)
+              .join(" · ") || undefined
+          : undefined
+      }
+      submitLabel="Save"
+      onSubmit={save}
+      extra={
+        canConvert ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={async () => {
+              try {
+                await save()
+              } catch (err) {
+                window.alert(err instanceof Error ? err.message : "Couldn't save the enquiry.")
+                return
+              }
+              onCreateEvent({ ...enquiry!, artist_id: f.artist_id || null, quoted_amount: f.quoted_amount === "" ? null : Number(f.quoted_amount) })
+            }}
+          >
+            <CalendarPlus className="h-3.5 w-3.5" /> Save and create event
+          </Button>
+        ) : undefined
+      }
+    >
+      <Field label="Artist" hint="Who the client wants. Set it for a general enquiry.">
+        <select className="admin-field" value={f.artist_id} onChange={set("artist_id")}>
+          <option value="">No artist yet</option>
+          {artists.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Status">
+          <select className="admin-field" value={f.status} onChange={set("status")}>
+            {STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Amount we quoted (₹)" hint="What the client pays. Becomes the gig's fee.">
+          <input type="number" min="0" step="1" className="admin-field" value={f.quoted_amount} onChange={set("quoted_amount")} placeholder="0" />
+        </Field>
+      </div>
+      <Field label="Notes" hint="Calls, what was agreed, when to follow up">
+        <textarea className="admin-field min-h-[90px] resize-y" value={f.admin_notes} onChange={set("admin_notes")} />
+      </Field>
+      {enquiry?.event_id && (
+        <p className="rounded-xl border border-white/10 px-3 py-2 text-[13px]">
+          Event created: <span className="font-medium">{enquiry.event_title}</span>
+          {enquiry.event_date_at && ` · ${dateTime(enquiry.event_date_at)}`}
+        </p>
+      )}
+      {f.status === "confirmed" && !enquiry?.event_id && (
+        <p className="text-[12px] text-[#F4EFE6]/55">Confirmed: use “Save and create event” to add the gig, filled in from this enquiry.</p>
+      )}
+    </FormDialog>
+  )
+}
 
 /** wa.me wants the number with its country code and no "+": a 10-digit Indian number gets 91. */
 const whatsapp = (phone: string) => {
@@ -87,16 +242,24 @@ const contactColumns: Column<InquiryRow>[] = [
 ]
 
 export default function InquiriesPage() {
-  const { data, error, loading } = useAdminData<Data>("/api/admin/inquiries")
+  const { data, error, loading, reload } = useAdminData<Data>("/api/admin/inquiries")
+  const { data: pickers } = useAdminData<{ artists: { id: string; name: string }[] }>("/api/admin/pickers")
   const [pick, setPick] = useState(ALL)
+  const [statusPick, setStatusPick] = useState<string>(ANY_STATUS)
+  const [editing, setEditing] = useState<BookingEnquiry | null>(null)
+  const [converting, setConverting] = useState<BookingEnquiry | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const artistName = (id: string | null) => (id ? (pickers?.artists.find((a) => a.id === id)?.name ?? artistById.get(id)?.name) : undefined)
 
   const artistById = useMemo(() => new Map((data?.artists ?? []).map((a) => [a.id, a])), [data])
   const general = data?.enquiries.filter((e) => !e.artist_id).length ?? 0
   const rows = useMemo(() => {
     const all = data?.enquiries ?? null
-    if (!all || pick === ALL) return all
-    return all.filter((e) => (pick === GENERAL ? !e.artist_id : e.artist_id === pick))
-  }, [data, pick])
+    if (!all) return all
+    return all
+      .filter((e) => pick === ALL || (pick === GENERAL ? !e.artist_id : e.artist_id === pick))
+      .filter((e) => statusPick === ANY_STATUS || e.status === statusPick)
+  }, [data, pick, statusPick])
   const artist = artistById.get(pick)
 
   const columns: Column<BookingEnquiry>[] = [
@@ -140,6 +303,32 @@ export default function InquiriesPage() {
       ),
     },
     {
+      header: "Follow-up",
+      cell: (e) => (
+        <div className="space-y-1">
+          <StatusPill status={e.status} />
+          {e.quoted_amount != null && <div className="whitespace-nowrap">Quoted {inr(e.quoted_amount)}</div>}
+          {e.event_id ? (
+            <div className="text-[12px] text-[#F4EFE6]/60">Event: {e.event_title}</div>
+          ) : (
+            e.status === "confirmed" && (
+              <Button
+                size="sm"
+                type="button"
+                onClick={(ev) => {
+                  ev.stopPropagation()
+                  setConverting(e)
+                }}
+              >
+                <CalendarPlus className="h-3.5 w-3.5" /> Create event
+              </Button>
+            )
+          )}
+          {e.admin_notes && <p className="max-w-[220px] truncate text-[12px] text-[#F4EFE6]/55" title={e.admin_notes}>{e.admin_notes}</p>}
+        </div>
+      ),
+    },
+    {
       header: "Event",
       cell: (e) => (
         <div className="space-y-0.5">
@@ -173,14 +362,35 @@ export default function InquiriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Enquiries"
-        subtitle="Booking enquiries from each artist's page, with the client's number so we can call them for the artist. Contact-form messages are below."
+        subtitle="Booking enquiries from each artist's page, with the client's number so we can call them for the artist. Click one to set the artist, status, quote and notes; a confirmed one becomes an event. Contact-form messages are below."
       />
+      {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[13px]">{notice}</p>}
 
       {data && (data.artists.length > 0 || general > 0) && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Show enquiries for">
           {chip(ALL, "All", data.enquiries.length)}
           {data.artists.map((a) => chip(a.id, a.name, a.enquiries))}
           {general > 0 && chip(GENERAL, "General", general)}
+        </div>
+      )}
+      {data && data.enquiries.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Show enquiries that are">
+          {[{ value: ANY_STATUS, label: "Any status" }, ...STATUSES].map((st) => {
+            const n = st.value === ANY_STATUS ? data.enquiries.length : data.enquiries.filter((e) => e.status === st.value).length
+            return (
+              <button
+                key={st.value}
+                type="button"
+                onClick={() => setStatusPick(st.value)}
+                aria-pressed={statusPick === st.value}
+                className={`rounded-full border px-3 py-1 text-[12.5px] transition ${
+                  statusPick === st.value ? "border-transparent bg-[#F4EFE6]/85 text-[#14100a]" : "border-white/10 text-[#F4EFE6]/70 hover:border-white/30"
+                }`}
+              >
+                {st.label} <span className="opacity-60">{n}</span>
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -223,7 +433,33 @@ export default function InquiriesPage() {
         rows={rows}
         loading={loading}
         error={error}
-        empty="No booking enquiries yet."
+        empty={statusPick === ANY_STATUS ? "No booking enquiries yet." : "No enquiries with this status."}
+        onRowClick={(e) => setEditing(e)}
+      />
+
+      <EnquiryDialog
+        enquiry={editing}
+        artists={pickers?.artists ?? []}
+        onClose={() => setEditing(null)}
+        onSaved={() => void reload()}
+        onCreateEvent={(e) => {
+          setEditing(null)
+          setConverting(e)
+        }}
+      />
+      <EventDialog
+        open={!!converting}
+        defaults={converting ? eventDefaults(converting, artistName(converting.artist_id)) : undefined}
+        onClose={() => setConverting(null)}
+        onSaved={async (id) => {
+          const from = converting
+          setConverting(null)
+          if (from && id) {
+            await adminWrite(`/api/admin/inquiries/${encodeURIComponent(from.id)}`, "PATCH", { event_id: id, status: "confirmed" })
+            setNotice(`Event created from ${from.name}'s enquiry. Find it in Events.`)
+          }
+          void reload()
+        }}
       />
 
       <AdminTable

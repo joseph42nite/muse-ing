@@ -33,6 +33,7 @@ const routes = {
   pickers: require("../app/api/admin/pickers/route"),
 }
 const eventById = require("../app/api/admin/events/[id]/route")
+const enquiryById = require("../app/api/admin/inquiries/[id]/route")
 const accountById = require("../app/api/admin/accounts/[id]/route")
 const json = (url: string, method: string, body?: unknown) =>
   new Request(`http://x${url}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -399,5 +400,37 @@ describe("artist payments", () => {
     expect((await settle.POST(new Request("http://x"), ctx("nobody"))).status).toBe(404)
     token = sessionFor("pay-snoop", "venue")
     expect((await gigsRoute.GET(new Request("http://x"), ctx("pay-artist"))).status).toBe(403)
+  })
+})
+
+describe("booking enquiry follow-up", () => {
+  it("tracks the artist, status, quote and notes, and links the event it became", async () => {
+    run(`INSERT INTO booking_enquiries (id, name, phone, booking_type, event_date) VALUES ('enq-1', 'Riya', '9000000009', 'Wedding', '2031-05-10')`)
+    token = tokens[Object.keys(tokens)[0]]
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "contacted" }), ctx("enq-1"))).status).toBe(403)
+
+    token = adminToken
+    const list = () => (admin.listBookingEnquiries().enquiries.find((e) => e.id === "enq-1")!)
+    expect(list()).toMatchObject({ status: "pending", quoted_amount: null, event_id: null })
+    const ok = await enquiryById.PATCH(
+      json("/q", "PATCH", { artist_id: "artist-maya-02", status: "quoted", quoted_amount: "45000", admin_notes: "Called, sent quote" }),
+      ctx("enq-1"),
+    )
+    expect(ok.status).toBe(200)
+    expect(list()).toMatchObject({ artist_id: "artist-maya-02", status: "quoted", quoted_amount: 45000, admin_notes: "Called, sent quote" })
+    expect(list().updated_at).toBeTruthy()
+
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "maybe" }), ctx("enq-1"))).status).toBe(400)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { artist_id: "nobody" }), ctx("enq-1"))).status).toBe(400)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { quoted_amount: "-5" }), ctx("enq-1"))).status).toBe(400)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { event_id: "no-such-event" }), ctx("enq-1"))).status).toBe(400)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "contacted" }), ctx("nope"))).status).toBe(404)
+
+    // Confirmed: the admin creates the event from it and the enquiry points at it.
+    const { id } = await (
+      await routes.events.POST(json("/e", "POST", { title: "Maya live at a wedding", date: "2031-05-10T14:00:00Z", artist_id: "artist-maya-02", artist_fee: "45000", is_listed: "0" }))
+    ).json()
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { event_id: id, status: "confirmed" }), ctx("enq-1"))).status).toBe(200)
+    expect(list()).toMatchObject({ status: "confirmed", event_id: id, event_title: "Maya live at a wedding" })
   })
 })

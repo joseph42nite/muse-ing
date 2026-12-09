@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
-import { FEE_STATUSES, paymentGigs, paymentSummary } from "./payments"
+import { FEE_STATUSES, paidOn, paymentGigs, paymentSummary } from "./payments"
 import { payoutBreakdown } from "./invoices"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
@@ -138,8 +138,19 @@ function dashboardCharts(since: string) {
   return { gigsByMonth, weekdays, topVenues, byCompany, topArtists }
 }
 
+/**
+ * What we've handed the artist for a gig. Paid through an invoice: what that payout was (fee less our commission
+ * and GST on it, plus their own GST). Otherwise the fee (for a ticketed gig, their payout from ticket sales) once
+ * Paid, or any advance before that.
+ */
+function paidToArtist(e: { id: string; gig_type: string | null; artist_fee: number | null; advance_paid: number | null; fee_status: string | null; settled_payout: number | null }) {
+  if (e.settled_payout != null) return e.settled_payout
+  const fee = e.gig_type === "ticketed" ? (payoutBreakdown(e.id)?.net_payout ?? null) : e.artist_fee
+  return paidOn({ fee_status: e.fee_status, artist_fee: fee, advance_paid: e.advance_paid })
+}
+
 export function listEvents() {
-  return all(
+  return all<any>(
     `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
             e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
@@ -148,7 +159,8 @@ export function listEvents() {
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.total_amount END), 0) AS ticket_revenue,
             COUNT(b.id) AS bookings,
-            (SELECT COUNT(*) FROM directions_clicks d WHERE d.event_id = e.id) AS directions_clicks
+            (SELECT COUNT(*) FROM directions_clicks d WHERE d.event_id = e.id) AS directions_clicks,
+            (SELECT SUM(i.net_payout) FROM gig_invoices i WHERE i.event_id = e.id AND i.status = 'settled') AS settled_payout
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
        LEFT JOIN users v ON v.id = e.venue_id
@@ -156,7 +168,7 @@ export function listEvents() {
        LEFT JOIN audience_bookings b ON b.event_id = e.id
       GROUP BY e.id
       ORDER BY e.date DESC`,
-  )
+  ).map(({ settled_payout, ...e }) => ({ ...e, paid_to_artist: paidToArtist({ ...e, settled_payout }) }))
 }
 
 export function listPromoters() {
@@ -233,6 +245,54 @@ export function adminMenuCounts() {
  * Booking-form enquiries (artist pages and /booking) with the client's contact details, so the team can
  * call them for the artist. Each artist's own fee options come along to quote from.
  */
+/** Where a booking enquiry stands. Pending is the default for a new one. */
+export const ENQUIRY_STATUSES = ["pending", "contacted", "quoted", "confirmed", "lost"] as const
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number]
+
+export interface EnquiryInput {
+  artist_id?: unknown
+  status?: unknown
+  quoted_amount?: unknown
+  admin_notes?: unknown
+  event_id?: unknown
+}
+
+/** Admin follow-up on a booking enquiry: the artist, status, our quote, notes, and the event it became. */
+export function updateBookingEnquiry(id: string, b: EnquiryInput): WriteResult {
+  if (!get("SELECT 1 FROM booking_enquiries WHERE id = ?", id)) return bad("Enquiry not found.", 404)
+  const out: Record<string, string | number | null> = {}
+  if (b.artist_id !== undefined) {
+    const a = text(b.artist_id, 100)
+    if (a && !get("SELECT 1 FROM users WHERE id = ? AND role = 'artist'", a)) return bad("That artist doesn't exist.")
+    out.artist_id = a
+  }
+  if (b.status !== undefined) {
+    const st = text(b.status, 20) ?? "pending"
+    if (!(ENQUIRY_STATUSES as readonly string[]).includes(st)) return bad("Pick a status from the list.")
+    out.status = st
+  }
+  if (b.quoted_amount !== undefined) {
+    const raw = b.quoted_amount
+    if (raw === "" || raw == null) out.quoted_amount = null
+    else {
+      const n = Number(raw)
+      if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad("Enter the quoted amount in rupees.")
+      out.quoted_amount = Math.round(n * 100) / 100
+    }
+  }
+  if (b.admin_notes !== undefined) out.admin_notes = text(b.admin_notes, 2000)
+  if (b.event_id !== undefined) {
+    const e = text(b.event_id, 100)
+    if (e && !get("SELECT 1 FROM events WHERE id = ?", e)) return bad("That event doesn't exist.")
+    out.event_id = e
+  }
+  const cols = Object.keys(out)
+  if (!cols.length) return bad("Nothing to update.")
+  out.updated_at = new Date().toISOString()
+  run(`UPDATE booking_enquiries SET ${Object.keys(out).map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, ...Object.values(out), id)
+  return { ok: true, id }
+}
+
 export function listBookingEnquiries() {
   const enquiries = all<{
     id: string
@@ -249,9 +309,19 @@ export function listBookingEnquiries() {
     message: string | null
     page_url: string | null
     created_at: string
+    status: EnquiryStatus
+    quoted_amount: number | null
+    admin_notes: string | null
+    updated_at: string | null
+    event_id: string | null
+    event_title: string | null
+    event_date_at: string | null
   }>(
-    `SELECT id, artist_id, name, phone, email, booking_type, city, event_date, guests, budget, venue, message, page_url, created_at
-       FROM booking_enquiries ORDER BY created_at DESC LIMIT 2000`,
+    `SELECT b.id, b.artist_id, b.name, b.phone, b.email, b.booking_type, b.city, b.event_date, b.guests, b.budget, b.venue,
+            b.message, b.page_url, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
+            b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at
+       FROM booking_enquiries b LEFT JOIN events e ON e.id = b.event_id
+      ORDER BY b.created_at DESC LIMIT 2000`,
   )
   const artists = all<{
     id: string

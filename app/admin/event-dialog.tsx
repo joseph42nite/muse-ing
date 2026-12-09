@@ -69,7 +69,8 @@ export function EventDialog({
   event?: EditableEvent | null
   defaults?: Partial<typeof blank>
   onClose: () => void
-  onSaved: () => void
+  /** Called after saving; a new event passes its id. */
+  onSaved: (id?: string) => void
 }) {
   const { data: pickers } = useAdminData<Pickers>("/api/admin/pickers")
   const [f, setF] = useState(blank)
@@ -129,7 +130,11 @@ export function EventDialog({
       if (!f.date) throw new Error("Pick a date and time.")
       const body = { ...f, date: new Date(f.date).toISOString() }
       if (event) await adminWrite(`/api/admin/events/${encodeURIComponent(event.id)}`, "PATCH", body)
-      else await adminWrite("/api/admin/events", "POST", body)
+      else {
+        const r = await adminWrite<{ id?: string }>("/api/admin/events", "POST", body)
+        onSaved(r?.id)
+        return
+      }
     }
     onSaved()
   }

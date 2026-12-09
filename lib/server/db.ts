@@ -548,10 +548,17 @@ const ADDED_COLUMNS = [
   // and how many. Added to our own paid bookings for the artist's payout (invoices.ts ticketSales).
   "ALTER TABLE events ADD COLUMN outside_ticket_amount REAL",
   "ALTER TABLE events ADD COLUMN outside_tickets_sold INTEGER",
+  // Following up a booking enquiry in Admin → Enquiries: where it stands (NULL = pending), the amount we
+  // quoted the client, our notes, when it last changed, and the event it became once confirmed.
+  "ALTER TABLE booking_enquiries ADD COLUMN status TEXT",
+  "ALTER TABLE booking_enquiries ADD COLUMN quoted_amount REAL",
+  "ALTER TABLE booking_enquiries ADD COLUMN admin_notes TEXT",
+  "ALTER TABLE booking_enquiries ADD COLUMN updated_at TEXT",
+  "ALTER TABLE booking_enquiries ADD COLUMN event_id TEXT REFERENCES events(id) ON DELETE SET NULL",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 33
+const SCHEMA_VERSION = 34
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
