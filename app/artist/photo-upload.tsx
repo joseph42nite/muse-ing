@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { Camera } from "lucide-react"
+import { Camera, ImagePlus, X } from "lucide-react"
 import { Button } from "@/components/button"
 
 /** Phone photos are shrunk to this before they're sent, so uploads are quick on mobile data. */
@@ -25,6 +25,22 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
+const isPicture = (file: File) => file.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)
+
+/** Shrinks and uploads one photo; returns what the server answered, or throws a message to show. */
+async function send(file: File, kind: "avatar" | "stage"): Promise<{ url: string }> {
+  if (!isPicture(file)) throw new Error(`${file.name} isn't a photo. Choose a picture.`)
+  const blob = await shrink(file)
+  if (blob.size > 10 * 1024 * 1024) throw new Error("That photo is too big. Use one under 10 MB.")
+  const body = new FormData()
+  body.append("photo", blob, "photo.jpg")
+  body.append("kind", kind)
+  const res = await fetch("/api/artist/photo", { method: "POST", body })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json.error || (res.status === 413 ? "That photo is too big. Use one under 10 MB." : "Couldn't upload that photo."))
+  return json
+}
+
 /**
  * The artist's profile photo: upload from the phone or computer, change or remove it. An upload is saved
  * straight away (the server makes it their photo); onChange keeps the profile form in step.
@@ -37,19 +53,9 @@ export function PhotoUpload({ value, name, onChange }: { value: string; name: st
   const upload = async (file: File | undefined) => {
     if (!file) return
     setError(null)
-    if (!file.type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) {
-      return setError("That isn't a photo. Choose a picture.")
-    }
     setBusy(true)
     try {
-      const blob = await shrink(file)
-      if (blob.size > 10 * 1024 * 1024) throw new Error("That photo is too big. Use one under 10 MB.")
-      const body = new FormData()
-      body.append("photo", blob, "photo.jpg")
-      const res = await fetch("/api/artist/photo", { method: "POST", body })
-      const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(json.error || (res.status === 413 ? "That photo is too big. Use one under 10 MB." : "Couldn't upload that photo."))
-      onChange(json.url)
+      onChange((await send(file, "avatar")).url)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't upload that photo.")
     } finally {
@@ -85,6 +91,93 @@ export function PhotoUpload({ value, name, onChange }: { value: string; name: st
       <p className="mt-2 text-[14px] leading-snug text-[#F4EFE6]/75">
         Shown on your booking page and stage page, and as the picture when your link is shared on WhatsApp. A clear photo of
         you, face visible, works best.
+      </p>
+      {error && <p role="alert" className="mt-2 text-[14px] font-medium text-[#ff9a8a]">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * The On stage photos on the artist's booking page. "Add photos" uploads each one straight away and adds
+ * it to the list; removing takes effect when the profile is saved (and deletes the upload then).
+ */
+export function StagePhotos({
+  value,
+  name,
+  onAdd,
+  onChange,
+  max = 24,
+}: {
+  value: string
+  name: string
+  onAdd: (url: string) => void
+  onChange: (list: string) => void
+  max?: number
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [progress, setProgress] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const photos = value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+  const room = max - photos.length
+
+  const upload = async (files: File[]) => {
+    if (!files.length) return
+    setError(null)
+    const take = files.slice(0, Math.max(0, room))
+    const problems: string[] = []
+    if (files.length > take.length) problems.push(`Only ${max} photos fit, so ${files.length - take.length} weren't added.`)
+    for (let i = 0; i < take.length; i++) {
+      setProgress(take.length > 1 ? `Uploading ${i + 1} of ${take.length}…` : "Uploading…")
+      try {
+        onAdd((await send(take[i], "stage")).url)
+      } catch (e) {
+        problems.push(e instanceof Error ? e.message : "Couldn't upload a photo.")
+      }
+    }
+    setProgress(null)
+    if (problems.length) setError(problems.join(" "))
+    if (input.current) input.current.value = ""
+  }
+
+  return (
+    <div>
+      <span className="micro block text-[#F4EFE6]/86">On stage photos</span>
+      {photos.length > 0 && (
+        <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {photos.map((src, i) => (
+            <li key={src} className="relative aspect-square overflow-hidden rounded-xl border border-white/10 bg-white/5">
+              <img src={src} alt={`${name} photo ${i + 1}`} className="absolute inset-0 h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => onChange(photos.filter((p) => p !== src).join("\n"))}
+                aria-label={`Remove photo ${i + 1}`}
+                className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/75 text-white hover:bg-black"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button type="button" size="sm" disabled={!!progress || room <= 0} onClick={() => input.current?.click()}>
+          <ImagePlus className="h-4 w-4" /> {progress ?? "Add photos"}
+        </Button>
+        <span className="text-[14px] text-[#F4EFE6]/75">
+          {room > 0 ? `${photos.length} of ${max}. You can pick several at once.` : `${max} of ${max}. Remove one to add another.`}
+        </span>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => upload(Array.from(e.target.files ?? []))}
+      />
+      <p className="mt-2 text-[14px] leading-snug text-[#F4EFE6]/75">
+        Shown under &ldquo;On stage&rdquo; on your booking page. New photos are added straight away; a removed one goes when you
+        press Save.
       </p>
       {error && <p role="alert" className="mt-2 text-[14px] font-medium text-[#ff9a8a]">{error}</p>}
     </div>

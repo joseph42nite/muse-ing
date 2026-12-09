@@ -3,6 +3,8 @@ import { get, run } from "./db"
 
 /** Uploads bigger than this are refused before decoding (phones send 3–8 MB photos). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+/** How many On stage photos an artist's booking page shows. */
+export const MAX_STAGE_PHOTOS = 24
 /** The longest side a stored photo keeps: enough for the booking page and the share picture. */
 const MAX_SIDE = 1400
 

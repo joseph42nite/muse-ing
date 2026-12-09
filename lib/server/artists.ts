@@ -37,6 +37,13 @@ export const urlList = (v: string | null | undefined) =>
     .map((s) => s.trim())
     .filter((s) => /^https?:\/\/\S+$/i.test(s))
 
+/** Photo addresses, one per line: outside links and photos uploaded here (/photos/<id>.jpg). */
+export const photoList = (v: string | null | undefined) =>
+  (v ?? "")
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter((s) => /^https?:\/\/\S+$/i.test(s) || /^\/photos\/[a-f0-9-]{36}\.jpg$/i.test(s))
+
 /** The YouTube video id in a watch, youtu.be, shorts or embed link; null for anything else. */
 export function youtubeId(url: string): string | null {
   try {
@@ -187,7 +194,7 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     playing_since: past?.first ? new Date(past.first).getFullYear() : null,
     song_count: songCount,
     videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url), instagram: instagramPath(url) })),
-    photos: urlList(a.portfolio_photos),
+    photos: photoList(a.portfolio_photos),
     fees: (a.booking_fees ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 12),
     upcoming,
     songs,

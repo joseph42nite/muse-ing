@@ -1,6 +1,6 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
-import { addUrl, artistEnquiries, ensureArtistSlugs, instagramPath, instagramUser, splitInstagramInput, urlList, youtubeId } from "@/lib/server/artists"
+import { addUrl, artistEnquiries, photoList, ensureArtistSlugs, instagramPath, instagramUser, splitInstagramInput, urlList, youtubeId } from "@/lib/server/artists"
 import { all, get, run, transaction } from "@/lib/server/db"
 import { requireRole } from "@/lib/server/auth"
 import { ownedSong, ownsEvent, toggleUpvote } from "@/lib/server/songs"
@@ -11,7 +11,7 @@ import { companyName, tipFeePercent } from "@/lib/server/settings"
 import { kycSummary, submitKyc } from "@/lib/server/kyc"
 import { googleEnabled } from "@/lib/server/google"
 import { mapUrl } from "@/lib/server/directions"
-import { deletePhotoAt } from "@/lib/server/photos"
+import { MAX_STAGE_PHOTOS, deletePhotoAt } from "@/lib/server/photos"
 
 function slugifyLocation(loc: string): string {
   return loc
@@ -372,7 +372,7 @@ export async function POST(req: Request) {
       const current = videos !== undefined ? videos : get<{ v: string | null }>("SELECT portfolio_videos AS v FROM users WHERE id = ?", sessionUser.id)?.v
       videos = addUrl(current, ig.video)
     }
-    const photos = list(body.portfolio_photos)
+    const photos = body.portfolio_photos === undefined ? undefined : photoList(String(body.portfolio_photos)).slice(0, MAX_STAGE_PHOTOS).join("\n") || null
 
     if (!name) {
       return NextResponse.json({ error: "Artist name cannot be empty." }, { status: 400 })
@@ -387,10 +387,14 @@ export async function POST(req: Request) {
     for (const [k, max] of [["category", 160], ["city", 60], ["instruments", 200], ["booking_fees", 1500]] as const) {
       if (body[k] !== undefined) sets.push(`${k} = ?`), params.push(String(body[k] ?? "").trim().slice(0, max) || null)
     }
-    const oldAvatar = get<{ a: string | null }>("SELECT avatar_url AS a FROM users WHERE id = ?", sessionUser.id)?.a
+    const old = get<{ a: string | null; p: string | null }>("SELECT avatar_url AS a, portfolio_photos AS p FROM users WHERE id = ?", sessionUser.id)
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)
-    // An uploaded photo they've removed or replaced goes too.
-    if (oldAvatar && oldAvatar !== (avatarUrl || null)) deletePhotoAt(sessionUser.id, oldAvatar)
+    // Uploaded photos they've removed or replaced go too.
+    if (old?.a && old.a !== (avatarUrl || null)) deletePhotoAt(sessionUser.id, old.a)
+    if (photos !== undefined) {
+      const kept = new Set(photoList(photos))
+      for (const u of photoList(old?.p)) if (!kept.has(u)) deletePhotoAt(sessionUser.id, u)
+    }
 
     return NextResponse.json({ ok: true })
   }

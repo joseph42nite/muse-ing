@@ -44,7 +44,7 @@ import "../admin/admin-noir.css"
 import { PayoutForm } from "./payout-form"
 import { KycForm, kycLine, type KycSummary } from "./kyc-form"
 import { InstagramStep } from "./instagram-step"
-import { PhotoUpload } from "./photo-upload"
+import { PhotoUpload, StagePhotos } from "./photo-upload"
 import { DirectionsLink, GigCalendar } from "./gig-calendar"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 import { Button, buttonClass } from "@/components/button"
@@ -2127,9 +2127,12 @@ export default function ArtistDashboardPage() {
             placeholder="https://www.youtube.com/watch?v=…"
           />
         </Field>
-        <Field label="Photos (one image URL per line)">
-          <textarea className="admin-field min-h-[70px] resize-y" value={profile.portfolio_photos ?? ""} onChange={setP("portfolio_photos")} />
-        </Field>
+        <StagePhotos
+          value={profile.portfolio_photos ?? ""}
+          name={profile.name || artist?.name || ""}
+          onAdd={(url) => setProfile((p) => ({ ...p, portfolio_photos: [p.portfolio_photos, url].filter(Boolean).join("\n") }))}
+          onChange={(list) => setProfile((p) => ({ ...p, portfolio_photos: list }))}
+        />
         <Field label="Your fees (one option per line; bookers pick from these as their budget on your booking page)">
           <textarea
             className="admin-field min-h-[90px] resize-y"
