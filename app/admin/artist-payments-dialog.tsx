@@ -17,6 +17,8 @@ interface Gig {
   artist_fee: number | null
   advance_paid: number | null
   fee_status: string | null
+  amount_due: number | null
+  amount_due_gst: number | null
 }
 interface Bucket {
   count: number
@@ -36,6 +38,8 @@ interface Summary {
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })
 const played = (iso: string) => new Date(iso).getTime() <= Date.now()
+const GST_PERCENT = 18
+const gstOf = (amount: number) => Math.round(amount * GST_PERCENT) / 100
 
 /** Every gig of one artist with a payment status dropdown on each. */
 export function ArtistPaymentsDialog({
@@ -57,7 +61,8 @@ export function ArtistPaymentsDialog({
           </div>
           <DialogTitle className="title-x mt-3 text-[24px] sm:text-[28px]">{artist?.name ?? "Payments"}</DialogTitle>
           <DialogDescription className="fine text-[12.5px]!">
-            Change a gig&apos;s status and it saves straight away. Due is the fee minus anything already paid.
+            Change a gig&apos;s status and it saves straight away. Due is the fee minus anything already paid. Amount due
+            and GST are what the artist sees on their gig as what we&apos;ll pay them.
           </DialogDescription>
         </DialogHeader>
         {artist && <Body key={url} url={url} artistId={artist.id} onChanged={onChanged} />}
@@ -71,8 +76,11 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
   const [busy, setBusy] = useState<string | null>(null)
   const [fail, setFail] = useState<string | null>(null)
   const [advance, setAdvance] = useState<Record<string, string>>({})
+  const [amountDue, setAmountDue] = useState<Record<string, string>>({})
   useEffect(() => {
-    if (data) setAdvance(Object.fromEntries(data.gigs.map((g) => [g.id, g.advance_paid ? String(g.advance_paid) : ""])))
+    if (!data) return
+    setAdvance(Object.fromEntries(data.gigs.map((g) => [g.id, g.advance_paid ? String(g.advance_paid) : ""])))
+    setAmountDue(Object.fromEntries(data.gigs.map((g) => [g.id, g.amount_due == null ? "" : String(g.amount_due)])))
   }, [data])
 
   const save = async (id: string, body: Record<string, unknown>) => {
@@ -153,6 +161,39 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                     Fee {inr(g.artist_fee)}
                     {due > 0 && <span className="text-[#ff7a7a]"> · {inr(due)} due</span>}
                   </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      aria-label={`Amount due to the artist for ${day(g.date)}`}
+                      placeholder="Amount due ₹"
+                      className="admin-field w-32! py-1.5! text-[13px]"
+                      value={amountDue[g.id] ?? ""}
+                      disabled={!!busy}
+                      onChange={(e) => setAmountDue((a) => ({ ...a, [g.id]: e.target.value }))}
+                      onBlur={() => {
+                        const v = amountDue[g.id] ?? ""
+                        if (v !== (g.amount_due == null ? "" : String(g.amount_due))) void save(g.id, { amount_due: v })
+                      }}
+                    />
+                    <label className="flex items-center gap-1.5 text-[12px] text-[#F4EFE6]/75">
+                      <input
+                        type="checkbox"
+                        checked={g.amount_due_gst === 1}
+                        disabled={!!busy}
+                        onChange={(e) => void save(g.id, { amount_due_gst: e.target.checked })}
+                      />
+                      + {GST_PERCENT}% GST
+                    </label>
+                    {g.amount_due != null && (
+                      <span className="text-[12px] text-[#F4EFE6]/70">
+                        {g.amount_due_gst === 1
+                          ? `GST ${inr(gstOf(g.amount_due))} · Total ${inr(g.amount_due + gstOf(g.amount_due))}`
+                          : `Total ${inr(g.amount_due)}`}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {g.fee_status === "Advance Paid" && (

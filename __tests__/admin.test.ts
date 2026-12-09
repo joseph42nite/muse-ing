@@ -304,6 +304,19 @@ describe("gig bookkeeping and listing", () => {
     expect((await eventById.PATCH(json("/e", "PATCH", { artist_fee: "-5" }), ctx(id))).status).toBe(400)
     expect(admin.listSchedule("2031-01-01").find((r) => r.id === id)?.fee_status).toBe("Paid")
   })
+
+  it("saves the amount due to the artist and whether 18% GST goes on top", async () => {
+    token = adminToken
+    const { id } = await (
+      await routes.events.POST(json("/e", "POST", { title: "Due gig", date: "2031-03-01T14:30:00Z", artist_id: "artist-maya-02", artist_fee: "5000" }))
+    ).json()
+    expect((await eventById.PATCH(json("/e", "PATCH", { amount_due: "4000", amount_due_gst: true }), ctx(id))).status).toBe(200)
+    expect(get("SELECT amount_due, amount_due_gst FROM events WHERE id = ?", id)).toEqual({ amount_due: 4000, amount_due_gst: 1 })
+    expect(admin.artistGigs("artist-maya-02")!.gigs.find((g) => g.id === id)).toMatchObject({ amount_due: 4000, amount_due_gst: 1 })
+    expect((await eventById.PATCH(json("/e", "PATCH", { amount_due: "-1" }), ctx(id))).status).toBe(400)
+    await eventById.PATCH(json("/e", "PATCH", { amount_due: "", amount_due_gst: false }), ctx(id))
+    expect(get("SELECT amount_due, amount_due_gst FROM events WHERE id = ?", id)).toEqual({ amount_due: null, amount_due_gst: 0 })
+  })
 })
 
 describe("artist payments", () => {

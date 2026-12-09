@@ -61,6 +61,13 @@ const KYC_LATER_KEY = "muse:kyc-later"
 const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
 
 const rupees = (n: unknown) => `₹${Number(n || 0).toLocaleString("en-IN")}`
+/** What we'll pay for a gig, as set by the Muse-ing team: the amount, 18% GST when added, and the total. */
+const gigPay = (g: { amount_due?: number | null; amount_due_gst?: number | null }) => {
+  if (g.amount_due == null) return null
+  const amount = Number(g.amount_due) || 0
+  const gst = g.amount_due_gst === 1 ? Math.round(amount * 18) / 100 : 0
+  return { amount, gst, total: Math.round((amount + gst) * 100) / 100 }
+}
 const requester = (s: any) => (s?.source_type === "artist_playlist" ? null : s?.requester_name || null)
 const isVip = (s: any) => s?.dedication_payment_status === "paid" || Boolean(s?.wants_dedication)
 /**
@@ -1532,6 +1539,13 @@ export default function ArtistDashboardPage() {
                       {g.location_name || g.venue_name}
                       {playlists.some((p) => p.id === g.playlist_id) && ` · Playlist: ${playlists.find((p) => p.id === g.playlist_id)?.name}`}
                     </p>
+                    {gigPay(g) && !g.cancelled && (
+                      <p className="text-[14px] text-[#F4EFE6]">
+                        Amount due {rupees(gigPay(g)!.total)}
+                        {gigPay(g)!.gst > 0 && ` (${rupees(gigPay(g)!.amount)} + GST ${rupees(gigPay(g)!.gst)})`}
+                        {g.fee_status === "Paid" && " · Paid"}
+                      </p>
+                    )}
                   </div>
                   <span className="text-[14px] text-[#F4EFE6]/78">
                     ♥ {g.total_upvotes} · {g.dedications_count} dedications · {rupees(Number(g.tips_amount) + Number(g.dedications_amount))}
@@ -1711,6 +1725,38 @@ export default function ArtistDashboardPage() {
               </p>
             </div>
           </section>
+
+          {gigs.some((g: any) => gigPay(g) && !g.cancelled) && (
+            <Panel title="Gig payments" meta={<span className="micro text-[#F4EFE6]/72">From {company}</span>}>
+              <ul className="divide-y divide-white/[0.07]" data-testid="gig-payments">
+                {gigs
+                  .filter((g: any) => gigPay(g) && !g.cancelled)
+                  .slice()
+                  .reverse()
+                  .map((g: any) => {
+                    const p = gigPay(g)!
+                    return (
+                      <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5 text-[15px]">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">{g.title}</p>
+                          <p className="truncate text-[14px] text-[#F4EFE6]/72">
+                            {showDate(g.date)}
+                            {g.venue_name || g.location_name ? ` · ${g.venue_name || g.location_name}` : ""}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[17px] font-medium">{rupees(p.total)}</p>
+                          <p className="text-[13.5px] text-[#F4EFE6]/78">
+                            {p.gst > 0 ? `${rupees(p.amount)} + GST ${rupees(p.gst)}` : "No GST"}
+                          </p>
+                        </div>
+                        {g.fee_status === "Paid" ? <Tag tone="cream">Paid</Tag> : <Tag>Due</Tag>}
+                      </li>
+                    )
+                  })}
+              </ul>
+            </Panel>
+          )}
 
           <Panel title="Gig invoices" meta={<span className="micro text-[#F4EFE6]/72">{invoices.length}</span>}>
             {invoiceable.length > 0 && (

@@ -25,6 +25,9 @@ export interface PaymentGig {
   artist_fee: number | null
   advance_paid: number | null
   fee_status: string | null
+  /** What we'll pay the artist, set by an admin, and whether 18% GST goes on top (1). */
+  amount_due?: number | null
+  amount_due_gst?: number | null
 }
 
 /** India calendar day, which is how "played" and months are judged. */
@@ -45,11 +48,11 @@ export const paidOn = (g: Pick<PaymentGig, "fee_status" | "artist_fee" | "advanc
 export function paymentGigs(artistId?: string): PaymentGig[] {
   return all<PaymentGig>(
     `SELECT e.id, e.title, e.date, e.artist_id, a.name AS artist_name, e.venue_id, v.name AS venue_name,
-            e.location_name, e.artist_fee, e.advance_paid, e.fee_status
+            e.location_name, e.artist_fee, e.advance_paid, e.fee_status, e.amount_due, e.amount_due_gst
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
        LEFT JOIN users v ON v.id = e.venue_id
-      WHERE (e.artist_fee IS NOT NULL OR e.fee_status IS NOT NULL)
+      WHERE (e.artist_fee IS NOT NULL OR e.fee_status IS NOT NULL OR e.amount_due IS NOT NULL)
         AND (? IS NULL OR e.artist_id = ?)
       ORDER BY e.date`,
     artistId ?? null,

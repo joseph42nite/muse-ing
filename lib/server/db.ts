@@ -540,10 +540,14 @@ const ADDED_COLUMNS = [
   // The artist's own fee options, one per line ("Solo, 2 hours: ₹25,000"), set in their portal. They are
   // the budget choices on the artist's booking form (none set: no budget question there).
   "ALTER TABLE users ADD COLUMN booking_fees TEXT",
+  // What we'll pay the artist for this gig, set by an admin in the artist's Payments, and whether 18% GST
+  // is added on top (1 yes). Shown to the artist on their gig. NULL amount: nothing set.
+  "ALTER TABLE events ADD COLUMN amount_due REAL",
+  "ALTER TABLE events ADD COLUMN amount_due_gst INTEGER",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 31
+const SCHEMA_VERSION = 32
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

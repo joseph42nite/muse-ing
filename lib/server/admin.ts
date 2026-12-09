@@ -338,6 +338,8 @@ export interface EventInput {
   is_listed?: unknown
   artist_fee?: unknown
   advance_paid?: unknown
+  amount_due?: unknown
+  amount_due_gst?: unknown
   fee_status?: unknown
   gig_type?: unknown
   commission_percent?: unknown
@@ -370,7 +372,7 @@ function eventFields(b: EventInput, partial: boolean) {
   }
   if (has("description")) out.description = text(b.description)
   if (has("is_listed")) out.is_listed = b.is_listed === false || b.is_listed === 0 || b.is_listed === "0" || b.is_listed === "false" ? 0 : 1
-  for (const k of ["artist_fee", "advance_paid"] as const) {
+  for (const k of ["artist_fee", "advance_paid", "amount_due"] as const) {
     if (!has(k)) continue
     const raw = b[k]
     if (raw === "" || raw == null) {
@@ -378,8 +380,13 @@ function eventFields(b: EventInput, partial: boolean) {
       continue
     }
     const n = Number(raw)
-    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad(k === "artist_fee" ? "Enter a valid artist fee." : "Enter a valid advance.")
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad(k === "artist_fee" ? "Enter a valid artist fee." : k === "amount_due" ? "Enter a valid amount due." : "Enter a valid advance.")
     out[k] = Math.round(n * 100) / 100
+  }
+  // 18% GST on top of the amount due: 1 yes, 0 no.
+  if (has("amount_due_gst")) {
+    const g = b.amount_due_gst
+    out.amount_due_gst = g === "1" || g === 1 || g === true || g === "true" ? 1 : 0
   }
   // How the artist is paid (invoices.ts): a fixed fee from the venue, or their share of ticket sales.
   if (has("gig_type")) out.gig_type = b.gig_type === "ticketed" ? "ticketed" : "fee"
@@ -470,7 +477,7 @@ export function deleteEvent(id: string): WriteResult {
 export function getEvent(id: string) {
   return get(
     `SELECT id, title, description, date, ticket_price, artist_id, venue_id, location_name,
-            is_listed, artist_fee, advance_paid, fee_status, gig_type, commission_percent, commission_gst,
+            is_listed, artist_fee, advance_paid, amount_due, amount_due_gst, fee_status, gig_type, commission_percent, commission_gst,
             swiggy_link, zomato_link FROM events WHERE id = ?`,
     id,
   )
