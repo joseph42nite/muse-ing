@@ -225,6 +225,24 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
     expect(inv.venueInvoices(VENUE).some((i) => i.id === r.id)).toBe(false)
     expect(inv.settleInvoice(r.id, "PAYOUT5678").ok).toBe(true)
   })
+
+  it("counts tickets sold on other platforms, entered by an admin, in a ticketed gig's payout", () => {
+    const id = "gig-outside-tickets"
+    run(
+      `INSERT INTO events (id, title, date, artist_id, venue_id, gig_type, commission_percent, commission_gst)
+       VALUES (?, 'Outside tickets', ?, ?, ?, 'ticketed', 20, 1)`,
+      id, new Date().toISOString(), MAYA.id, VENUE,
+    )
+    expect(inv.raiseInvoice(MAYA, id)).toMatchObject({ ok: false, status: 409 }) // nothing sold yet
+    run("UPDATE events SET outside_ticket_amount = 10000, outside_tickets_sold = 20 WHERE id = ?", id)
+    expect(inv.ticketSales(id)).toEqual({ amount: 10000, tickets: 20 })
+    // 10,000 less 20% commission (2,000) less 18% GST on it (360).
+    expect(inv.invoiceableGigs(MAYA.id).find((g) => g.id === id)).toMatchObject({ kind: "ticketed", tickets_sold: 20, you_receive: 7640 })
+    const r = inv.raiseInvoice(MAYA, id)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(get("SELECT * FROM gig_invoices WHERE id = ?", r.id)).toMatchObject({ gross_amount: 10000, commission: 2000, commission_gst: 360, net_payout: 7640, tickets_sold: 20 })
+  })
 })
 
 describe("venues paying invoices online", () => {

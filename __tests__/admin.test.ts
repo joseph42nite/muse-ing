@@ -317,6 +317,15 @@ describe("gig bookkeeping and listing", () => {
     await eventById.PATCH(json("/e", "PATCH", { amount_due: "", amount_due_gst: false }), ctx(id))
     expect(get("SELECT amount_due, amount_due_gst FROM events WHERE id = ?", id)).toEqual({ amount_due: null, amount_due_gst: 0 })
   })
+
+  it("saves ticket sales from other platforms on a gig", async () => {
+    token = adminToken
+    const { id } = await (await routes.events.POST(json("/e", "POST", { title: "Outside", date: "2031-04-01T14:30:00Z", gig_type: "ticketed" }))).json()
+    expect((await eventById.PATCH(json("/e", "PATCH", { outside_ticket_amount: "12500", outside_tickets_sold: "25" }), ctx(id))).status).toBe(200)
+    expect(get("SELECT outside_ticket_amount, outside_tickets_sold FROM events WHERE id = ?", id)).toEqual({ outside_ticket_amount: 12500, outside_tickets_sold: 25 })
+    expect((await eventById.PATCH(json("/e", "PATCH", { outside_tickets_sold: "2.5" }), ctx(id))).status).toBe(400)
+    expect((await eventById.PATCH(json("/e", "PATCH", { outside_ticket_amount: "-1" }), ctx(id))).status).toBe(400)
+  })
 })
 
 describe("artist payments", () => {

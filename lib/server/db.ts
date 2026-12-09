@@ -544,10 +544,14 @@ const ADDED_COLUMNS = [
   // is added on top (1 yes). Shown to the artist on their gig. NULL amount: nothing set.
   "ALTER TABLE events ADD COLUMN amount_due REAL",
   "ALTER TABLE events ADD COLUMN amount_due_gst INTEGER",
+  // Tickets for a ticketed gig sold on other platforms (BookMyShow, Insider…), entered by an admin: the money
+  // and how many. Added to our own paid bookings for the artist's payout (invoices.ts ticketSales).
+  "ALTER TABLE events ADD COLUMN outside_ticket_amount REAL",
+  "ALTER TABLE events ADD COLUMN outside_tickets_sold INTEGER",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 32
+const SCHEMA_VERSION = 33
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

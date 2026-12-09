@@ -25,6 +25,8 @@ export interface EditableEvent {
   commission_gst?: number | null
   swiggy_link?: string | null
   zomato_link?: string | null
+  outside_ticket_amount?: number | null
+  outside_tickets_sold?: number | null
   open_invoice?: number | null
 }
 
@@ -50,6 +52,8 @@ const blank = {
   commission_gst: "",
   swiggy_link: "",
   zomato_link: "",
+  outside_ticket_amount: "",
+  outside_tickets_sold: "",
 }
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v))
 
@@ -95,6 +99,8 @@ export function EventDialog({
             commission_gst: event.commission_gst == null ? "" : String(event.commission_gst),
             swiggy_link: event.swiggy_link ?? "",
             zomato_link: event.zomato_link ?? "",
+            outside_ticket_amount: num(event.outside_ticket_amount),
+            outside_tickets_sold: num(event.outside_tickets_sold),
           }
         : { ...blank, ...(JSON.parse(defaultsKey) as Partial<typeof blank>) },
     )
@@ -219,6 +225,16 @@ export function EventDialog({
                 <option value="ticketed">Ticketed (artist gets ticket sales)</option>
               </select>
             </Field>
+            {f.gig_type === "ticketed" && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Ticket sales on other platforms (₹)" hint="Total collected for this gig outside Muse-ing. Added to tickets sold here.">
+                  <input type="number" min="0" step="1" className="admin-field" value={f.outside_ticket_amount} onChange={set("outside_ticket_amount")} placeholder="0" />
+                </Field>
+                <Field label="Tickets sold there" hint="For your records and the artist's payout line">
+                  <input type="number" min="0" step="1" className="admin-field" value={f.outside_tickets_sold} onChange={set("outside_tickets_sold")} placeholder="0" />
+                </Field>
+              </div>
+            )}
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label="Our commission (%)" hint="Empty: the artist's rate, else the default in Settings">
                 <input type="number" min="0" max="50" step="0.5" className="admin-field" value={f.commission_percent} onChange={set("commission_percent")} placeholder="Default" />

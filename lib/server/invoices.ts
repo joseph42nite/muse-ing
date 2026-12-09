@@ -101,13 +101,17 @@ export function commissionFor(eventId: string) {
 const artistGstinOf = (artistId: string) =>
   get<{ g: string | null }>("SELECT artist_gstin AS g FROM users WHERE id = ? AND kyc_status = 'approved'", artistId)?.g ?? null
 
-/** Paid ticket sales for a gig: the money a ticketed gig's artist share comes from. */
+/**
+ * Paid ticket sales for a gig: the money a ticketed gig's artist share comes from. Our own paid bookings plus
+ * what an admin entered as sold on other platforms (the organiser collects that money into our account).
+ */
 export function ticketSales(eventId: string) {
   const r = get<{ n: number; c: number }>(
     "SELECT COALESCE(SUM(total_amount), 0) AS n, COALESCE(SUM(num_people), 0) AS c FROM audience_bookings WHERE event_id = ? AND payment_status = 'paid'",
     eventId,
   )
-  return { amount: round2(Number(r?.n ?? 0)), tickets: Number(r?.c ?? 0) }
+  const o = get<{ a: number | null; t: number | null }>("SELECT outside_ticket_amount AS a, outside_tickets_sold AS t FROM events WHERE id = ?", eventId)
+  return { amount: round2(Number(r?.n ?? 0) + Number(o?.a ?? 0)), tickets: Number(r?.c ?? 0) + Number(o?.t ?? 0) }
 }
 
 interface GigForInvoice {

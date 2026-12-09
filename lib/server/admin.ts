@@ -142,6 +142,7 @@ export function listEvents() {
     `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
             e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
+            e.outside_ticket_amount, e.outside_tickets_sold,
             e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name, ${OPEN_INVOICE},
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.total_amount END), 0) AS ticket_revenue,
@@ -340,6 +341,8 @@ export interface EventInput {
   advance_paid?: unknown
   amount_due?: unknown
   amount_due_gst?: unknown
+  outside_ticket_amount?: unknown
+  outside_tickets_sold?: unknown
   fee_status?: unknown
   gig_type?: unknown
   commission_percent?: unknown
@@ -372,7 +375,7 @@ function eventFields(b: EventInput, partial: boolean) {
   }
   if (has("description")) out.description = text(b.description)
   if (has("is_listed")) out.is_listed = b.is_listed === false || b.is_listed === 0 || b.is_listed === "0" || b.is_listed === "false" ? 0 : 1
-  for (const k of ["artist_fee", "advance_paid", "amount_due"] as const) {
+  for (const k of ["artist_fee", "advance_paid", "amount_due", "outside_ticket_amount"] as const) {
     if (!has(k)) continue
     const raw = b[k]
     if (raw === "" || raw == null) {
@@ -380,8 +383,17 @@ function eventFields(b: EventInput, partial: boolean) {
       continue
     }
     const n = Number(raw)
-    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad(k === "artist_fee" ? "Enter a valid artist fee." : k === "amount_due" ? "Enter a valid amount due." : "Enter a valid advance.")
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return bad(k === "artist_fee" ? "Enter a valid artist fee." : k === "amount_due" ? "Enter a valid amount due." : k === "outside_ticket_amount" ? "Enter a valid ticket sales amount." : "Enter a valid advance.")
     out[k] = Math.round(n * 100) / 100
+  }
+  if (has("outside_tickets_sold")) {
+    const raw = b.outside_tickets_sold
+    if (raw === "" || raw == null) out.outside_tickets_sold = null
+    else {
+      const n = Number(raw)
+      if (!Number.isInteger(n) || n < 0 || n > 1_000_000) return bad("Enter the number of tickets sold as a whole number.")
+      out.outside_tickets_sold = n
+    }
   }
   // 18% GST on top of the amount due: 1 yes, 0 no.
   if (has("amount_due_gst")) {
@@ -478,7 +490,7 @@ export function getEvent(id: string) {
   return get(
     `SELECT id, title, description, date, ticket_price, artist_id, venue_id, location_name,
             is_listed, artist_fee, advance_paid, amount_due, amount_due_gst, fee_status, gig_type, commission_percent, commission_gst,
-            swiggy_link, zomato_link FROM events WHERE id = ?`,
+            outside_ticket_amount, outside_tickets_sold, swiggy_link, zomato_link FROM events WHERE id = ?`,
     id,
   )
 }
@@ -874,6 +886,7 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.location_name, e.artist_id, a.name AS artist_name,
             e.venue_id, v.name AS venue_name, e.is_listed, e.artist_fee, e.advance_paid, e.fee_status,
             e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link, ${OPEN_INVOICE},
+            e.outside_ticket_amount, e.outside_tickets_sold,
             COALESCE((SELECT SUM(b.num_people) FROM audience_bookings b WHERE b.event_id = e.id AND b.${PAID_TICKETS}), 0) AS tickets_sold
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
