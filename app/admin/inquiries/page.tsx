@@ -81,6 +81,15 @@ const ALL = "all"
 const GENERAL = "general"
 const ANY_STATUS = "any"
 
+/** True when every word typed appears in one of the fields; a phone number also matches by its digits alone. */
+function matches(q: string, fields: (string | null | undefined)[]) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const text = fields.filter(Boolean).join(" ").toLowerCase()
+  const digits = text.replace(/\D/g, "")
+  return words.every((w) => text.includes(w) || (/^\d{3,}$/.test(w.replace(/\D/g, "")) && digits.includes(w.replace(/\D/g, ""))))
+}
+
 /** A typed date like 2026-12-20 becomes 7:30 pm that day for the new event's form; anything else is left blank. */
 const eventStart = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d.trim()) ? `${d.trim()}T19:30` : "")
 
@@ -246,6 +255,7 @@ export default function InquiriesPage() {
   const { data: pickers } = useAdminData<{ artists: { id: string; name: string }[] }>("/api/admin/pickers")
   const [pick, setPick] = useState(ALL)
   const [statusPick, setStatusPick] = useState<string>(ANY_STATUS)
+  const [q, setQ] = useState("")
   const [editing, setEditing] = useState<BookingEnquiry | null>(null)
   const [converting, setConverting] = useState<BookingEnquiry | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -259,7 +269,18 @@ export default function InquiriesPage() {
     return all
       .filter((e) => pick === ALL || (pick === GENERAL ? !e.artist_id : e.artist_id === pick))
       .filter((e) => statusPick === ANY_STATUS || e.status === statusPick)
-  }, [data, pick, statusPick])
+      .filter((e) =>
+        matches(q, [
+          e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title,
+          e.artist_id ? artistById.get(e.artist_id)?.name : "general",
+        ]),
+      )
+  }, [data, pick, statusPick, q, artistById])
+  const contactRows = useMemo(
+    () => data?.contact.filter((i) => matches(q, [i.name, i.email, i.phone, i.inquiry_type, i.event_title, i.message])) ?? null,
+    [data, q],
+  )
+  const filtering = pick !== ALL || statusPick !== ANY_STATUS || q.trim() !== ""
   const artist = artistById.get(pick)
 
   const columns: Column<BookingEnquiry>[] = [
@@ -344,20 +365,6 @@ export default function InquiriesPage() {
     { header: "Message", cell: (e) => <p className="max-w-sm whitespace-pre-wrap text-[#F4EFE6]/80">{e.message || <Muted />}</p> },
   ]
 
-  const chip = (value: string, label: string, n: number) => (
-    <button
-      key={value}
-      type="button"
-      onClick={() => setPick(value)}
-      aria-pressed={pick === value}
-      className={`rounded-full border px-3.5 py-1.5 text-[13px] transition ${
-        pick === value ? "border-transparent bg-[#F4EFE6] text-[#14100a]" : "border-white/15 text-[#F4EFE6]/80 hover:border-white/35"
-      }`}
-    >
-      {label} <span className="opacity-60">{n}</span>
-    </button>
-  )
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -366,33 +373,55 @@ export default function InquiriesPage() {
       />
       {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[13px]">{notice}</p>}
 
-      {data && (data.artists.length > 0 || general > 0) && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Show enquiries for">
-          {chip(ALL, "All", data.enquiries.length)}
-          {data.artists.map((a) => chip(a.id, a.name, a.enquiries))}
-          {general > 0 && chip(GENERAL, "General", general)}
-        </div>
-      )}
-      {data && data.enquiries.length > 0 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Show enquiries that are">
-          {[{ value: ANY_STATUS, label: "Any status" }, ...STATUSES].map((st) => {
-            const n = st.value === ANY_STATUS ? data.enquiries.length : data.enquiries.filter((e) => e.status === st.value).length
-            return (
-              <button
-                key={st.value}
-                type="button"
-                onClick={() => setStatusPick(st.value)}
-                aria-pressed={statusPick === st.value}
-                className={`rounded-full border px-3 py-1 text-[12.5px] transition ${
-                  statusPick === st.value ? "border-transparent bg-[#F4EFE6]/85 text-[#14100a]" : "border-white/10 text-[#F4EFE6]/70 hover:border-white/30"
-                }`}
-              >
-                {st.label} <span className="opacity-60">{n}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <div className="flex flex-wrap items-end gap-3" role="search">
+        <label className="grid min-w-[240px] flex-1 gap-1.5 sm:max-w-sm">
+          <span className="text-[12px] text-[#F4EFE6]/60">Search</span>
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Client name, phone, email, city or venue"
+            aria-label="Search enquiries"
+            className="admin-field w-full"
+          />
+        </label>
+        <label className="grid gap-1.5">
+          <span className="text-[12px] text-[#F4EFE6]/60">Artist</span>
+          <select className="admin-field min-w-[200px]" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Show enquiries for">
+            <option value={ALL}>All artists ({data?.enquiries.length ?? 0})</option>
+            {general > 0 && <option value={GENERAL}>General enquiries ({general})</option>}
+            {(data?.artists ?? []).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.enquiries})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1.5">
+          <span className="text-[12px] text-[#F4EFE6]/60">Status</span>
+          <select className="admin-field min-w-[170px]" value={statusPick} onChange={(e) => setStatusPick(e.target.value)} aria-label="Show enquiries that are">
+            {[{ value: ANY_STATUS, label: "Any status" }, ...STATUSES].map((st) => (
+              <option key={st.value} value={st.value}>
+                {st.label} ({st.value === ANY_STATUS ? (data?.enquiries.length ?? 0) : (data?.enquiries.filter((e) => e.status === st.value).length ?? 0)})
+              </option>
+            ))}
+          </select>
+        </label>
+        {filtering && (
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={() => {
+              setQ("")
+              setPick(ALL)
+              setStatusPick(ANY_STATUS)
+            }}
+          >
+            Clear
+          </Button>
+        )}
+      </div>
 
       {artist && (
         <section className="admin-panel grid gap-5 p-5 sm:grid-cols-[1fr_1.2fr] sm:p-6">
@@ -428,12 +457,24 @@ export default function InquiriesPage() {
 
       <AdminTable
         title={artist ? `Enquiries for ${artist.name}` : pick === GENERAL ? "General booking enquiries" : "Booking enquiries"}
-        description={rows ? `${rows.length} ${rows.length === 1 ? "enquiry" : "enquiries"}` : undefined}
+        description={
+          rows && data
+            ? filtering
+              ? `${rows.length} of ${data.enquiries.length} enquiries`
+              : `${rows.length} ${rows.length === 1 ? "enquiry" : "enquiries"}`
+            : undefined
+        }
         columns={columns}
         rows={rows}
         loading={loading}
         error={error}
-        empty={statusPick === ANY_STATUS ? "No booking enquiries yet." : "No enquiries with this status."}
+        empty={
+          !data?.enquiries.length
+            ? "No booking enquiries yet."
+            : q.trim()
+              ? `No enquiries match “${q.trim()}”.`
+              : "No enquiries match these filters."
+        }
         onRowClick={(e) => setEditing(e)}
       />
 
@@ -464,12 +505,14 @@ export default function InquiriesPage() {
 
       <AdminTable
         title="Contact messages"
-        description={data ? `${data.contact.length} messages` : undefined}
+        description={
+          data && contactRows ? (q.trim() ? `${contactRows.length} of ${data.contact.length} messages` : `${data.contact.length} messages`) : undefined
+        }
         columns={contactColumns}
-        rows={data?.contact ?? null}
+        rows={contactRows}
         loading={loading}
         error={error}
-        empty="No contact messages yet."
+        empty={q.trim() && data?.contact.length ? `No messages match “${q.trim()}”.` : "No contact messages yet."}
       />
     </div>
   )
