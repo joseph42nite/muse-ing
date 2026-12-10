@@ -24,11 +24,11 @@ export default function AdminLoginPage() {
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(body.error || "Could not sign in.")
-      if (body.role !== "admin") {
+      if (body.role !== "admin" && body.role !== "enquiries") {
         await fetch("/api/auth/logout", { method: "POST" })
         throw new Error("This login isn't an admin. Artists sign in at muse-ing.in/login.")
       }
-      window.location.href = "/admin"
+      window.location.href = body.role === "enquiries" ? "/admin/inquiries" : "/admin"
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)

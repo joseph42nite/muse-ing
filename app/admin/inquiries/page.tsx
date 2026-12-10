@@ -8,6 +8,7 @@ import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { dateTime, inr, shortDate, useAdminData } from "../use-admin-data"
 import { adminWrite, Field, FormDialog } from "../admin-form"
 import { EventDialog } from "../event-dialog"
+import { useAdminAccess } from "../admin-shell"
 
 interface InquiryRow {
   id: string
@@ -39,6 +40,7 @@ interface BookingEnquiry {
   status: EnquiryStatus
   quoted_amount: number | null
   admin_notes: string | null
+  follow_up_on: string | null
   updated_at: string | null
   event_id: string | null
   event_title: string | null
@@ -80,6 +82,20 @@ interface Data {
 const ALL = "all"
 const GENERAL = "general"
 const ANY_STATUS = "any"
+const DUE = "due"
+
+/** Today in India as YYYY-MM-DD, to compare with follow-up dates. */
+const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)
+/** Still open (not confirmed or lost) with a follow-up date today or earlier. */
+const followUpDue = (e: BookingEnquiry, today = todayIST()) =>
+  !!e.follow_up_on && e.follow_up_on <= today && e.status !== "confirmed" && e.status !== "lost"
+/** "12 Dec" for a YYYY-MM-DD date, with "Today" / "Tomorrow" when it is. */
+function followUpLabel(d: string, today = todayIST()) {
+  if (d === today) return "Today"
+  const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400e3).toISOString().slice(0, 10)
+  if (d === tomorrow) return "Tomorrow"
+  return new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })
+}
 
 /** True when every word typed appears in one of the fields; a phone number also matches by its digits alone. */
 function matches(q: string, fields: (string | null | undefined)[]) {
@@ -122,20 +138,23 @@ function EnquiryDialog({
   onClose,
   onSaved,
   onCreateEvent,
+  canCreateEvent,
 }: {
   enquiry: BookingEnquiry | null
   artists: { id: string; name: string }[]
   onClose: () => void
   onSaved: () => void
   onCreateEvent: (e: BookingEnquiry) => void
+  canCreateEvent: boolean
 }) {
-  const [f, setF] = useState({ artist_id: "", status: "pending", quoted_amount: "", admin_notes: "" })
+  const [f, setF] = useState({ artist_id: "", status: "pending", quoted_amount: "", follow_up_on: "", admin_notes: "" })
   useEffect(() => {
     if (enquiry)
       setF({
         artist_id: enquiry.artist_id ?? "",
         status: enquiry.status,
         quoted_amount: enquiry.quoted_amount == null ? "" : String(enquiry.quoted_amount),
+        follow_up_on: enquiry.follow_up_on ?? "",
         admin_notes: enquiry.admin_notes ?? "",
       })
   }, [enquiry])
@@ -145,7 +164,7 @@ function EnquiryDialog({
     await adminWrite(`/api/admin/inquiries/${encodeURIComponent(enquiry.id)}`, "PATCH", f)
     onSaved()
   }
-  const canConvert = !!enquiry && !enquiry.event_id && f.status === "confirmed"
+  const canConvert = canCreateEvent && !!enquiry && !enquiry.event_id && f.status === "confirmed"
 
   return (
     <FormDialog
@@ -206,7 +225,17 @@ function EnquiryDialog({
           <input type="number" min="0" step="1" className="admin-field" value={f.quoted_amount} onChange={set("quoted_amount")} placeholder="0" />
         </Field>
       </div>
-      <Field label="Notes" hint="Calls, what was agreed, when to follow up">
+      <Field label="Follow-up date" hint="When to call the client back. It shows on the list, and turns red once it's due.">
+        <div className="flex items-center gap-2">
+          <input type="date" className="admin-field" value={f.follow_up_on} onChange={set("follow_up_on")} />
+          {f.follow_up_on && (
+            <Button variant="secondary" size="sm" type="button" onClick={() => setF((s) => ({ ...s, follow_up_on: "" }))}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </Field>
+      <Field label="Notes" hint="Calls, what was agreed, what to say next time">
         <textarea className="admin-field min-h-[90px] resize-y" value={f.admin_notes} onChange={set("admin_notes")} />
       </Field>
       {enquiry?.event_id && (
@@ -215,7 +244,7 @@ function EnquiryDialog({
           {enquiry.event_date_at && ` · ${dateTime(enquiry.event_date_at)}`}
         </p>
       )}
-      {f.status === "confirmed" && !enquiry?.event_id && (
+      {canCreateEvent && f.status === "confirmed" && !enquiry?.event_id && (
         <p className="text-[12px] text-[#F4EFE6]/55">Confirmed: use “Save and create event” to add the gig, filled in from this enquiry.</p>
       )}
     </FormDialog>
@@ -259,6 +288,7 @@ export default function InquiriesPage() {
   const [editing, setEditing] = useState<BookingEnquiry | null>(null)
   const [converting, setConverting] = useState<BookingEnquiry | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const canCreateEvent = useAdminAccess() === "full"
   const artistName = (id: string | null) => (id ? (pickers?.artists.find((a) => a.id === id)?.name ?? artistById.get(id)?.name) : undefined)
 
   const artistById = useMemo(() => new Map((data?.artists ?? []).map((a) => [a.id, a])), [data])
@@ -268,7 +298,7 @@ export default function InquiriesPage() {
     if (!all) return all
     return all
       .filter((e) => pick === ALL || (pick === GENERAL ? !e.artist_id : e.artist_id === pick))
-      .filter((e) => statusPick === ANY_STATUS || e.status === statusPick)
+      .filter((e) => statusPick === ANY_STATUS || (statusPick === DUE ? followUpDue(e) : e.status === statusPick))
       .filter((e) =>
         matches(q, [
           e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title,
@@ -329,10 +359,15 @@ export default function InquiriesPage() {
         <div className="space-y-1">
           <StatusPill status={e.status} />
           {e.quoted_amount != null && <div className="whitespace-nowrap">Quoted {inr(e.quoted_amount)}</div>}
+          {e.follow_up_on && e.status !== "confirmed" && e.status !== "lost" && (
+            <div className={`whitespace-nowrap text-[12px] ${followUpDue(e) ? "font-medium text-[#ff9a9a]" : "text-[#F4EFE6]/70"}`}>
+              Follow up: {followUpLabel(e.follow_up_on)}
+            </div>
+          )}
           {e.event_id ? (
             <div className="text-[12px] text-[#F4EFE6]/60">Event: {e.event_title}</div>
           ) : (
-            e.status === "confirmed" && (
+            canCreateEvent && e.status === "confirmed" && (
               <Button
                 size="sm"
                 type="button"
@@ -369,7 +404,7 @@ export default function InquiriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Enquiries"
-        subtitle="Booking enquiries from each artist's page, with the client's number so we can call them for the artist. Click one to set the artist, status, quote and notes; a confirmed one becomes an event. Contact-form messages are below."
+        subtitle={`Booking enquiries from each artist's page, with the client's number so we can call them for the artist. Click one to set the artist, status, quote, follow-up date and notes${canCreateEvent ? "; a confirmed one becomes an event" : ""}. Contact-form messages are below.`}
       />
       {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[13px]">{notice}</p>}
 
@@ -405,6 +440,7 @@ export default function InquiriesPage() {
                 {st.label} ({st.value === ANY_STATUS ? (data?.enquiries.length ?? 0) : (data?.enquiries.filter((e) => e.status === st.value).length ?? 0)})
               </option>
             ))}
+            <option value={DUE}>Follow-up due ({data?.enquiries.filter((e) => followUpDue(e)).length ?? 0})</option>
           </select>
         </label>
         {filtering && (
@@ -483,6 +519,7 @@ export default function InquiriesPage() {
         artists={pickers?.artists ?? []}
         onClose={() => setEditing(null)}
         onSaved={() => void reload()}
+        canCreateEvent={canCreateEvent}
         onCreateEvent={(e) => {
           setEditing(null)
           setConverting(e)

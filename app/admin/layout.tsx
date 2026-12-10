@@ -1,5 +1,6 @@
 import type React from "react"
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { requireRole } from "@/lib/server/auth"
 import { adminMenuCounts } from "@/lib/server/admin"
@@ -10,11 +11,20 @@ export const metadata: Metadata = { title: "Admin | Muse-ing", robots: { index: 
 // Sends signed-out users and non-admins to /login on first load. Layouts don't re-run on
 // client navigation, so the real gate is the admin API routes, which return 403, and
 // useAdminData, which redirects when they do.
+// An Enquiries-only login is sent to Enquiries from any other admin page (proxy.ts passes the path).
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireRole("admin")
+  const user = await requireRole("admin", "enquiries")
   if (!user) redirect("/login")
+  if (user.role === "enquiries") {
+    const path = (await headers()).get("x-muse-path")
+    if (path && !path.startsWith("/admin/inquiries")) redirect("/admin/inquiries")
+  }
   return (
-    <AdminShell user={{ name: user.name, email: user.email }} counts={adminMenuCounts()}>
+    <AdminShell
+      user={{ name: user.name, email: user.email }}
+      access={user.role === "enquiries" ? "enquiries" : "full"}
+      counts={adminMenuCounts()}
+    >
       {children}
     </AdminShell>
   )

@@ -5,7 +5,14 @@ import { get, run } from "./db"
 export const SESSION_COOKIE = "muse_session"
 const SESSION_DAYS = 14
 
-export type Role = "promoter" | "venue" | "admin" | "artist"
+/**
+ * "enquiries" is an admin login limited to Admin → Enquiries (users.admin_access = 'enquiries'). It's
+ * stored as an admin row but never reported as "admin", so every requireRole("admin") check refuses it.
+ */
+export type Role = "promoter" | "venue" | "admin" | "artist" | "enquiries"
+
+/** The role a users row signs in as. */
+export const ROLE_SQL = "CASE WHEN u.role = 'admin' AND u.admin_access = 'enquiries' THEN 'enquiries' ELSE u.role END"
 export interface SessionUser {
   id: string
   name: string
@@ -56,7 +63,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const token = jar.get(SESSION_COOKIE)?.value
   if (!token) return null
   const row = get<SessionUser & { expires_at: string }>(
-    `SELECT u.id, u.name, u.email, u.phone, u.role, u.promoter_code, u.instagram_handle, u.avatar_url, u.bio, s.company_id, s.expires_at
+    `SELECT u.id, u.name, u.email, u.phone, ${ROLE_SQL} AS role, u.promoter_code, u.instagram_handle, u.avatar_url, u.bio, s.company_id, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
     sha(token),
   )

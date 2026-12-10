@@ -35,6 +35,9 @@ const routes = {
 const eventById = require("../app/api/admin/events/[id]/route")
 const enquiryById = require("../app/api/admin/inquiries/[id]/route")
 const accountById = require("../app/api/admin/accounts/[id]/route")
+const enquiryLogins = require("../app/api/admin/enquiry-logins/route")
+const enquiryLoginById = require("../app/api/admin/enquiry-logins/[id]/route")
+const loginRoute = require("../app/api/auth/login/route")
 const json = (url: string, method: string, body?: unknown) =>
   new Request(`http://x${url}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
@@ -432,5 +435,67 @@ describe("booking enquiry follow-up", () => {
     ).json()
     expect((await enquiryById.PATCH(json("/q", "PATCH", { event_id: id, status: "confirmed" }), ctx("enq-1"))).status).toBe(200)
     expect(list()).toMatchObject({ status: "confirmed", event_id: id, event_title: "Maya live at a wedding" })
+  })
+})
+
+describe("follow-up date", () => {
+  it("saves a YYYY-MM-DD date, clears it, and refuses anything else", async () => {
+    run(`INSERT INTO booking_enquiries (id, name, phone) VALUES ('enq-fu', 'Sam', '9000000010')`)
+    token = adminToken
+    const row = () => admin.listBookingEnquiries().enquiries.find((e) => e.id === "enq-fu")!
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { follow_up_on: "2031-01-15" }), ctx("enq-fu"))).status).toBe(200)
+    expect(row().follow_up_on).toBe("2031-01-15")
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { follow_up_on: "15/01/2031" }), ctx("enq-fu"))).status).toBe(400)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { follow_up_on: "2031-13-45" }), ctx("enq-fu"))).status).toBe(400)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { follow_up_on: "" }), ctx("enq-fu"))).status).toBe(200)
+    expect(row().follow_up_on).toBeNull()
+  })
+})
+
+describe("Enquiries-only logins", () => {
+  it("are added and removed by admins only, sign in as 'enquiries' and reach only the Enquiries routes", async () => {
+    const add = (body: unknown) => enquiryLogins.POST(json("/l", "POST", body)) as Promise<Response>
+
+    token = tokens.venue
+    expect((await enquiryLogins.GET()).status).toBe(403)
+    expect((await add({ name: "Asha", email: "asha@test.local", password: "follow-up-1" })).status).toBe(403)
+
+    token = adminToken
+    expect((await add({ name: "Asha", email: "asha@test.local", password: "short" })).status).toBe(400)
+    expect((await add({ name: "Asha", email: "not-an-email", password: "follow-up-1" })).status).toBe(400)
+    expect((await add({ name: "Asha", email: "admin-1@test.local", password: "follow-up-1" })).status).toBe(409)
+    const created = await add({ name: "Asha", email: "Asha@Test.local", password: "follow-up-1" })
+    expect(created.status).toBe(200)
+    const { id } = await created.json()
+    expect((await (await enquiryLogins.GET()).json()).map((l: { email: string }) => l.email)).toEqual(["asha@test.local"])
+
+    // Signing in reports the limited role, not admin.
+    const res: Response = await loginRoute.POST(json("/login", "POST", { email: "asha@test.local", password: "follow-up-1" }))
+    expect(await res.json()).toEqual({ role: "enquiries" })
+
+    // With a session: Enquiries, its follow-up and the artist names work; every other admin route is refused.
+    const t = crypto.randomBytes(16).toString("hex")
+    run("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)", sha(t), id, new Date(Date.now() + 86400e3).toISOString())
+    token = t
+    expect((await routes.inquiries.GET()).status).toBe(200)
+    const picks = await (await routes.pickers.GET()).json()
+    expect(picks.artists.length).toBeGreaterThan(0)
+    expect(picks.venues).toBeUndefined()
+    run(`INSERT INTO booking_enquiries (id, name, phone) VALUES ('enq-ea', 'Lee', '9000000011')`)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "contacted", follow_up_on: "2031-02-01" }), ctx("enq-ea"))).status).toBe(200)
+    for (const [name, mod] of Object.entries(routes)) {
+      if (name === "inquiries" || name === "pickers") continue
+      expect([name, (await mod.GET()).status]).toEqual([name, 403])
+    }
+    expect((await routes.events.POST(json("/e", "POST", { title: "x", date: "2031-05-10T14:00:00Z" }))).status).toBe(403)
+    expect((await enquiryLogins.GET()).status).toBe(403)
+    expect((await patch("nope", { action: "approve" })).status).toBe(403)
+
+    // Removing it signs them out; a full admin can't be removed this way.
+    token = adminToken
+    expect((await enquiryLoginById.DELETE(new Request("http://x"), ctx("admin-1"))).status).toBe(404)
+    expect((await enquiryLoginById.DELETE(new Request("http://x"), ctx(id))).status).toBe(200)
+    token = t
+    expect((await routes.inquiries.GET()).status).toBe(403)
   })
 })

@@ -7,6 +7,7 @@ import { useAdminData } from "../use-admin-data"
 import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
 import { Button } from "@/components/button"
 import { ArtistMessages } from "./artist-messages"
+import { EnquiryLogins } from "./enquiry-logins"
 
 interface Account {
   account_name: string
@@ -184,6 +185,7 @@ export default function SettingsPage() {
         </form>
       )}
       <ArtistMessages />
+      <EnquiryLogins />
     </div>
   )
 }

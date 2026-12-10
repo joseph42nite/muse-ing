@@ -14,9 +14,16 @@ const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + "/")
 
+/** The page's path, for the admin layout (it keeps an Enquiries-only login on the Enquiries page). */
+function withPath(req: NextRequest) {
+  const headers = new Headers(req.headers)
+  headers.set("x-muse-path", req.nextUrl.pathname)
+  return NextResponse.next({ request: { headers } })
+}
+
 /** Lets the request through, kept out of search engines. */
-function privateHost() {
-  const res = NextResponse.next()
+function privateHost(req?: NextRequest) {
+  const res = req ? withPath(req) : NextResponse.next()
   res.headers.set("X-Robots-Tag", "noindex, nofollow")
   return res
 }
@@ -45,7 +52,7 @@ export function proxy(req: NextRequest) {
   if (ADMIN_HOSTS.includes(host)) {
     // / and /login are rewritten to /admin and /admin-login in next.config.mjs (host-matched).
     if (pathname === "/" || pathname === "/login" || under(pathname, "/admin") || under(pathname, "/api") || pathname === "/admin-login") {
-      return privateHost()
+      return privateHost(req)
     }
     return toHome(req)
   }
@@ -74,7 +81,7 @@ export function proxy(req: NextRequest) {
     // The plain sign-in is the artists'. /login?as=venue (and ?as=promoter) stay here.
     if (pathname === "/login" && !req.nextUrl.searchParams.has("as")) return NextResponse.redirect(`${ARTIST_ORIGIN}/login${search}`)
   }
-  return NextResponse.next()
+  return under(pathname, "/admin") ? withPath(req) : NextResponse.next()
 }
 
 export const config = {

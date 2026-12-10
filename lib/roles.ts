@@ -2,6 +2,7 @@
 const HOME: Record<string, string> = {
   artist: "/artist",
   admin: "/admin",
+  enquiries: "/admin/inquiries",
   promoter: "/promoter",
   venue: "/venue",
 }

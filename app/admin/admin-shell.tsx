@@ -1,6 +1,7 @@
 "use client"
 
 import type React from "react"
+import { createContext, useContext } from "react"
 import { Activity, Building2, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 
@@ -14,12 +15,19 @@ export interface AdminMenuCounts {
 
 const count = (n: number) => (n ? String(n) : null)
 
+/** "enquiries": a login limited to the Enquiries page. */
+export type AdminAccess = "full" | "enquiries"
+const AccessContext = createContext<AdminAccess>("full")
+export const useAdminAccess = () => useContext(AccessContext)
+
 export default function AdminShell({
   user,
+  access,
   counts,
   children,
 }: {
   user: { name: string; email: string }
+  access: AdminAccess
   counts: AdminMenuCounts
   children: React.ReactNode
 }) {
@@ -64,8 +72,14 @@ export default function AdminShell({
     { href: "/admin/settings", label: "Settings", icon: Settings },
   ]
   return (
-    <PortalShell label="Muse-ing admin" nav={nav} user={user}>
-      {children}
-    </PortalShell>
+    <AccessContext.Provider value={access}>
+      <PortalShell
+        label="Muse-ing admin"
+        nav={access === "enquiries" ? [{ href: "/admin/inquiries", label: "Enquiries", icon: Inbox }] : nav}
+        user={user}
+      >
+        {children}
+      </PortalShell>
+    </AccessContext.Provider>
   )
 }

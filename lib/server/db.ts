@@ -555,10 +555,15 @@ const ADDED_COLUMNS = [
   "ALTER TABLE booking_enquiries ADD COLUMN admin_notes TEXT",
   "ALTER TABLE booking_enquiries ADD COLUMN updated_at TEXT",
   "ALTER TABLE booking_enquiries ADD COLUMN event_id TEXT REFERENCES events(id) ON DELETE SET NULL",
+  // The day we said we'd get back to the client (YYYY-MM-DD), set in Admin → Enquiries.
+  "ALTER TABLE booking_enquiries ADD COLUMN follow_up_on TEXT",
+  // 'enquiries' on an admin login limits it to Admin → Enquiries (auth.ts reports its role as "enquiries").
+  // NULL: a full admin.
+  "ALTER TABLE users ADD COLUMN admin_access TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 34
+const SCHEMA_VERSION = 35
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

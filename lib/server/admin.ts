@@ -254,6 +254,7 @@ export interface EnquiryInput {
   status?: unknown
   quoted_amount?: unknown
   admin_notes?: unknown
+  follow_up_on?: unknown
   event_id?: unknown
 }
 
@@ -281,6 +282,11 @@ export function updateBookingEnquiry(id: string, b: EnquiryInput): WriteResult {
     }
   }
   if (b.admin_notes !== undefined) out.admin_notes = text(b.admin_notes, 2000)
+  if (b.follow_up_on !== undefined) {
+    const d = text(b.follow_up_on, 10)
+    if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)))) return bad("Pick a follow-up date.")
+    out.follow_up_on = d
+  }
   if (b.event_id !== undefined) {
     const e = text(b.event_id, 100)
     if (e && !get("SELECT 1 FROM events WHERE id = ?", e)) return bad("That event doesn't exist.")
@@ -312,6 +318,7 @@ export function listBookingEnquiries() {
     status: EnquiryStatus
     quoted_amount: number | null
     admin_notes: string | null
+    follow_up_on: string | null
     updated_at: string | null
     event_id: string | null
     event_title: string | null
@@ -319,7 +326,7 @@ export function listBookingEnquiries() {
   }>(
     `SELECT b.id, b.artist_id, b.name, b.phone, b.email, b.booking_type, b.city, b.event_date, b.guests, b.budget, b.venue,
             b.message, b.page_url, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
-            b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at
+            b.follow_up_on, b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at
        FROM booking_enquiries b LEFT JOIN events e ON e.id = b.event_id
       ORDER BY b.created_at DESC LIMIT 2000`,
   )
@@ -992,4 +999,39 @@ export function pickers() {
     artists: all("SELECT id, name FROM users WHERE role = 'artist' ORDER BY name"),
     venues: all("SELECT id, name FROM users WHERE role = 'venue' ORDER BY name"),
   }
+}
+
+/** Logins that can only open Admin → Enquiries (users.admin_access = 'enquiries'). */
+export function listEnquiryLogins() {
+  return all<{ id: string; name: string; email: string; created_at: string }>(
+    "SELECT id, name, email, created_at FROM users WHERE role = 'admin' AND admin_access = 'enquiries' ORDER BY created_at",
+  )
+}
+
+/** Adds a login for the Enquiries page only. The admin chooses its password. */
+export function createEnquiryLogin(b: { name?: unknown; email?: unknown; password?: unknown }): WriteResult {
+  const name = text(b.name, 100)
+  const email = String(b.email ?? "").trim().toLowerCase()
+  const password = String(b.password ?? "")
+  if (!name) return bad("A name is required.")
+  if (!/^\S+@\S+\.\S+$/.test(email)) return bad("Enter a valid email.")
+  if (password.length < 8) return bad("Password must be at least 8 characters.")
+  if (get("SELECT 1 FROM users WHERE email = ?", email)) return bad("An account with this email already exists.", 409)
+  const id = crypto.randomUUID()
+  run(
+    "INSERT INTO users (id, name, email, role, admin_access, password_hash) VALUES (?, ?, ?, 'admin', 'enquiries', ?)",
+    id,
+    name,
+    email,
+    hashPassword(password),
+  )
+  return { ok: true, id }
+}
+
+/** Removes an Enquiries-only login; its sessions go with it. Full admins can't be removed here. */
+export function removeEnquiryLogin(id: string): WriteResult {
+  if (!get("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND admin_access = 'enquiries'", id)) return bad("Login not found.", 404)
+  run("DELETE FROM sessions WHERE user_id = ?", id)
+  run("DELETE FROM users WHERE id = ?", id)
+  return { ok: true, id }
 }
