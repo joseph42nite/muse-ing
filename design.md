@@ -289,6 +289,10 @@ Artists use their portal mid-show, on a dim stage, at arm's length. The landing'
 
 Buttons are the same here as everywhere else (section 7).
 
+### The practice tour
+
+A first-time artist is offered a practice run of the portal (`app/artist/tour.tsx`), and can start it again from the menu. It lights up one element at a time, found by its `data-tour` name, and waits for the artist to do the step. While it runs, the portal reads and writes `app/artist/practice.ts` instead of the server, so nothing is saved or public. When you move or rename something the tour points at, keep its `data-tour` name; a new write the tour reaches needs a case in `practice.ts`.
+
 ## 10. Interface around the film
 
 - **Header:**

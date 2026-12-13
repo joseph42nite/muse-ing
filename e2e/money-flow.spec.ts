@@ -131,6 +131,8 @@ test("artist signs in and sends their details for verification", async () => {
   await step.getByLabel("Address, with PIN code").fill("12 Indiranagar 100 Feet Road, Bengaluru 560038")
   await step.getByLabel("I accept the artist agreement").check()
   await step.getByRole("button", { name: "Send for approval" }).click()
+  // First time in the portal: the practice tour is offered (e2e/tour.spec.ts takes it).
+  await artist.getByTestId("tour-welcome").getByRole("button", { name: "Skip" }).click()
   // Into the portal, still waiting on approval, so invoices can't be raised yet.
   await nav(artist, /^Account/)
   await expect(artist.getByTestId("kyc-status")).toHaveText("Waiting for approval")

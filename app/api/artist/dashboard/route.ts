@@ -39,7 +39,8 @@ export async function GET(req: Request) {
   const artist = sessionUser
     ? get<any>(
           `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos,
-                  category, city, instruments, booking_fees, google_sub IS NOT NULL AS google_linked
+                  category, city, instruments, booking_fees, google_sub IS NOT NULL AS google_linked,
+                  role = 'artist' AND tour_seen_at IS NULL AS tour_due
              FROM users WHERE id = ?`,
           sessionUser.id
         )
@@ -53,6 +54,8 @@ export async function GET(req: Request) {
   // Whether they can connect a Google account for sign-in (Profile, and a one-time nudge).
   artist.google_linked = Boolean(artist.google_linked)
   artist.google_available = googleEnabled()
+  // A first-time artist is offered the guided tour (app/artist/tour.tsx) until they finish or skip it.
+  artist.tour_due = Boolean(artist.tour_due)
   // Every artist adds their Instagram before anything else (the room's Follow button opens it).
   artist.instagram_required = artist.role === "artist" && !instagramUser(artist.instagram_handle)
 
@@ -447,6 +450,12 @@ export async function POST(req: Request) {
         run("DELETE FROM artist_transactions WHERE id = ?", tx.id)
       }
     })
+    return NextResponse.json({ ok: true })
+  }
+
+  // 8. The guided tour was finished or skipped, so it isn't offered again
+  if (action === "tour_seen") {
+    run("UPDATE users SET tour_seen_at = COALESCE(tour_seen_at, ?) WHERE id = ?", new Date().toISOString(), sessionUser.id)
     return NextResponse.json({ ok: true })
   }
 

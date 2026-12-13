@@ -9,11 +9,14 @@ import { cn } from "@/lib/utils"
 import { ErrorNote, Field } from "../admin/admin-form"
 import { PageHeader } from "../admin/admin-table"
 import { Button } from "@/components/button"
+import { practice } from "./practice"
 
 export type { Playlist }
 
 /** Sends one change to the playlists API and returns its answer (which carries the fresh list). */
 export async function playlistPost(body: Record<string, unknown>): Promise<{ playlists: Playlist[]; added?: number; already?: number; id?: string }> {
+  const p = practice()
+  if (p) return p.playlist(body)
   const res = await fetch("/api/artist/playlists", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -275,7 +278,7 @@ export function PlaylistsView({
     <div className="space-y-8">
       <PageHeader
         title="Playlists"
-        subtitle="Build your song lists once, like Retro Hindi, Bollywood pop or English rock, each song with its karaoke video. Then load a playlist into any show you're playing."
+        subtitle="Build your song lists once, like English pop, Retro Hindi or Tamil hits, in any language, each song with its karaoke video. Then load a playlist into any show you're playing."
       />
 
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -318,9 +321,9 @@ export function PlaylistsView({
               ))}
             </ul>
           )}
-          <form onSubmit={create} className="mt-5 border-t border-white/10 pt-5">
+          <form onSubmit={create} data-tour="playlist-new" className="mt-5 border-t border-white/10 pt-5">
             <Field label="New playlist">
-              <input className="admin-field" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Retro Hindi" maxLength={80} required />
+              <input className="admin-field" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. My favourites" maxLength={80} required />
             </Field>
             <Button size="sm" type="submit" className="mt-4">
               <Plus className="h-4 w-4" /> Create playlist
@@ -395,15 +398,15 @@ export function PlaylistsView({
               </div>
             </section>
 
-            <section className="admin-panel p-5 sm:p-6">
+            <section className="admin-panel p-5 sm:p-6" data-tour="playlist-song">
               <h2 className="micro mb-4 text-[#F4EFE6]">Add a song</h2>
               <form onSubmit={addSong} className="space-y-5">
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Song">
-                    <input className="admin-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Lag Ja Gale" maxLength={160} required />
+                    <input className="admin-field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Perfect" maxLength={160} required />
                   </Field>
                   <Field label="Original artist (optional)">
-                    <input className="admin-field" value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="e.g. Lata Mangeshkar" maxLength={160} />
+                    <input className="admin-field" value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="e.g. Ed Sheeran" maxLength={160} />
                   </Field>
                 </div>
                 <div>
@@ -444,7 +447,7 @@ export function PlaylistsView({
               </form>
             </section>
 
-            <section className="admin-panel px-3 py-5 sm:p-6">
+            <section className="admin-panel px-3 py-5 sm:p-6" data-tour="playlist-songs">
               <div className="mb-3 flex items-center justify-between gap-3 px-2 sm:px-0">
                 <h2 className="micro text-[#F4EFE6]">Songs</h2>
                 <span className="text-[14px] text-[#F4EFE6]/70">

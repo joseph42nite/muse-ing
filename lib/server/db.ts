@@ -560,10 +560,12 @@ const ADDED_COLUMNS = [
   // 'enquiries' on an admin login limits it to Admin → Enquiries (auth.ts reports its role as "enquiries").
   // NULL: a full admin.
   "ALTER TABLE users ADD COLUMN admin_access TEXT",
+  // When the artist finished or skipped the portal's guided tour. NULL: it's offered when they open the portal.
+  "ALTER TABLE users ADD COLUMN tour_seen_at TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 35
+const SCHEMA_VERSION = 36
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

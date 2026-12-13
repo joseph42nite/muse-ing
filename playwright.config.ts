@@ -32,6 +32,9 @@ export default defineConfig({
       // No Cashfree keys: the dev server stands in for checkout, so tips are marked paid locally.
       CASHFREE_APP_ID: "",
       CASHFREE_SECRET_KEY: "",
+      // Placeholders, so artists are offered Connect Google. The tests never press it.
+      GOOGLE_CLIENT_ID: "e2e",
+      GOOGLE_CLIENT_SECRET: "e2e",
       NEXT_PUBLIC_SITE_URL: `http://localhost:${PORT}`,
     },
   },

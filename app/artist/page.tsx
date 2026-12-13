@@ -19,6 +19,7 @@ import {
   Radio,
   CalendarDays,
   Copy,
+  GraduationCap,
   Inbox,
   ListMusic,
   Search,
@@ -47,6 +48,8 @@ import { InstagramStep } from "./instagram-step"
 import { PhotoUpload, StagePhotos } from "./photo-upload"
 import { DirectionsLink, GigCalendar } from "./gig-calendar"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
+import { Practice, isLeftover, practice, setPractice } from "./practice"
+import { TourEnd, TourGuide, TourWelcome } from "./tour"
 import { Button, buttonClass } from "@/components/button"
 import Feedback from "@/components/feedback"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -92,6 +95,8 @@ const showDate = (iso?: string) =>
     : ""
 
 async function artistPost(body: Record<string, unknown>, method: "POST" | "PATCH" = "POST") {
+  const p = practice()
+  if (p) return p.artist(body)
   const res = await fetch("/api/artist/dashboard", {
     method,
     headers: { "Content-Type": "application/json" },
@@ -104,17 +109,32 @@ async function artistPost(body: Record<string, unknown>, method: "POST" | "PATCH
 // A stage action that doesn't save must say so: mid-show, a tap that silently did nothing is the worst case.
 // The console registers itself here to show the message.
 let reportSaveError: (message: string) => void = () => {}
-const patch = (body: Record<string, unknown>) =>
-  artistPost(body, "PATCH").catch((e: unknown) => {
+const patch = async (body: Record<string, unknown>) => {
+  if (isLeftover(body.request_id)) return null
+  return artistPost(body, "PATCH").catch((e: unknown) => {
     reportSaveError(e instanceof TypeError ? "That didn't save: no connection. Try again." : `That didn't save. ${e instanceof Error ? e.message : ""}`.trim())
     return null
   })
+}
 
 /* ───────────────────────────── Small pieces ───────────────────────────── */
 
-function Panel({ title, meta, children, className }: { title: string; meta?: React.ReactNode; children: React.ReactNode; className?: string }) {
+function Panel({
+  title,
+  meta,
+  children,
+  className,
+  tour,
+}: {
+  title: string
+  meta?: React.ReactNode
+  children: React.ReactNode
+  className?: string
+  /** Its name in the guided tour (tour.tsx). */
+  tour?: string
+}) {
   return (
-    <section className={cn("admin-panel p-5 sm:p-6", className)}>
+    <section data-tour={tour} className={cn("admin-panel p-5 sm:p-6", className)}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="micro text-[#F4EFE6]">{title}</h2>
         {meta}
@@ -331,6 +351,12 @@ export default function ArtistDashboardPage() {
   const [showsMode, setShowsMode] = useState<"calendar" | "list">("calendar")
   const [enquiryFilter, setEnquiryFilter] = useState<"all" | "new" | "ahead">("all")
 
+  // The guided tour: running, or ended and asking what to keep. Its practice data replaces the server's until then.
+  const [tour, setTour] = useState<null | "guide" | "finished" | "stopped">(null)
+  const [tourAnswered, setTourAnswered] = useState(false)
+  // Leaving the portal (signing out, say) mid-tour ends the practice.
+  useEffect(() => () => setPractice(null), [])
+
   // Stage
   const [activeSong, setActiveSong] = useState<any>(null)
   const [videoId, setVideoId] = useState("")
@@ -398,6 +424,11 @@ export default function ArtistDashboardPage() {
     async (evId?: string) => {
       try {
         const id = evId ?? selectedEventId
+        const p = practice()
+        if (p) {
+          setData(p.dashboard(id))
+          return
+        }
         const res = await fetch(id ? `/api/artist/dashboard?eventId=${encodeURIComponent(id)}` : "/api/artist/dashboard", {
           cache: "no-store",
         })
@@ -410,6 +441,7 @@ export default function ArtistDashboardPage() {
           return
         }
         const json = await res.json()
+        if (practice()) return // the tour started while this was on its way
         setNeedsAuth(false)
         setMissedPolls(0)
         setData(json)
@@ -447,6 +479,7 @@ export default function ArtistDashboardPage() {
   /* ── Stage controls ── */
 
   const broadcast = (vid: string, song: any, mute = muted) => {
+    if (practice()) return // a real LED screen may be open
     if (typeof window === "undefined" || !("BroadcastChannel" in window)) return
     const bc = new BroadcastChannel("muse_led_screen")
     bc.postMessage({ type: "LOAD_KARAOKE", videoId: vid, song, muted: mute })
@@ -455,7 +488,7 @@ export default function ArtistDashboardPage() {
 
   const openLedScreen = () => {
     const gigId = data?.activeGig?.id
-    if (!gigId) return
+    if (!gigId || practice()) return
     const popup = window.open(`/artist/led-screen?eventId=${encodeURIComponent(gigId)}`, "MuseVenueLED", "popup,width=1280,height=720")
     if (!popup) {
       reportSaveError("The LED screen was blocked. Allow pop-ups for this site, then try again.")
@@ -642,6 +675,69 @@ export default function ArtistDashboardPage() {
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" })
     router.push("/login")
+  }
+
+  /* ── Guided tour ── */
+
+  const clearStage = () => {
+    setActiveSong(null)
+    setVideoId("")
+    setPlaying(false)
+    setCallout(null)
+    setYtResults(null)
+    setLoadNote(null)
+    setMoneyToasts([])
+    setSelectedEventId("")
+    setPlaylists([])
+    setView("tonight")
+  }
+
+  const startTour = () => {
+    setPractice(new Practice(data))
+    setTourAnswered(true)
+    setMenuOpen(false)
+    clearStage()
+    setTour("guide")
+    fetchDashboard("")
+  }
+
+  const skipTour = () => {
+    setTourAnswered(true)
+    artistPost({ action: "tour_seen" }).catch(() => {}) // not saved: it's offered again next time
+  }
+
+  // Back to the real portal, taking the practice playlists along if they want them.
+  const endTour = async (keepPlaylists: boolean) => {
+    const kept = keepPlaylists ? (practice()?.listPlaylists() ?? []).filter((p) => p.songs.length) : []
+    setPractice(null)
+    try {
+      for (const p of kept) {
+        const { id } = await playlistPost({ action: "create", name: p.name })
+        for (const s of p.songs) {
+          await playlistPost({
+            action: "add_song",
+            playlist_id: id,
+            song_title: s.song_title,
+            original_artist: s.original_artist,
+            youtube_url: s.youtube_video_id ? `https://www.youtube.com/watch?v=${s.youtube_video_id}` : "",
+          })
+        }
+      }
+    } catch (e) {
+      reportSaveError(`Your playlist wasn't saved in full. ${e instanceof Error ? e.message : ""}`.trim())
+    }
+    skipTour()
+    const real = await fetch("/api/artist/playlists", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+    // Drop the practice answer along with the stage: while it's still there, its song would go straight back on.
+    clearStage()
+    setLoading(true)
+    setData(null)
+    if (Array.isArray(real?.playlists)) setPlaylists(real.playlists)
+    setTour(null)
+    setGoogleNudgeOff(false) // the tour just told them where Connect Google is
+    await fetchDashboard("")
   }
 
   /* ── Derived ── */
@@ -906,6 +1002,7 @@ export default function ArtistDashboardPage() {
         <button
           key={id}
           type="button"
+          data-tour={`nav-${id}`}
           onClick={() => setView(id)}
           aria-label={mini ? (badge ? `${label} (${badge})` : label) : undefined}
           title={mini ? label : undefined}
@@ -940,7 +1037,7 @@ export default function ArtistDashboardPage() {
     </nav>
   )
 
-  const stageTools = (mini: boolean) => activeGig && (
+  const stageTools = (mini: boolean) => activeGig && !tour && (
     <div className={cn("space-y-1", mini && "border-t border-white/10 pt-4")}>
       {!mini && <p className="micro px-4 pb-1 text-[#F4EFE6]/68">Screens</p>}
       {[
@@ -984,6 +1081,21 @@ export default function ArtistDashboardPage() {
           <p className="truncate text-xs text-[#F4EFE6]">{artist?.name}</p>
           <p className="truncate text-[13px] text-[#F4EFE6]/72">{artist?.email}</p>
         </>
+      )}
+      {!tour && (
+        <button
+          type="button"
+          onClick={startTour}
+          aria-label={mini ? "Practice tour" : undefined}
+          title={mini ? "Practice tour" : undefined}
+          className={cn(
+            "micro flex items-center text-[#F4EFE6]/82 transition hover:text-white",
+            mini ? "h-12 w-12 justify-center rounded-full hover:bg-white/[0.06]" : "mt-3 gap-2 text-left",
+          )}
+        >
+          <GraduationCap className={mini ? "h-5 w-5" : "h-3.5 w-3.5 shrink-0"} />
+          {!mini && "Practice tour"}
+        </button>
       )}
       <Feedback>
         {(show) => (
@@ -1139,7 +1251,7 @@ export default function ArtistDashboardPage() {
         )}
       </div>
 
-      <p className="fine mt-3">
+      <p className="fine mt-3" data-tour="youtube">
         Seeing ads? The player uses the YouTube account signed in on this browser.{" "}
         <a href="https://www.youtube.com/account" target="_blank" rel="noreferrer" className="text-[#F4EFE6] underline underline-offset-4 hover:text-white">
           Sign in to YouTube
@@ -1183,7 +1295,7 @@ export default function ArtistDashboardPage() {
       </div>
 
       {activeSong && (
-        <form onSubmit={searchYouTube} className="mt-5 border-t border-white/10 pt-4">
+        <form onSubmit={searchYouTube} data-tour="video-search" className="mt-5 border-t border-white/10 pt-4">
           <span className="micro block text-[#F4EFE6]/72">Wrong video? Search YouTube or paste a link</span>
           <div className="mt-1 flex items-center gap-2">
             <input value={ytQuery} onChange={(e) => setYtQuery(e.target.value)} className="admin-field flex-1" placeholder="Song name karaoke" />
@@ -1236,6 +1348,7 @@ export default function ArtistDashboardPage() {
   const requests = (
     <Panel
       title="Requests from the room"
+      tour="requests"
       // Lit up while someone is waiting on an answer, so it can't be missed from across the stage.
       className={cn(hasRequests && "border-[#D92323]! ring-2 ring-[#D92323]/45 shadow-[0_0_60px_-12px_rgba(217,35,35,0.75)]!")}
       meta={
@@ -1316,6 +1429,7 @@ export default function ArtistDashboardPage() {
     <Panel
       className="px-3 sm:px-6"
       title="Running order"
+      tour="setlist"
       meta={
         <div className="flex items-center gap-4">
           <span className="micro text-[#F4EFE6]/72">
@@ -1378,6 +1492,7 @@ export default function ArtistDashboardPage() {
       )}
       {loadNote && <p className="mb-5 rounded-xl border border-[#F4EFE6]/20 bg-[#F4EFE6]/[0.07] px-4 py-3 text-[15px]">{loadNote}</p>}
 
+      <div data-tour={queue.length ? "songs" : undefined}>
       {crowdPicks.length > 0 && (
         <div className="mb-4">
           <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Up next · accepted from the room</p>
@@ -1419,6 +1534,7 @@ export default function ArtistDashboardPage() {
           </Reorder.Group>
         </>
       )}
+      </div>
     </Panel>
   )
 
@@ -1448,14 +1564,14 @@ export default function ArtistDashboardPage() {
         title={activeGig.title}
         subtitle={[showDate(activeGig.date), activeGig.location_name].filter(Boolean).join(" · ")}
         actions={
-          <>
+          <div data-tour="screens" className="flex flex-wrap items-center gap-2">
             <Button size="sm" type="button" onClick={openLedScreen}>
               <Tv className="h-3.5 w-3.5" /> {ledOpen ? "LED screen on" : "LED screen"}
             </Button>
             <Button variant="secondary" size="sm" type="button" onClick={() => setQrOpen(true)}>
               <QrCode className="h-3.5 w-3.5" /> Table QR
             </Button>
-          </>
+          </div>
         }
       />
 
@@ -1515,7 +1631,7 @@ export default function ArtistDashboardPage() {
                 </button>
               ))}
             </div>
-            <Button size="sm" type="button" onClick={openNewShow}>
+            <Button size="sm" type="button" onClick={openNewShow} data-tour="add-show">
               <Plus className="h-3.5 w-3.5" /> Add show
             </Button>
           </>
@@ -1595,6 +1711,7 @@ export default function ArtistDashboardPage() {
       </div>
       <Panel
         title="Enquiries"
+        tour="enquiries"
         meta={
           <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
             {(
@@ -1707,6 +1824,7 @@ export default function ArtistDashboardPage() {
           <section
             className="relative overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_120%_at_0%_0%,#9e0a14_0%,#6b0510_40%,#170306_85%)] p-5 sm:p-7"
             data-testid="artist-due"
+            data-tour="due"
           >
             <p className="micro text-[#F4EFE6]/75">Due to you from {company}</p>
             <p className="title-x mt-3 text-[34px] sm:text-[42px]">{rupees(earnings.total_due)}</p>
@@ -1870,7 +1988,7 @@ export default function ArtistDashboardPage() {
   const account = (
     <div className="space-y-8">
       <PageHeader title="Account" subtitle="Your public profile, your verification, and the account Muse-ing pays you into." />
-      <Panel title="Profile">
+      <Panel title="Profile" tour="profile">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="truncate text-[17px] font-semibold">{artist?.name}</p>
@@ -1924,7 +2042,7 @@ export default function ArtistDashboardPage() {
         <PayoutForm saved={artist?.payout ?? null} fallbackName={artist?.name} onSaved={() => fetchDashboard()} />
       </Panel>
       {canLinkGoogle && (
-        <Panel title="Sign in with Google">
+        <Panel title="Sign in with Google" tour="google">
           <p className="fine text-[15px]!">Connect your Google account once and skip the password. Your shows, playlists and payments stay exactly as they are.</p>
           <a href="/api/auth/google?link=1" className={buttonClass({ size: "sm" }, "mt-4")}>
             Connect Google
@@ -1962,6 +2080,7 @@ export default function ArtistDashboardPage() {
           type="button"
           onClick={() => setMenuOpen((o) => !o)}
           aria-label={menuOpen ? "Close menu" : "Open menu"}
+          data-tour="menu"
           className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#F4EFE6] text-[#14100a]"
         >
           {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
@@ -2045,7 +2164,33 @@ export default function ArtistDashboardPage() {
         </div>
       )}
 
-      <main className={cn("min-w-0 px-5 py-8 sm:px-8 lg:px-10 lg:py-10", collapsed ? "lg:ml-[76px]" : "lg:ml-60")}>
+      {!tour && !tourAnswered && artist?.tour_due && <TourWelcome name={artist.name} onStart={startTour} onSkip={skipTour} />}
+      {tour === "guide" && (
+        <TourGuide
+          view={view}
+          onView={setView}
+          paused={newShowOpen || Boolean(callout)}
+          onRefresh={() => fetchDashboard()}
+          onFinish={() => {
+            setPlaying(false)
+            setTour("finished")
+          }}
+          onStop={() => {
+            setPlaying(false)
+            setTour("stopped")
+          }}
+        />
+      )}
+      {(tour === "finished" || tour === "stopped") && (
+        <TourEnd
+          finished={tour === "finished"}
+          connectGoogle={Boolean(canLinkGoogle)}
+          playlists={playlists.filter((p) => p.songs.length).map((p) => p.name)}
+          onEnd={endTour}
+        />
+      )}
+
+      <main className={cn("min-w-0 px-5 py-8 sm:px-8 lg:px-10 lg:py-10", tour && "pb-[60vh]! lg:pb-10!", collapsed ? "lg:ml-[76px]" : "lg:ml-60")}>
         {(saveError || missedPolls >= 2) && (
           <div
             role="alert"
@@ -2068,9 +2213,9 @@ export default function ArtistDashboardPage() {
             </button>
           </div>
         )}
-        {canLinkGoogle && !googleNudgeOff && !googleNote && (
+        {canLinkGoogle && !googleNudgeOff && !googleNote && !tour && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-[15px]">
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-full sm:basis-0">
               <span className="font-medium">Sign in with Google from now on.</span>{" "}
               <span className="text-[#F4EFE6]/85">Connect your Google account once. Your shows, playlists and payments stay exactly as they are.</span>
             </span>
@@ -2084,7 +2229,7 @@ export default function ArtistDashboardPage() {
             </span>
           </div>
         )}
-        {kycState && kyc?.status !== "approved" && view !== "account" && (
+        {kycState && kyc?.status !== "approved" && view !== "account" && !tour && (
           <button
             type="button"
             onClick={() => setView("account")}
@@ -2113,7 +2258,7 @@ export default function ArtistDashboardPage() {
         {view === "account" && account}
       </main>
 
-      {qrOpen && activeGig && (
+      {qrOpen && activeGig && !tour && (
         <QrCodeModal
           open={qrOpen}
           onClose={() => setQrOpen(false)}
@@ -2156,7 +2301,7 @@ export default function ArtistDashboardPage() {
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="What you play">
-            <input className="admin-field" value={profile.category ?? ""} onChange={setP("category")} placeholder="Bollywood & acoustic singer" />
+            <input className="admin-field" value={profile.category ?? ""} onChange={setP("category")} placeholder="Acoustic singer, English and Hindi" />
           </Field>
           <Field label="City">
             <input className="admin-field" value={profile.city ?? ""} onChange={setP("city")} placeholder="Bengaluru" />
@@ -2211,7 +2356,11 @@ export default function ArtistDashboardPage() {
         open={newShowOpen}
         onClose={() => setNewShowOpen(false)}
         title="Add show"
-        description="Starts at 8:30 pm on the day. You can take requests as soon as it's added."
+        description={
+          tour
+            ? "This is practice, so use any name and venue. Pick your playlist at the bottom. A real show appears on the Muse-ing website as soon as you add it."
+            : "Starts at 8:30 pm on the day. You can take requests as soon as it's added."
+        }
         submitLabel="Add show"
         onSubmit={async () => {
           const json = await artistPost({
