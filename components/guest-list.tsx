@@ -23,18 +23,18 @@ const inr = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN")}`
  * Arrived, and Paid (for bookings that weren't paid online). Shared by the venue portal and
  * the admin panel; both talk to /api/venue/guests.
  */
-export function GuestList({ eventId }: { eventId: string }) {
+export function GuestList({ eventId, fetcher = fetch }: { eventId: string; fetcher?: typeof fetch }) {
   const [guests, setGuests] = useState<Guest[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/venue/guests?event_id=${encodeURIComponent(eventId)}`, { cache: "no-store" }).catch(() => null)
+    const res = await fetcher(`/api/venue/guests?event_id=${encodeURIComponent(eventId)}`, { cache: "no-store" }).catch(() => null)
     if (!res?.ok) return setError("Couldn't load the guest list.")
     setError(null)
     setGuests((await res.json()).guests)
-  }, [eventId])
+  }, [eventId, fetcher])
 
   // Refresh now and then, so several people at the door see each other's ticks.
   useEffect(() => {
@@ -46,7 +46,7 @@ export function GuestList({ eventId }: { eventId: string }) {
   const set = async (g: Guest, change: { arrived?: boolean; paid?: boolean }) => {
     setBusy(g.id)
     setGuests((list) => list?.map((x) => (x.id === g.id ? { ...x, ...change, paid_at_door: change.paid ?? x.paid_at_door } : x)) ?? null)
-    const res = await fetch("/api/venue/guests", {
+    const res = await fetcher("/api/venue/guests", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ booking_id: g.id, ...change }),

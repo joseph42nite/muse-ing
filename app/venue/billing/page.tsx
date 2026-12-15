@@ -127,7 +127,7 @@ function BillingInner() {
 
         {s && data && (
           <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <section className="card-noir p-6 sm:p-8" aria-label="Your plan">
+            <section className="card-noir p-6 sm:p-8" aria-label="Your plan" data-tour="plan">
               <p className="micro flex items-center gap-2 text-[#F4EFE6]/80">
                 {s.state === "locked" ? <Lock className="h-3.5 w-3.5 text-[#ff9a9a]" /> : <Receipt className="h-3.5 w-3.5" />}
                 {head?.label}

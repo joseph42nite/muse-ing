@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { Check, Copy, FileText } from "lucide-react"
 import { PageHeader } from "@/app/admin/admin-table"
 import { Button } from "@/components/button"
+import { venueFetch } from "../practice"
 
 interface Invoice {
   id: string
@@ -94,7 +95,7 @@ export default function VenueInvoicesPage() {
   // Pay the ticked invoices through Cashfree in one go: off to its checkout, back here once paid.
   const payOnline = async () => {
     setOnline({ busy: true, error: null })
-    const res = await fetch("/api/venue/invoices", {
+    const res = await venueFetch("/api/venue/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "pay_online", invoice_ids: selected }),
@@ -105,7 +106,7 @@ export default function VenueInvoicesPage() {
   }
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/venue/invoices", { cache: "no-store" })
+    const res = await venueFetch("/api/venue/invoices", { cache: "no-store" })
     if (res.status === 401 || res.status === 403) return router.replace("/login?as=venue")
     if (!res.ok) return setError("Couldn't load your invoices. Refresh to try again.")
     setData(await res.json())
@@ -117,7 +118,7 @@ export default function VenueInvoicesPage() {
   const report = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaveError(null)
-    const res = await fetch("/api/venue/invoices", {
+    const res = await venueFetch("/api/venue/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ invoice_ids: selected, reference: ref }),
@@ -186,7 +187,7 @@ export default function VenueInvoicesPage() {
             </div>
           </div>
 
-          <section className="admin-panel p-5 sm:p-6">
+          <section className="admin-panel p-5 sm:p-6" data-tour="pay-to">
             <h2 className="micro text-[#F4EFE6]">Pay to</h2>
             {!acct ? (
               <p className="fine mt-3 text-[16px]!">{company} will share its bank details with you. Ask the Muse-ing team.</p>
@@ -201,7 +202,7 @@ export default function VenueInvoicesPage() {
             )}
           </section>
 
-          <section className="admin-panel p-5 sm:p-6">
+          <section className="admin-panel p-5 sm:p-6" data-tour="to-pay">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="micro text-[#F4EFE6]">To pay</h2>
               {openToSelect.length > 0 && <p className="text-[15px] text-[#F4EFE6]/80">Tick the gigs you&apos;re paying for, then pay them together.</p>}

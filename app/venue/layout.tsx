@@ -35,7 +35,10 @@ export default async function VenueLayout({ children }: { children: React.ReactN
   // Venues added with only a phone have a stand-in email: show the phone instead.
   const sub = company?.name ?? (user.email.endsWith("@" + NO_EMAIL_DOMAIN) ? (user.phone ?? "") : user.email)
   return (
-    <VenueShell user={{ name: user.name, email: sub }} switcher={switcher} billingBadge={billingBadge} invoicesBadge={invoicesBadge}>
+    <VenueShell
+      user={{ name: user.name, email: sub, venueName: user.name }}
+      // Offered until they finish or skip it (app/venue/tour.tsx).
+      tourDue={Boolean(get<{ due: number }>("SELECT tour_seen_at IS NULL AS due FROM users WHERE id = ?", user.id)?.due)} switcher={switcher} billingBadge={billingBadge} invoicesBadge={invoicesBadge}>
       {children}
     </VenueShell>
   )

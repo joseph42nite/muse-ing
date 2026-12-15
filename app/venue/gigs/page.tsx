@@ -6,6 +6,7 @@ import { CalendarDays, Heart, ListMusic, MapPin, MessageSquareHeart, Mic2, UserP
 import { GuestList } from "@/components/guest-list"
 import { PageHeader } from "@/app/admin/admin-table"
 import { RenewBanner, type Subscription } from "../renew-banner"
+import { venueFetch } from "../practice"
 
 interface Song {
   id: string
@@ -53,7 +54,7 @@ export default function VenueGigsPage() {
 
   useEffect(() => {
     ;(async () => {
-      const res = await fetch("/api/venue/events", { cache: "no-store" })
+      const res = await venueFetch("/api/venue/events", { cache: "no-store" })
       if (res.status === 401 || res.status === 403) return router.replace("/login?as=venue")
       if (!res.ok) return setError("Couldn't load your events. Refresh to try again.")
       const body = await res.json()
@@ -158,7 +159,7 @@ export default function VenueGigsPage() {
                   </span>
                 </button>
                 {open && (
-                  <div className="border-t border-white/10 px-5 pb-5 pt-4 sm:px-6">
+                  <div className="border-t border-white/10 px-5 pb-5 pt-4 sm:px-6" data-tour="gig-sections">
                     <div className="mb-4 flex gap-2">
                       {(["guests", "playlist"] as const).map((k) => (
                         <button
@@ -192,7 +193,9 @@ export default function VenueGigsPage() {
                       </div>
                     )}
                     {section === "guests" ? (
-                      <GuestList eventId={e.id} />
+                      <div data-tour="guests">
+                        <GuestList eventId={e.id} fetcher={venueFetch} />
+                      </div>
                     ) : e.playlist.length === 0 ? (
                       <p className="fine">{e.artist_name ? `${e.artist_name} hasn't added songs yet.` : "No artist booked yet."}</p>
                     ) : (

@@ -9,6 +9,7 @@ import type { NamedEngagement } from "@/lib/server/engagement"
 import { ENGAGEMENT_KEY, EngagementTable } from "@/components/engagement-table"
 import { RenewBanner, type Subscription } from "./renew-banner"
 import { buttonClass } from "@/components/button"
+import { venueFetch } from "./practice"
 
 interface Gig {
   id: string
@@ -81,6 +82,7 @@ function Tonight({ gigs }: { gigs: Gig[] }) {
       {gigs.map((g) => (
         <section
           key={g.id}
+          data-tour="tonight"
           className="relative overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_120%_at_0%_0%,#9e0a14_0%,#6b0510_40%,#170306_85%)] p-5 sm:p-7"
         >
           <p className="micro flex items-center gap-2 text-[#F4EFE6]/90">
@@ -106,7 +108,7 @@ function Tonight({ gigs }: { gigs: Gig[] }) {
               Setlist <span className="block text-[18px] text-[#F4EFE6]">{plural(g.songs, "song")}</span>
             </p>
           </div>
-          <Link href="/venue/gigs" className={buttonClass({}, "mt-6")}>
+          <Link href="/venue/gigs" className={buttonClass({}, "mt-6")} data-tour="open-door-list">
             <Users className="h-4 w-4" /> Open the door list
           </Link>
         </section>
@@ -122,7 +124,7 @@ export default function VenueOverview() {
 
   useEffect(() => {
     ;(async () => {
-      const res = await fetch("/api/venue/overview", { cache: "no-store" })
+      const res = await venueFetch("/api/venue/overview", { cache: "no-store" })
       if (res.status === 401 || res.status === 403) return router.replace("/login?as=venue")
       if (!res.ok) return setError("Couldn't load your overview. Refresh to try again.")
       setData(await res.json())
@@ -146,7 +148,7 @@ export default function VenueOverview() {
           <RenewBanner s={data.subscription} />
 
           {s && m && (
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-tour="venue-stats">
               <Stat label="Upcoming gigs" value={String(s.upcoming_gigs)} href="/venue/gigs" />
               <Stat label="Guests this month" value={String(s.guests_this_month)} note={plural(s.gigs_this_month, "gig")} href="/venue/gigs" />
               <Stat

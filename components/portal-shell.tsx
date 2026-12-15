@@ -4,7 +4,7 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LogOut, Menu, MessageSquareWarning, X, type LucideIcon } from "lucide-react"
+import { GraduationCap, LogOut, Menu, MessageSquareWarning, X, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import Feedback from "@/components/feedback"
 import { SidebarToggle, useSidebarCollapsed } from "@/components/sidebar-collapse"
@@ -36,6 +36,7 @@ export default function PortalShell({
   signOutTo = "/login",
   feedback = false,
   clear = false,
+  onTour,
   children,
 }: {
   label: string
@@ -45,6 +46,8 @@ export default function PortalShell({
   feedback?: boolean
   /** Larger, brighter type throughout (the artist portal's .artist-clear), for people reading on a phone in a dim room. */
   clear?: boolean
+  /** Adds "Practice tour" to the bottom of the menu. */
+  onTour?: () => void
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -72,6 +75,7 @@ export default function PortalShell({
           <Link
             key={href}
             href={href}
+            data-tour={`nav-${href}`}
             aria-current={active ? "page" : undefined}
             aria-label={mini ? (badge ? `${label} (${badge})` : label) : undefined}
             title={mini ? label : undefined}
@@ -109,6 +113,24 @@ export default function PortalShell({
           <p className={cn("truncate text-[#F4EFE6]", clear ? "text-[15px] font-semibold" : "text-xs")}>{user.name}</p>
           <p className={cn("truncate", clear ? "text-[13px] text-[#F4EFE6]/75" : "text-[11px] text-[#F4EFE6]/45")}>{user.email}</p>
         </>
+      )}
+      {onTour && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false)
+            onTour()
+          }}
+          aria-label={mini ? "Practice tour" : undefined}
+          title={mini ? "Practice tour" : undefined}
+          className={cn(
+            cn("micro flex items-center transition hover:text-white", clear ? "text-[#F4EFE6]/85" : "text-[#F4EFE6]/60"),
+            mini ? "h-11 w-11 justify-center rounded-full hover:bg-white/[0.06]" : "mt-3 gap-2 text-left",
+          )}
+        >
+          <GraduationCap className={mini ? "h-4 w-4" : "h-3.5 w-3.5 shrink-0"} />
+          {!mini && "Practice tour"}
+        </button>
       )}
       {feedback && (
         <Feedback>
@@ -176,6 +198,7 @@ export default function PortalShell({
         {brand(false)}
         <button
           onClick={() => setOpen((o) => !o)}
+          data-tour="menu"
           aria-label={open ? "Close menu" : "Open menu"}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F4EFE6] text-[#14100a]"
         >

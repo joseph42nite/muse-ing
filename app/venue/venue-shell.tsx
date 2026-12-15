@@ -1,9 +1,10 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { CalendarDays, FileText, LayoutDashboard, Receipt } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
+import { VenueTour } from "./tour"
 
 export interface VenueSwitcher {
   company: string
@@ -16,12 +17,15 @@ export default function VenueShell({
   switcher,
   billingBadge,
   invoicesBadge,
+  tourDue,
   children,
 }: {
-  user: { name: string; email: string }
+  user: { name: string; email: string; venueName: string }
   switcher: VenueSwitcher | null
   billingBadge: string | null
   invoicesBadge: string | null
+  /** First visit: offer the practice tour. */
+  tourDue: boolean
   children: React.ReactNode
 }) {
   const nav: PortalNavItem[] = [
@@ -30,10 +34,14 @@ export default function VenueShell({
     { href: "/venue/invoices", label: "Artist invoices", icon: FileText, badge: invoicesBadge },
     { href: "/venue/billing", label: "Billing", icon: Receipt, badge: billingBadge },
   ]
+  // Bumped to start the tour from the menu, and to reload the page when the practice starts or ends.
+  const [tourStart, setTourStart] = useState(0)
+  const [practiceRun, setPracticeRun] = useState(0)
   return (
-    <PortalShell label="Venue portal" nav={nav} user={user} signOutTo="/login?as=venue" feedback clear>
+    <PortalShell label="Venue portal" nav={nav} user={user} signOutTo="/login?as=venue" feedback clear onTour={() => setTourStart((n) => n + 1)}>
       {switcher && switcher.venues.length > 1 && <SwitchVenue s={switcher} />}
-      {children}
+      <Fragment key={practiceRun}>{children}</Fragment>
+      <VenueTour due={tourDue} venue={user.venueName} start={tourStart} onPractice={() => setPracticeRun((n) => n + 1)} />
     </PortalShell>
   )
 }
