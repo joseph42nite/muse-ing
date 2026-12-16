@@ -220,7 +220,7 @@ export default function EventsExplorer() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-end gap-5 sm:flex-nowrap">
+          <div className="grid grid-cols-2 items-end gap-x-5 gap-y-4 sm:flex sm:flex-nowrap [&>*:last-child]:col-span-2">
             <Picker label="When" value={when} options={WHEN_OPTIONS} onChange={(v) => setParams({ when: v })} />
             <Picker label="Price" value={maxPrice} options={PRICE_OPTIONS} onChange={(v) => setParams({ max_price: v })} />
             <Picker label="Sort" value={sort} options={SORT_OPTIONS} onChange={(v) => setParams({ sort: v })} />
@@ -260,14 +260,14 @@ export default function EventsExplorer() {
           </div>
         )}
 
-        <ul className={`grid gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4 transition-opacity ${loading ? "opacity-50" : "opacity-100"}`}>
+        <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4 transition-opacity ${loading ? "opacity-50" : "opacity-100"}`}>
           {data?.events.map((ev, i) => {
             const d = formatDate(ev.date)
             const n = (page - 1) * PAGE_SIZE + i + 1
             return (
-              <li key={ev.id}>
+              <li key={ev.id} className="min-w-0">
                 <article className="group relative flex h-full flex-col overflow-hidden rounded-md border border-white/10 bg-[#0b0a0e]/80 transition hover:border-white/50">
-                  <Link href={`/events/${ev.id}`} className="relative block aspect-[4/3] overflow-hidden bg-[#121110]">
+                  <Link href={`/events/${ev.id}`} className="relative block aspect-[16/9] overflow-hidden bg-[#121110] sm:aspect-[4/3]">
                     <img
                       src={coverFor(ev)}
                       alt=""

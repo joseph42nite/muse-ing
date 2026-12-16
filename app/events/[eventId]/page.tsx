@@ -137,7 +137,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
     <>
       <main className="relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6] selection:bg-[#F4EFE6] selection:text-[#070709]">
         {/* Fold: the landing's red studio (its stops, centred lower, behind the name), fading into the page black */}
-        <section aria-label="Gig" className="relative flex min-h-[92svh] flex-col">
+        <section aria-label="Gig" className="relative flex flex-col sm:min-h-[80svh]">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_75%_at_45%_60%,#9e0a14_0%,#6b0510_40%,#170306_80%,#070709_100%)]"
@@ -163,7 +163,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
             </nav>
           </header>
 
-          <div className="relative z-10 mt-auto px-5 pb-12 pt-20 sm:px-8 sm:pb-16">
+          <div className="relative z-10 px-5 pb-10 pt-10 sm:mt-auto sm:px-8 sm:pb-16 sm:pt-20">
             <div className="rise flex items-center gap-4">
               <div className="dots">
                 <i />
@@ -211,7 +211,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
               </p>
             </div>
 
-            <div className="rise-late mt-9 flex flex-wrap gap-3">{cta}</div>
+            <div className="rise-late mt-9 flex flex-wrap gap-3 max-sm:[&>a]:h-auto max-sm:[&>a]:min-h-12 max-sm:[&>a]:max-w-full max-sm:[&>a]:whitespace-normal max-sm:[&>a]:py-3 max-sm:[&>a]:text-center">{cta}</div>
           </div>
         </section>
 
@@ -283,7 +283,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
                         ? "Book your table, then shape the night: upvote songs, send requests and dedicate a track from your seat."
                         : "Walk in, scan your table's QR code and shape the night: upvote songs, send requests and dedicate a track."}
                 </p>
-                <div className="mt-7 flex flex-wrap gap-3">{cta}</div>
+                <div className="mt-7 flex flex-wrap gap-3 max-sm:[&>a]:h-auto max-sm:[&>a]:min-h-12 max-sm:[&>a]:max-w-full max-sm:[&>a]:whitespace-normal max-sm:[&>a]:py-3 max-sm:[&>a]:text-center">{cta}</div>
               </div>
 
               <dl className="card-noir divide-y divide-[#F4EFE6]/10 px-6 sm:px-8">
