@@ -29,6 +29,8 @@ interface EventSummary {
   gateway_fee_percent: number
   venue_name: string | null
   venue_address: string | null
+  /** The gig's poster, when the admin added one. */
+  poster_url?: string | null
   location_name: string | null
   artist_name: string | null
   /** The artist's past shows on YouTube (null when the artist has no public page). */
@@ -258,6 +260,16 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
               <span>
                 {address} <span className="underline underline-offset-2">Map</span>
               </span>
+            </a>
+          )}
+          {event.poster_url && (
+            <a href={event.poster_url} target="_blank" rel="noreferrer" className="mt-7 block w-[72%] max-w-[340px] sm:w-[52%] lg:w-[78%]" aria-label="Open the poster">
+              {/* An upload on our own host or a link from anywhere: a plain img, at its own shape */}
+              <img
+                src={event.poster_url}
+                alt={`Poster: ${event.title}`}
+                className="block h-auto w-full rounded-[16px] border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
+              />
             </a>
           )}
           {event.description && (

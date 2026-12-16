@@ -565,6 +565,8 @@ const ADDED_COLUMNS = [
   // Ticket types for a gig, as JSON [{ id, name, price, seats }] (lib/server/tickets.ts). NULL: one "Entry"
   // ticket at ticket_price, which always holds the lowest price.
   "ALTER TABLE events ADD COLUMN ticket_types TEXT",
+  // The gig's poster (an upload, /photos/<id>.jpg, or a link), on its page and booking page.
+  "ALTER TABLE events ADD COLUMN poster_url TEXT",
   // What a booking bought, as JSON [{ type_id, name, price, qty, amount }], and Cashfree's processing fee the
   // buyer paid on top. total_amount stays the ticket money (after any coupon), so payouts never include the fee:
   // the payment link is for total_amount + gateway_fee.
@@ -582,7 +584,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 38
+const SCHEMA_VERSION = 39
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

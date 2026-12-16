@@ -28,7 +28,7 @@ async function shrink(file: File): Promise<Blob> {
 const isPicture = (file: File) => file.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)
 
 /** Shrinks and uploads one photo; returns what the server answered, or throws a message to show. */
-async function send(file: File, kind: "avatar" | "stage", endpoint = "/api/artist/photo"): Promise<{ url: string }> {
+export async function send(file: File, kind: "avatar" | "stage", endpoint = "/api/artist/photo"): Promise<{ url: string }> {
   if (!isPicture(file)) throw new Error(`${file.name} isn't a photo. Choose a picture.`)
   const blob = await shrink(file)
   if (blob.size > 10 * 1024 * 1024) throw new Error("That photo is too big. Use one under 10 MB.")

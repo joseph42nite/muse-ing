@@ -192,4 +192,14 @@ describe("ticket types", () => {
     expect((await (await eventRoute.GET(new Request("http://x"), { params: Promise.resolve({ eventId: g.id }) })).json()).artist_media).toBeNull()
     run("UPDATE users SET site_listed = 1 WHERE id = ?", g.artist_id)
   })
+
+  it("keep a poster (an upload or a picture link) and send it to the booking page", async () => {
+    const g = gig()
+    expect(admin.updateEvent(g.id, { poster_url: "javascript:alert(1)" })).toMatchObject({ ok: false })
+    admin.updateEvent(g.id, { poster_url: "/photos/11111111-2222-3333-4444-555555555555.jpg" })
+    const body = await (await eventRoute.GET(new Request("http://x"), { params: Promise.resolve({ eventId: g.id }) })).json()
+    expect(body.poster_url).toBe("/photos/11111111-2222-3333-4444-555555555555.jpg")
+    admin.updateEvent(g.id, { poster_url: "" })
+    expect(get<any>("SELECT poster_url FROM events WHERE id = ?", g.id).poster_url).toBeNull()
+  })
 })

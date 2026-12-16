@@ -152,7 +152,7 @@ function paidToArtist(e: { id: string; gig_type: string | null; artist_fee: numb
 
 export function listEvents() {
   return all<any>(
-    `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.ticket_types, e.created_at,
+    `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.ticket_types, e.poster_url, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
             e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
             e.outside_ticket_amount, e.outside_tickets_sold,
@@ -413,6 +413,7 @@ export interface EventInput {
   date?: unknown
   ticket_price?: unknown
   ticket_types?: unknown
+  poster_url?: unknown
   artist_id?: unknown
   venue_id?: unknown
   location_name?: unknown
@@ -461,6 +462,12 @@ function eventFields(b: EventInput, partial: boolean) {
     if (t.json) out.ticket_price = t.lowest
   }
   if (has("description")) out.description = text(b.description)
+  // The poster: an uploaded photo (/photos/<id>.jpg) or a picture link. Empty removes it.
+  if (has("poster_url")) {
+    const p = text(b.poster_url, 1000)
+    if (p && !/^\/photos\/[a-f0-9-]{36}\.jpg$/i.test(p) && !/^https?:\/\/\S+$/i.test(p)) return bad("The poster must be an uploaded photo or a picture link.")
+    out.poster_url = p || null
+  }
   if (has("is_listed")) out.is_listed = b.is_listed === false || b.is_listed === 0 || b.is_listed === "0" || b.is_listed === "false" ? 0 : 1
   for (const k of ["artist_fee", "advance_paid", "amount_due", "outside_ticket_amount"] as const) {
     if (!has(k)) continue
@@ -575,7 +582,7 @@ export function deleteEvent(id: string): WriteResult {
 /** Single event with every field the edit form needs. */
 export function getEvent(id: string) {
   return get(
-    `SELECT id, title, description, date, ticket_price, ticket_types, artist_id, venue_id, location_name,
+    `SELECT id, title, description, date, ticket_price, ticket_types, poster_url, artist_id, venue_id, location_name,
             is_listed, artist_fee, advance_paid, amount_due, amount_due_gst, fee_status, gig_type, commission_percent, commission_gst,
             outside_ticket_amount, outside_tickets_sold, swiggy_link, zomato_link FROM events WHERE id = ?`,
     id,

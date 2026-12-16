@@ -16,7 +16,7 @@ const youtube = (list: string | null) =>
 export async function GET(_req: Request, { params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
   const e = get<any>(
-    `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.ticket_types, e.location_name,
+    `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.ticket_types, e.location_name, e.poster_url,
             v.name AS venue_name, v.address AS venue_address, v.map_link AS venue_map,
             v.portfolio_photos AS venue_photos, v.portfolio_videos AS venue_videos,
             a.name AS artist_name, a.slug AS artist_slug, COALESCE(a.site_listed, 1) AS artist_listed,
@@ -37,6 +37,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
     venue_address: e.venue_address,
     location_name: e.location_name,
     artist_name: e.artist_name,
+    poster_url: e.poster_url,
     // The ticket types on sale with how many are left, and Cashfree's fee the buyer pays on top.
     ticket_types: ticketTypesWithAvailability({ id: e.id, ticket_price: e.ticket_price, ticket_types: e.ticket_types }),
     gateway_fee_percent: gatewayFeePercent(),

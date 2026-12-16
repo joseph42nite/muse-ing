@@ -20,6 +20,7 @@ interface EventDetail {
   location_slug: string | null
   ticket_price: number
   ticket_types: string | null
+  poster_url: string | null
   cancelled: number
   artist_name: string | null
   artist_bio: string | null
@@ -31,7 +32,7 @@ interface EventDetail {
 function load(eventId: string) {
   return get<EventDetail>(
     `SELECT e.id, e.title, e.description, e.date, e.event_date_only, e.location_name, e.location_slug,
-            e.ticket_price, e.ticket_types, COALESCE(e.fee_status, '') = 'Cancelled' AS cancelled,
+            e.ticket_price, e.ticket_types, e.poster_url, COALESCE(e.fee_status, '') = 'Cancelled' AS cancelled,
             u.name AS artist_name, u.bio AS artist_bio, u.avatar_url AS artist_avatar,
             u.instagram_handle AS artist_instagram, u.category AS artist_category
        FROM events e LEFT JOIN users u ON u.id = e.artist_id
@@ -49,6 +50,8 @@ export async function generateMetadata({ params }: { params: Promise<{ eventId: 
     description:
       ev.description ??
       `Live at ${ev.location_name ?? "a Muse-ing venue"}. ${ev.ticket_price > 0 ? "Book your table." : "Free entry: walk in and shape the setlist."}`,
+    // The poster is the picture when the gig is shared on WhatsApp or Instagram.
+    ...(ev.poster_url ? { openGraph: { images: [ev.poster_url] } } : {}),
   }
 }
 
@@ -212,7 +215,16 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
 
         <article className="relative z-10">
           <div className="grid gap-6 px-5 pt-10 sm:px-8 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
-            {/* Poster: the artist's photo if we have one, otherwise the date in the display face on studio red */}
+            {/* Poster: the gig's own poster at its own shape; else the artist's photo; else the date on studio red */}
+            {ev.poster_url ? (
+              <a href={ev.poster_url} target="_blank" rel="noreferrer" className="block self-start lg:sticky lg:top-24" aria-label="Open the poster">
+                <img
+                  src={ev.poster_url}
+                  alt={`Poster: ${ev.title}`}
+                  className="mx-auto block h-auto max-h-[85vh] w-auto max-w-full rounded-[20px] border border-[#F4EFE6]/10"
+                />
+              </a>
+            ) : (
             <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_90%_at_50%_10%,#9e0a14_0%,#6b0510_45%,#170306_100%)] lg:max-h-[80vh] lg:w-full">
               {ev.artist_avatar ? (
                 <>
@@ -250,6 +262,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
                 </div>
               )}
             </div>
+            )}
 
             <div className="flex flex-col gap-6">
               {/* The night at a glance, in the landing's micro / fine pairing */}

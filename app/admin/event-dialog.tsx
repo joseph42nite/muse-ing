@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Plus, Trash2, X } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ImagePlus, Plus, Trash2, X } from "lucide-react"
+import { send as sendPhoto } from "@/app/artist/photo-upload"
 import { useAdminData } from "./use-admin-data"
 import { adminWrite, Field, FormDialog, toLocalInput } from "./admin-form"
 import { FEE_STATUS_OPTIONS } from "./fee-status"
@@ -14,6 +15,7 @@ export interface EditableEvent {
   date: string
   ticket_price: number
   ticket_types?: string | null
+  poster_url?: string | null
   artist_id: string | null
   venue_id: string | null
   location_name: string | null
@@ -39,6 +41,7 @@ interface Pickers {
 const blank = {
   title: "",
   description: "",
+  poster_url: "",
   date: "",
   ticket_price: "0",
   artist_id: "",
@@ -111,6 +114,7 @@ export function EventDialog({
         ? {
             title: event.title,
             description: event.description ?? "",
+            poster_url: event.poster_url ?? "",
             date: toLocalInput(event.date),
             ticket_price: String(event.ticket_price ?? 0),
             artist_id: event.artist_id ?? "",
@@ -251,6 +255,7 @@ export function EventDialog({
           <Field label="Description">
             <textarea className="admin-field min-h-[80px] resize-y" value={f.description} onChange={set("description")} />
           </Field>
+          <PosterField value={f.poster_url} onChange={(poster_url) => setF((s) => ({ ...s, poster_url }))} />
           <div className="space-y-4 border-t border-white/10 pt-4">
             <p className="micro text-[#F4EFE6]/55">Booking terms</p>
             <Field
@@ -519,5 +524,57 @@ export function PaymentFields({
         </div>
       )}
     </div>
+  )
+}
+
+/** The gig's poster: upload one (shown on the gig page and the booking page), or paste a picture link. */
+function PosterField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const upload = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true)
+    setError(null)
+    try {
+      onChange((await sendPhoto(file, "stage", "/api/admin/photo")).url)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't upload that poster.")
+    } finally {
+      setBusy(false)
+      if (input.current) input.current.value = ""
+    }
+  }
+  return (
+    <Field label="Poster" hint="Shown on the gig page and the booking page. Saved when you press Save.">
+      <div className="flex items-start gap-4">
+        {value ? (
+          <div className="relative w-24 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black">
+            <img src={value} alt="Poster" className="block h-auto w-full" />
+            <button
+              type="button"
+              onClick={() => onChange("")}
+              aria-label="Remove the poster"
+              className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-white hover:bg-black"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
+        <div className="min-w-0 flex-1 space-y-2">
+          <button type="button" className="pill-dark micro" disabled={busy} onClick={() => input.current?.click()}>
+            <ImagePlus className="h-3.5 w-3.5" /> {busy ? "Uploading…" : value ? "Change poster" : "Upload poster"}
+          </button>
+          <input
+            className="admin-field"
+            value={value.startsWith("/photos/") ? "" : value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={value.startsWith("/photos/") ? "Uploaded" : "…or paste a picture link"}
+          />
+          {error && <p role="alert" className="text-[13px] text-[#ff9a8a]">{error}</p>}
+        </div>
+      </div>
+      <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
+    </Field>
   )
 }
