@@ -5,6 +5,7 @@ import { bookingStatusFor, verifyWebhook, CashfreeConfigError } from "@/lib/serv
 import { settleGatewayPayment } from "@/lib/server/gateway-payments"
 import { settleSubscriptionPayment } from "@/lib/server/subscriptions"
 import { settleInvoicePayment } from "@/lib/server/invoice-payments"
+import { markBookingPaid } from "@/lib/server/booking-ticket"
 
 // Cashfree webhook: flips bookings to paid/failed/cancelled and logs the raw event, and settles
 // tips and dedications (lib/server/gateway-payments.ts).
@@ -56,7 +57,7 @@ export async function POST(req: Request) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,?,?,?)",
       crypto.randomUUID(), booking.id, String(evt.type ?? "unknown"), raw)
     if (next === "paid") {
-      run("UPDATE audience_bookings SET payment_status = 'paid' WHERE id = ?", booking.id)
+      markBookingPaid(booking.id) // and emails the ticket with its QR
     } else if (next) {
       run("UPDATE audience_bookings SET payment_status = ? WHERE id = ? AND payment_status = 'pending'", next, booking.id)
     }

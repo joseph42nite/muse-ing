@@ -259,8 +259,8 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
               />
             </div>
             <div>
-              <label htmlFor="email" className="micro block text-[#F4EFE6]/55">Email · optional</label>
-              <input id="email" type="email" autoComplete="email" className="field-noir" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label htmlFor="email" className="micro block text-[#F4EFE6]/55">Email · your ticket QR is sent here</label>
+              <input id="email" type="email" autoComplete="email" className="field-noir" value={email} onChange={(e) => setEmail(e.target.value)} required />
             </div>
           </div>
 
@@ -400,7 +400,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             {!submitting && <ArrowRight className="h-4 w-4" />}
           </Button>
           <p className="fine mt-4 flex items-center justify-center gap-1.5 text-center">
-            <Lock className="h-3 w-3" /> Secure payment via Cashfree. Give your phone number at the venue.
+            <Lock className="h-3 w-3" /> Secure payment via Cashfree. We email your ticket QR to scan at the door.
           </p>
           <p className="fine mt-1 text-center">
             By paying you agree to the{" "}

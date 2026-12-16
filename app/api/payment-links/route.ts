@@ -5,6 +5,7 @@ import { checkCoupon, HOLD_MINUTES, normalizeCode } from "@/lib/server/coupons"
 import { createPaymentLink, CashfreeConfigError } from "@/lib/server/cashfree"
 import { last10Digits } from "@/lib/server/format"
 import { platformFeeFor } from "@/lib/server/settings"
+import { markBookingPaid, newTicketCode } from "@/lib/server/booking-ticket"
 import { gatewayFeeOn, linesSummary, priceOrder, ticketTypesOf } from "@/lib/server/tickets"
 
 const SALES_CLOSE_HOURS = 12 // after the gig's start time
@@ -26,6 +27,10 @@ export async function POST(req: Request) {
 
   if (!eventId || !name || phone.length !== 10) {
     return NextResponse.json({ error: "Name and a valid 10-digit phone number are required." }, { status: 400 })
+  }
+  // The ticket (with the QR the venue scans) is emailed, so an email address is needed.
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    return NextResponse.json({ error: "Enter your email: we send your ticket there." }, { status: 400 })
   }
 
   const event = get<{ id: string; title: string; date: string; ticket_price: number; ticket_types: string | null; created_by: string | null }>(
@@ -75,10 +80,10 @@ export async function POST(req: Request) {
     run(
       `INSERT INTO audience_bookings
         (id, event_id, promoter_id, name, phone, email, num_people, total_amount, platform_fee, coupon_id, list_amount, discount_amount,
-         items_json, gateway_fee)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         items_json, gateway_fee, ticket_code)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       bookingId, event.id, promoterId, name, phone, email, numPeople, total, platformFeeFor(total), couponId, list, discount,
-      JSON.stringify(order.lines), fee,
+      JSON.stringify(order.lines), fee, newTicketCode(),
     )
     return { total, discount, couponId, fee, numPeople, lines: order.lines }
   })
@@ -90,7 +95,8 @@ export async function POST(req: Request) {
   const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin
   // A 100% coupon: nothing to pay, so the booking is confirmed straight away.
   if (total <= 0) {
-    run("UPDATE audience_bookings SET payment_status = 'paid', gateway_fee = 0 WHERE id = ?", bookingId)
+    run("UPDATE audience_bookings SET gateway_fee = 0 WHERE id = ?", bookingId)
+    markBookingPaid(bookingId)
     return NextResponse.json({
       booking_id: bookingId,
       payment_url: `/book/${event.id}/thanks?booking=${bookingId}`,

@@ -573,10 +573,16 @@ const ADDED_COLUMNS = [
   // The buyer's invoice number (TKT/2026-27/00001), given the first time a paid booking's invoice is opened.
   "ALTER TABLE audience_bookings ADD COLUMN receipt_number TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS bookings_receipt_idx ON audience_bookings (receipt_number)",
+  // The code in the booking's QR (muse-ing.in/t/<code>), which the venue scans at the door (lib/server/tickets-mail.ts),
+  // and the confirmation email with it: when it went, or why it didn't.
+  "ALTER TABLE audience_bookings ADD COLUMN ticket_code TEXT",
+  "CREATE UNIQUE INDEX IF NOT EXISTS bookings_ticket_code_idx ON audience_bookings (ticket_code)",
+  "ALTER TABLE audience_bookings ADD COLUMN confirmation_sent_at TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN confirmation_error TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 37
+const SCHEMA_VERSION = 38
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

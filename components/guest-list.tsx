@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Check, Phone, Search } from "lucide-react"
+import { Check, Phone, ScanLine, Search } from "lucide-react"
+import { TicketScanner } from "./ticket-scanner"
 
 export interface Guest {
   id: string
@@ -29,6 +30,7 @@ export function GuestList({ eventId, fetcher = fetch }: { eventId: string; fetch
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
+  const [scanning, setScanning] = useState(false)
 
   const load = useCallback(async () => {
     const res = await fetcher(`/api/venue/guests?event_id=${encodeURIComponent(eventId)}`, { cache: "no-store" }).catch(() => null)
@@ -77,6 +79,14 @@ export function GuestList({ eventId, fetcher = fetch }: { eventId: string; fetch
 
   return (
     <div className="space-y-4">
+      {scanning && <TicketScanner eventId={eventId} fetcher={fetcher} onClose={() => setScanning(false)} onCheckedIn={load} />}
+      <button
+        type="button"
+        onClick={() => setScanning(true)}
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-[#F4EFE6] py-3.5 text-[17px] font-medium text-[#14100a] hover:bg-white"
+      >
+        <ScanLine className="h-5 w-5" /> Scan tickets
+      </button>
       <div className="grid grid-cols-3 gap-2">
         {[
           { label: "Bookings", value: `${guests.length} · ${tickets} ppl` },

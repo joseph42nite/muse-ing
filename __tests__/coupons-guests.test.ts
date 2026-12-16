@@ -43,7 +43,7 @@ const book = (eventId: string, people: number, coupon = "", phone = "9876543210"
   bookingRoute.POST(
     new Request("http://x/api/payment-links", {
       method: "POST",
-      body: JSON.stringify({ event_id: eventId, name: "Asha", phone, num_people: people, coupon_code: coupon }),
+      body: JSON.stringify({ event_id: eventId, name: "Asha", email: "asha@example.com", phone, num_people: people, coupon_code: coupon }),
     }),
   )
 

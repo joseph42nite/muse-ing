@@ -45,7 +45,7 @@ const book = (eventId: string, order: Record<string, number>, extra: Record<stri
   bookingRoute.POST(
     new Request("http://x/api/payment-links", {
       method: "POST",
-      body: JSON.stringify({ event_id: eventId, name: "Asha", phone: "9876543210", tickets: order, ...extra }),
+      body: JSON.stringify({ event_id: eventId, name: "Asha", email: "asha@example.com", phone: "9876543210", tickets: order, ...extra }),
     }),
   )
 
@@ -148,7 +148,7 @@ describe("ticket types", () => {
     const res = await bookingRoute.POST(
       new Request("http://x/api/payment-links", {
         method: "POST",
-        body: JSON.stringify({ event_id: g.id, name: "Asha", phone: "9876543210", num_people: 2 }),
+        body: JSON.stringify({ event_id: g.id, name: "Asha", email: "asha@example.com", phone: "9876543210", num_people: 2 }),
       }),
     )
     expect((await res.json()).amount).toBe(r2(600 + tickets.gatewayFeeOn(600)))

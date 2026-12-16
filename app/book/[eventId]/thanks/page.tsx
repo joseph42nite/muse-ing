@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import { ArrowRight, Check, Clock, FileText, Music, X } from "lucide-react"
 import { buttonClass } from "@/components/button"
+import { QrSvg } from "@/components/qr-svg"
 
 type State = "checking" | "paid" | "pending" | "failed"
 
@@ -12,6 +13,7 @@ function Status() {
   const booking = useSearchParams().get("booking")
   const { eventId } = useParams<{ eventId: string }>()
   const [state, setState] = useState<State>("checking")
+  const [ticket, setTicket] = useState<{ code: string; email: string | null } | null>(null)
 
   useEffect(() => {
     if (!booking) return setState("pending")
@@ -20,8 +22,11 @@ function Status() {
     const poll = async () => {
       try {
         const res = await fetch(`/api/bookings/${booking}/status`, { cache: "no-store" })
-        const { status } = await res.json()
-        if (status === "paid") return setState("paid")
+        const { status, ticket_code, email } = await res.json()
+        if (status === "paid") {
+          if (ticket_code) setTicket({ code: ticket_code, email })
+          return setState("paid")
+        }
         if (status === "failed" || status === "cancelled") return setState("failed")
       } catch {}
       if (++tries < 6) timer = setTimeout(poll, 2500)
@@ -38,7 +43,7 @@ function Status() {
       ring: "border-[#F4EFE6] bg-[#F4EFE6] text-[#14100a]",
       label: "Booked",
       title: "You're on the list",
-      body: "Payment received. At the venue, just give the phone number you booked with. No ticket needed.",
+      body: "Payment received. Show this QR at the door: the venue scans it to let you in. Your phone number works too.",
     },
     pending: {
       Icon: Clock,
@@ -66,6 +71,15 @@ function Status() {
       <p className="micro mt-6 text-[#F4EFE6]/55">{copy.label}</p>
       <h1 className="title-x mt-3 text-[28px] leading-[0.95] sm:text-[34px]">{copy.title}</h1>
       <p className="fine mx-auto mt-4 max-w-xs text-[13px]!">{copy.body}</p>
+      {state === "paid" && ticket && (
+        <div className="mt-6 flex flex-col items-center">
+          <a href={`/t/${ticket.code}`} className="rounded-2xl bg-white p-2" aria-label="Open your ticket">
+            <QrSvg text={`${window.location.origin}/t/${ticket.code}`} size={200} label={`Ticket ${ticket.code}`} />
+          </a>
+          <p className="mt-2 font-mono text-[16px] tracking-[0.2em]">{ticket.code}</p>
+          {ticket.email && <p className="fine mt-2 text-[12px]!">We&apos;ve emailed it to {ticket.email} too.</p>}
+        </div>
+      )}
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         {state === "paid" ? (
           <>

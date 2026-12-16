@@ -69,7 +69,7 @@ describe("platform fee", () => {
     const res = await bookingRoute.POST(
       new Request("http://x/api/payment-links", {
         method: "POST",
-        body: JSON.stringify({ event_id: ev.id, name: "Asha", phone: "9876543210", num_people: 2 }),
+        body: JSON.stringify({ event_id: ev.id, name: "Asha", email: "asha@example.com", phone: "9876543210", num_people: 2 }),
       }),
     )
     expect(res.status).toBe(200)

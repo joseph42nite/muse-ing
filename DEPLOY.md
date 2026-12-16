@@ -144,6 +144,31 @@ With Cashfree keys set, approval also registers the artist as a Cashfree Easy Sp
 - Cashfree takes a bank account or a UPI ID, not both: we send the bank account, and the UPI ID only when there is no bank account. Every artist is filed under Cashfree's "Social Media and Entertainment" category.
 - Easy Split must be enabled on the Cashfree account first (sandbox and live are separate). Payments don't use the vendors yet: splitting tips and tickets at checkout is the next step.
 
+## Ticket emails and the door scanner
+
+Buyers must give an email when they book. Once Cashfree says a booking is paid (webhook, or the thanks page's
+check), they get an email with their tickets, a QR code and its 10-letter code. The QR opens
+`https://muse-ing.in/t/<code>`, a page showing the same ticket. The thanks page shows the QR too.
+
+At the door, Venue → Gigs → the gig's guest list → **Scan tickets** opens the phone's back camera. A scan checks the
+guest in (green: let in, with what they bought), or says why not (amber: already checked in, and when; red: another
+gig, not paid, another venue). "Type a code instead" works when the camera can't read it. Admin → Events' guest list
+has the same button. The camera needs HTTPS, so use it on venue.muse-ing.in or muse-ing.in, not the bare IP.
+
+Email goes over SMTP. Add to `/srv/muse/muse.env`, then `systemctl restart muse` (no rebuild):
+
+```
+SMTP_HOST=smtp.gmail.com          # or smtp.zoho.in, smtpout.secureserver.net, smtp.resend.com
+SMTP_PORT=587                     # 465 for TLS from the start
+SMTP_USER=tickets@muse-ing.in
+SMTP_PASS=<app password>
+MAIL_FROM="Muse-ing <tickets@muse-ing.in>"
+```
+
+For Gmail or Google Workspace, SMTP_PASS is an app password (Google Account → Security → App passwords), not the
+account password. Without these settings bookings still work but no email goes: the booking records why
+(`audience_bookings.confirmation_error`), and the next time the buyer opens the thanks page it is tried again.
+
 ## End-to-end tests
 
 `npm run test:e2e` clicks through the whole flow above (audience → artist verification and admin approval → invoice → venue on venue.localhost → admin on admin.localhost, with a TDS deduction) in Chromium. It starts its own dev server on port 3100 with a fresh demo database in `e2e/.tmp` and builds into `.next-e2e`, so it can run beside your dev server. Add `--headed` to watch or `--ui` to step through. The first run after `npm i` needs `npx playwright install chromium`.
