@@ -5,6 +5,16 @@ import { use, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { ArrowLeft, ArrowRight, Lock, Minus, Plus } from "lucide-react"
 import { Button, buttonClass } from "@/components/button"
+import { gatewayFeeFor } from "@/lib/ticket-fee"
+
+interface TicketType {
+  id: string
+  name: string
+  price: number
+  description?: string | null
+  /** How many are left; null: no limit. */
+  left: number | null
+}
 
 interface EventSummary {
   id: string
@@ -12,6 +22,8 @@ interface EventSummary {
   description: string | null
   date: string
   ticket_price: number
+  ticket_types: TicketType[]
+  gateway_fee_percent: number
   venue_name: string | null
   location_name: string | null
   artist_name: string | null
@@ -62,7 +74,8 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
-  const [numPeople, setNumPeople] = useState(1)
+  // How many of each ticket type: { typeId: qty }.
+  const [qty, setQty] = useState<Record<string, number>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Coupon: what was typed, and the discount the server confirmed for the current ticket count.
@@ -78,21 +91,31 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
         if (!r.ok) throw new Error(body.error || "Event not found.")
         // The same two rules the server applies when it makes the payment link.
         if (Date.parse(body.date) < Date.now() - 12 * 3600e3) throw new Error("This gig is over, so tickets are no longer on sale.")
-        if (!(body.ticket_price > 0)) throw new Error("Entry to this gig is free. There is nothing to book: just come along.")
+        if (!body.ticket_types?.length) throw new Error("Entry to this gig is free. There is nothing to book: just come along.")
+        if (body.ticket_types.every((t: TicketType) => t.left === 0)) throw new Error("This gig is sold out.")
         setEvent(body)
+        // One of the first ticket type still on sale, to start from.
+        const first = body.ticket_types.find((t: TicketType) => t.left !== 0)
+        if (first) setQty({ [first.id]: 1 })
       })
       .catch((e) => setLoadError(e.message))
   }, [eventId])
 
-  const listTotal = event ? event.ticket_price * numPeople : 0
-  const total = coupon ? coupon.total : listTotal
+  const types = event?.ticket_types ?? []
+  const lines = types.filter((t) => (qty[t.id] ?? 0) > 0).map((t) => ({ ...t, qty: qty[t.id], amount: t.price * qty[t.id] }))
+  const numPeople = lines.reduce((n, l) => n + l.qty, 0)
+  const listTotal = Math.round(lines.reduce((n, l) => n + l.amount, 0) * 100) / 100
+  const ticketsTotal = coupon ? coupon.total : listTotal
+  // Cashfree's fee, worked out exactly as the server will (lib/ticket-fee.ts).
+  const fee = event ? gatewayFeeFor(ticketsTotal, event.gateway_fee_percent) : 0
+  const total = Math.round((ticketsTotal + fee) * 100) / 100
 
-  const applyCoupon = async (code = couponInput, people = numPeople) => {
+  const applyCoupon = async (code = couponInput, order = qty) => {
     if (!code.trim()) return
     setCheckingCoupon(true)
     setCouponError(null)
     try {
-      const q = new URLSearchParams({ event_id: eventId, code: code.trim(), num_people: String(people) })
+      const q = new URLSearchParams({ event_id: eventId, code: code.trim(), tickets: JSON.stringify(order) })
       const res = await fetch(`/api/coupons/check?${q}`)
       const body = await res.json()
       if (!res.ok) throw new Error(body.error || "That coupon isn't valid.")
@@ -105,10 +128,11 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
     }
   }
 
-  // The discount depends on the ticket count (a coupon covers a limited number), so re-check it.
-  const changePeople = (n: number) => {
-    setNumPeople(n)
-    if (coupon) applyCoupon(coupon.code, n)
+  // The discount depends on the tickets (a coupon covers a limited number), so re-check it.
+  const changeQty = (id: string, n: number) => {
+    const next = { ...qty, [id]: n }
+    setQty(next)
+    if (coupon) applyCoupon(coupon.code, next)
   }
 
   // A shared link with ?coupon=CODE applies it once the event has loaded.
@@ -125,7 +149,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
       const res = await fetch("/api/payment-links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event_id: eventId, name, phone, email, num_people: numPeople, ref, coupon_code: coupon?.code ?? "" }),
+        body: JSON.stringify({ event_id: eventId, name, phone, email, tickets: qty, ref, coupon_code: coupon?.code ?? "" }),
       })
       const body = await res.json()
       if (!res.ok) throw new Error(body.error || "Could not start payment.")
@@ -169,7 +193,10 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
     { k: valid ? fmt({ weekday: "long" }) : "Date", v: valid ? fmt({ day: "numeric", month: "long", year: "numeric" }) : "To be announced" },
     { k: "Starts", v: valid ? `${fmt({ hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()} IST` : "To be announced" },
     { k: venue, v: city || "Venue" },
-    { k: "Entry", v: `${rupees(event.ticket_price)} per person` },
+    {
+      k: "Entry",
+      v: types.length > 1 ? `From ${rupees(Math.min(...types.map((t) => t.price)))}` : `${rupees(event.ticket_price)} per person`,
+    },
   ]
 
   return (
@@ -237,35 +264,49 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             </div>
           </div>
 
-          {/* Tickets */}
-          <div className="mt-8 flex items-center justify-between gap-4 border-y border-[#F4EFE6]/10 py-5">
-            <div>
-              <p className="micro text-[#F4EFE6]/55">Tickets</p>
-              <p className="mt-1 text-[13px] text-[#F4EFE6]/60">{rupees(event.ticket_price)} each</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => changePeople(Math.max(1, numPeople - 1))}
-                disabled={numPeople <= 1}
-                className="pill-dark h-10 w-10 justify-center p-0! disabled:opacity-40"
-                aria-label="Fewer tickets"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <span className="title-x w-12 text-center text-[28px]" aria-live="polite">
-                {numPeople}
-              </span>
-              <button
-                type="button"
-                onClick={() => changePeople(Math.min(MAX_PEOPLE, numPeople + 1))}
-                disabled={numPeople >= MAX_PEOPLE}
-                className="pill-dark h-10 w-10 justify-center p-0! disabled:opacity-40"
-                aria-label="More tickets"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
+          {/* Tickets: one row per type */}
+          <div className="mt-8 border-y border-[#F4EFE6]/10 py-2" role="group" aria-label="Tickets">
+            <p className="micro pt-3 text-[#F4EFE6]/55">Tickets</p>
+            {types.map((t) => {
+              const n = qty[t.id] ?? 0
+              const soldOut = t.left === 0
+              const max = Math.min(t.left ?? MAX_PEOPLE, MAX_PEOPLE - (numPeople - n))
+              return (
+                <div key={t.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[15px] text-[#F4EFE6]">{t.name}</p>
+                    <p className="mt-0.5 text-[13px] text-[#F4EFE6]/60">
+                      {rupees(t.price)} each
+                      {soldOut ? " · sold out" : t.left != null && t.left <= 10 ? ` · ${t.left} left` : ""}
+                    </p>
+                    {t.description && <p className="mt-0.5 text-[12px] text-[#F4EFE6]/45">{t.description}</p>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => changeQty(t.id, Math.max(0, n - 1))}
+                      disabled={n <= 0}
+                      className="pill-dark h-10 w-10 justify-center p-0! disabled:opacity-40"
+                      aria-label={`Fewer ${t.name} tickets`}
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <span className="title-x w-10 text-center text-[26px]" aria-live="polite" aria-label={`${n} ${t.name}`}>
+                      {n}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => changeQty(t.id, Math.min(max, n + 1))}
+                      disabled={soldOut || n >= max}
+                      className="pill-dark h-10 w-10 justify-center p-0! disabled:opacity-40"
+                      aria-label={`More ${t.name} tickets`}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
           </div>
 
           {/* Coupon */}
@@ -320,21 +361,42 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             )}
           </div>
 
-          {/* Total */}
-          <div className="mt-8 flex items-end justify-between gap-4">
+          {/* Breakdown and total */}
+          <dl className="mt-8 space-y-1.5 text-[13px] text-[#F4EFE6]/65">
+            {lines.map((l) => (
+              <div key={l.id} className="flex justify-between gap-4">
+                <dt>
+                  {l.qty} × {l.name}
+                </dt>
+                <dd>{rupees(l.amount)}</dd>
+              </div>
+            ))}
+            {coupon && (
+              <div className="flex justify-between gap-4">
+                <dt>Coupon {coupon.code}</dt>
+                <dd>−{rupees(coupon.discount_amount)}</dd>
+              </div>
+            )}
+            {fee > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt>Payment processing fee (Cashfree)</dt>
+                <dd>{rupees(fee)}</dd>
+              </div>
+            )}
+          </dl>
+          <div className="mt-4 flex items-end justify-between gap-4">
             <p className="micro text-[#F4EFE6]/55">
               Total · {numPeople} {numPeople === 1 ? "ticket" : "tickets"}
             </p>
             <p className="text-right">
-              {coupon && <s className="mr-2 text-[14px] text-[#F4EFE6]/45">{rupees(listTotal)}</s>}
               <span className="title-x text-[36px] sm:text-[44px]">{rupees(total)}</span>
             </p>
           </div>
 
           {error && <p className="mt-4 text-[13px] text-[#ff9a9a]">{error}</p>}
 
-          <Button block type="submit" disabled={submitting} className="mt-6">
-            {submitting ? "Taking you to payment…" : total > 0 ? `Pay ${rupees(total)}` : "Confirm free booking"}
+          <Button block type="submit" disabled={submitting || numPeople < 1} className="mt-6">
+            {submitting ? "Taking you to payment…" : numPeople < 1 ? "Choose your tickets" : total > 0 ? `Pay ${rupees(total)}` : "Confirm free booking"}
             {!submitting && <ArrowRight className="h-4 w-4" />}
           </Button>
           <p className="fine mt-4 flex items-center justify-center gap-1.5 text-center">

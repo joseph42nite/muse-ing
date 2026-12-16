@@ -7,6 +7,7 @@ import { useAdminData } from "../use-admin-data"
 import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
 import { Button } from "@/components/button"
 import { ArtistMessages } from "./artist-messages"
+import { gatewayFeeFor, gatewayFeeLabel } from "@/lib/ticket-fee"
 import { EnquiryLogins } from "./enquiry-logins"
 
 interface Account {
@@ -24,11 +25,27 @@ interface Settings {
   collection_account: Account | null
   gstin: string | null
   gst_percent: number
+  gateway_fee_percent: number
+  gateway_fee_label: string
 }
 
 const EMPTY: Account = { account_name: "", account_number: "", ifsc: "", bank_name: "", upi_id: "" }
 
-function PercentField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (v: string) => void }) {
+function PercentField({
+  label,
+  hint,
+  value,
+  onChange,
+  step = "0.5",
+  max = 50,
+}: {
+  label: string
+  hint: string
+  value: string
+  onChange: (v: string) => void
+  step?: string
+  max?: number
+}) {
   return (
     <Field label={label} hint={hint}>
       <input
@@ -36,8 +53,8 @@ function PercentField({ label, hint, value, onChange }: { label: string; hint: s
         type="number"
         inputMode="decimal"
         min={0}
-        max={50}
-        step="0.5"
+        max={max}
+        step={step}
         required
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -50,6 +67,7 @@ export default function SettingsPage() {
   const { data, error, loading, reload } = useAdminData<Settings>("/api/admin/settings")
   const [fee, setFee] = useState("")
   const [tipFee, setTipFee] = useState("")
+  const [gatewayFee, setGatewayFee] = useState("")
   const [commission, setCommission] = useState("")
   const [company, setCompany] = useState("")
   const [account, setAccount] = useState<Account>(EMPTY)
@@ -62,6 +80,7 @@ export default function SettingsPage() {
     if (data) {
       setFee(String(data.platform_fee_percent))
       setTipFee(String(data.tip_fee_percent))
+      setGatewayFee(String(data.gateway_fee_percent))
       setCommission(String(data.commission_percent))
       setCompany(data.company_name)
       setAccount({ ...EMPTY, ...(data.collection_account ?? {}) })
@@ -77,6 +96,7 @@ export default function SettingsPage() {
       const r = await adminWrite<Settings>("/api/admin/settings", "PATCH", {
         platform_fee_percent: fee.trim(),
         tip_fee_percent: tipFee.trim(),
+        gateway_fee_percent: gatewayFee.trim(),
         commission_percent: commission.trim(),
         company_name: company.trim(),
         collection_account: account,
@@ -118,6 +138,20 @@ export default function SettingsPage() {
             <p className="text-[12px] text-[#F4EFE6]/60">
               On a ₹500 sale, Muse-ing keeps ₹{example.toLocaleString("en-IN")} and the promoter or artist gets ₹
               {(500 - example).toLocaleString("en-IN")}.
+            </p>
+          )}
+          <PercentField
+            label="Cashfree's fee on tickets (%, before GST)"
+            hint="Cashfree's own rate (1.95% standard as of Dec 2026). Ticket buyers pay it on top of the ticket price, with Cashfree's 18% GST, so the full ticket money arrives. 0 stops charging it. Check your Cashfree pricing page if your rate changes."
+            value={gatewayFee}
+            onChange={setGatewayFee}
+            step="0.01"
+            max={10}
+          />
+          {gatewayFee.trim() !== "" && Number(gatewayFee) > 0 && (
+            <p className="text-[12px] text-[#F4EFE6]/60">
+              On ₹500 of tickets the buyer pays ₹{(500 + gatewayFeeFor(500, Number(gatewayFee))).toLocaleString("en-IN")} (fee ₹
+              {gatewayFeeFor(500, Number(gatewayFee)).toLocaleString("en-IN")}, {gatewayFeeLabel(Number(gatewayFee))} on top).
             </p>
           )}
           <PercentField

@@ -24,6 +24,8 @@ const admin = require("../lib/server/admin") as typeof import("../lib/server/adm
 const gigRoute = require("../app/api/gigs/[eventId]/route")
 const statusRoute = require("../app/api/payments/[id]/route")
 const bookingRoute = require("../app/api/payment-links/route")
+const { gatewayFeeFor } = require("../lib/ticket-fee") as typeof import("../lib/ticket-fee")
+const { DEFAULT_GATEWAY_FEE_PERCENT } = require("../lib/server/tickets") as typeof import("../lib/server/tickets")
 
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 afterEach(() => {
@@ -55,7 +57,7 @@ describe("platform fee", () => {
     expect(settings.platformFeePercent()).toBe(10)
   })
 
-  it("is recorded on ticket bookings, which still charge the listed price", async () => {
+  it("is recorded on ticket bookings, which charge the listed price plus Cashfree's fee", async () => {
     // Stand in for Cashfree so the booking's payment link can be made.
     process.env.CASHFREE_APP_ID = "test"
     process.env.CASHFREE_SECRET_KEY = "test"
@@ -72,7 +74,11 @@ describe("platform fee", () => {
     )
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.amount).toBe(ev.ticket_price * 2)
+    // The buyer pays Cashfree's fee on top; the booking's own total stays the ticket money.
+    const fee = gatewayFeeFor(ev.ticket_price * 2, DEFAULT_GATEWAY_FEE_PERCENT)
+    expect(fee).toBeGreaterThan(0)
+    expect(body.amount).toBe(Math.round((ev.ticket_price * 2 + fee) * 100) / 100)
+    expect(body.gateway_fee).toBe(fee)
     const booking = get<{ total_amount: number; platform_fee: number }>(
       "SELECT total_amount, platform_fee FROM audience_bookings WHERE id = ?",
       body.booking_id,

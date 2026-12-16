@@ -21,6 +21,9 @@ const coupons = require("../lib/server/coupons") as typeof import("../lib/server
 const guests = require("../lib/server/guests") as typeof import("../lib/server/guests")
 const bookingRoute = require("../app/api/payment-links/route")
 const r2 = (n: number) => Math.round(n * 100) / 100
+const { gatewayFeeOn } = require("../lib/server/tickets") as typeof import("../lib/server/tickets")
+/** What the buyer pays for `tickets` worth of tickets: Cashfree's fee goes on top. */
+const payable = (tickets: number) => r2(tickets + gatewayFeeOn(tickets))
 const staff = () => get<{ id: string }>("SELECT id FROM users LIMIT 1")!.id
 
 // Stand in for Cashfree so payment links can be made.
@@ -61,7 +64,7 @@ describe("coupons", () => {
     expect(check).toMatchObject({ ok: true, seats_left: 3, discount_amount: r2(g.ticket_price * 2 * 0.2) })
 
     const first = await (await book(g.id, 2, "ARJUN20")).json()
-    expect(first.amount).toBe(r2(g.ticket_price * 2 * 0.8))
+    expect(first.amount).toBe(payable(r2(g.ticket_price * 2 * 0.8)))
     expect(get<any>("SELECT discount_amount, list_amount FROM audience_bookings WHERE id = ?", first.booking_id)).toMatchObject({
       discount_amount: r2(g.ticket_price * 2 * 0.2),
       list_amount: r2(g.ticket_price * 2),
@@ -73,7 +76,7 @@ describe("coupons", () => {
     expect((await tooMany.json()).error).toMatch(/Only 1 discounted ticket is left/)
 
     const last = await (await book(g.id, 1, "ARJUN20", "9123456780")).json()
-    expect(last.amount).toBe(r2(g.ticket_price * 0.8))
+    expect(last.amount).toBe(payable(r2(g.ticket_price * 0.8)))
     expect(coupons.checkCoupon("ARJUN20", g.id, 1)).toMatchObject({ ok: false, error: "That coupon has been used up." })
 
     // An abandoned checkout releases its seats once the hold is over.

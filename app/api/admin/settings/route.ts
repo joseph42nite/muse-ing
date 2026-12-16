@@ -17,6 +17,8 @@ import {
   setTipFeePercent,
   tipFeePercent,
 } from "@/lib/server/settings"
+import { gatewayFeePercent, setGatewayFeePercent } from "@/lib/server/tickets"
+import { gatewayFeeLabel } from "@/lib/ticket-fee"
 
 const current = () => ({
   platform_fee_percent: platformFeePercent(),
@@ -26,6 +28,8 @@ const current = () => ({
   collection_account: collectionAccount(),
   gstin: gstin(),
   gst_percent: GST_PERCENT,
+  gateway_fee_percent: gatewayFeePercent(),
+  gateway_fee_label: gatewayFeeLabel(gatewayFeePercent()),
 })
 
 export async function GET() {
@@ -51,6 +55,14 @@ export async function PATCH(req: Request) {
       return Response.json({ error: `Enter a ${label} between 0 and ${MAX_PLATFORM_FEE_PERCENT}%.` }, { status: 400 })
     }
   }
+  let nextGatewayFee: number | undefined
+  if (b.gateway_fee_percent !== undefined) {
+    const n = Number(b.gateway_fee_percent)
+    if (b.gateway_fee_percent === "" || b.gateway_fee_percent == null || !Number.isFinite(n) || n < 0 || n > 10) {
+      return Response.json({ error: "Enter Cashfree's fee as a percent between 0 and 10." }, { status: 400 })
+    }
+    nextGatewayFee = Math.round(n * 100) / 100
+  }
   let nextGstin: string | null | undefined
   if (b.gstin !== undefined) {
     nextGstin = String(b.gstin ?? "").trim().toUpperCase() || null
@@ -70,6 +82,7 @@ export async function PATCH(req: Request) {
     if (b[key] !== undefined) set(Math.round(Number(b[key]) * 100) / 100)
   }
   if (nextGstin !== undefined) setGstin(nextGstin)
+  if (nextGatewayFee !== undefined) setGatewayFeePercent(nextGatewayFee)
   if (typeof b.company_name === "string" && b.company_name.trim()) setCompanyName(b.company_name.trim().slice(0, 120))
   if (account && typeof account === "object") setCollectionAccount(account)
   return Response.json(current())

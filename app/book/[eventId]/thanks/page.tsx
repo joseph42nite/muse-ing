@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
-import { ArrowRight, Check, Clock, Music, X } from "lucide-react"
+import { ArrowRight, Check, Clock, FileText, Music, X } from "lucide-react"
 import { buttonClass } from "@/components/button"
 
 type State = "checking" | "paid" | "pending" | "failed"
@@ -71,6 +71,12 @@ function Status() {
           <>
             <Link href={`/live/${encodeURIComponent(eventId)}`} className={buttonClass()}>
               <Music className="h-4 w-4" /> Open the live room
+            </Link>
+            <Link
+              href={`/book/${encodeURIComponent(eventId)}/invoice?booking=${encodeURIComponent(booking ?? "")}`}
+              className={buttonClass({ variant: "secondary" })}
+            >
+              <FileText className="h-4 w-4" /> Invoice
             </Link>
             <Link href={gig} className={buttonClass({ variant: "secondary" })}>
               Gig details

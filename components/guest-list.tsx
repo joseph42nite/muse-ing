@@ -8,6 +8,7 @@ export interface Guest {
   name: string
   phone: string
   num_people: number
+  tickets?: string | null
   total_amount: number
   coupon_code: string | null
   payment_status: string
@@ -115,6 +116,7 @@ export function GuestList({ eventId, fetcher = fetch }: { eventId: string; fetch
                 <p className="text-[16px] font-medium leading-snug">
                   {g.name} <span className="text-[#F4EFE6]/80">× {g.num_people}</span>
                 </p>
+                {g.tickets && <p className="mt-0.5 text-[15px] text-[#F4EFE6]">{g.tickets}</p>}
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[15px] text-[#F4EFE6]/80">
                   <a href={`tel:${g.phone}`} className="inline-flex items-center gap-1 hover:text-[#F4EFE6]">
                     <Phone className="h-3 w-3" />

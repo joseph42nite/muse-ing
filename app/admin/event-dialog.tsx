@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Trash2 } from "lucide-react"
+import { Plus, Trash2, X } from "lucide-react"
 import { useAdminData } from "./use-admin-data"
 import { adminWrite, Field, FormDialog, toLocalInput } from "./admin-form"
 import { FEE_STATUS_OPTIONS } from "./fee-status"
@@ -13,6 +13,7 @@ export interface EditableEvent {
   description?: string | null
   date: string
   ticket_price: number
+  ticket_types?: string | null
   artist_id: string | null
   venue_id: string | null
   location_name: string | null
@@ -57,6 +58,26 @@ const blank = {
 }
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v))
 
+/** One ticket type as typed in the form. `id` is kept for saved types so their sales still count. */
+interface TypeRow {
+  id?: string
+  name: string
+  price: string
+  seats: string
+}
+const lowestTypePrice = (types: TypeRow[]) => {
+  const prices = types.map((t) => Number(t.price)).filter((n) => n > 0)
+  return prices.length ? Math.min(...prices) : null
+}
+function typeRows(json: string | null | undefined): TypeRow[] {
+  try {
+    const v = JSON.parse(json || "[]")
+    return Array.isArray(v) ? v.map((t) => ({ id: t.id, name: t.name ?? "", price: num(t.price), seats: num(t.seats) })) : []
+  } catch {
+    return []
+  }
+}
+
 /** Add or edit an event. Pass `event` to edit; `defaults` prefill a new one (for example an artist). */
 export function EventDialog({
   open,
@@ -74,6 +95,7 @@ export function EventDialog({
 }) {
   const { data: pickers } = useAdminData<Pickers>("/api/admin/pickers")
   const [f, setF] = useState(blank)
+  const [types, setTypes] = useState<TypeRow[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
   // Callers pass a fresh object each render; only reset the form when its contents change.
   const defaultsKey = JSON.stringify(defaults ?? {})
@@ -81,6 +103,7 @@ export function EventDialog({
   useEffect(() => {
     if (!open) return
     setConfirmDelete(false)
+    setTypes(event ? typeRows(event.ticket_types) : [])
     setF(
       event
         ? {
@@ -128,7 +151,7 @@ export function EventDialog({
       await adminWrite(`/api/admin/events/${encodeURIComponent(event.id)}`, "DELETE")
     } else {
       if (!f.date) throw new Error("Pick a date and time.")
-      const body = { ...f, date: new Date(f.date).toISOString() }
+      const body = { ...f, date: new Date(f.date).toISOString(), ticket_types: types }
       if (event) await adminWrite(`/api/admin/events/${encodeURIComponent(event.id)}`, "PATCH", body)
       else {
         const r = await adminWrite<{ id?: string }>("/api/admin/events", "POST", body)
@@ -178,10 +201,21 @@ export function EventDialog({
             <Field label="Date and time">
               <input type="datetime-local" className="admin-field" value={f.date} onChange={set("date")} required />
             </Field>
-            <Field label="Ticket price (₹)" hint="0 shows as Free">
-              <input type="number" min="0" step="1" className="admin-field" value={f.ticket_price} onChange={set("ticket_price")} />
-            </Field>
+            {types.length === 0 ? (
+              <Field label="Ticket price (₹)" hint="0 shows as Free">
+                <input type="number" min="0" step="1" className="admin-field" value={f.ticket_price} onChange={set("ticket_price")} />
+              </Field>
+            ) : (
+              <Field label="Ticket price" hint="From the cheapest ticket type below">
+                <p className="admin-field opacity-70">{lowestTypePrice(types) == null ? "Set below" : `From ${inr(lowestTypePrice(types)!)}`}</p>
+              </Field>
+            )}
           </div>
+          <TicketTypes
+            types={types}
+            onChange={setTypes}
+            singlePrice={f.ticket_price}
+          />
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Artist">
               <select className="admin-field" value={f.artist_id} onChange={set("artist_id")}>
@@ -277,6 +311,59 @@ export function EventDialog({
         </>
       )}
     </FormDialog>
+  )
+}
+
+/**
+ * Several kinds of ticket for one gig (Entry, VIP table, Couple…), each with its own price and an optional
+ * number on sale. The buyer picks how many of each; Cashfree's fee is added on top at checkout.
+ */
+function TicketTypes({ types, onChange, singlePrice }: { types: TypeRow[]; onChange: (t: TypeRow[]) => void; singlePrice: string }) {
+  const edit = (i: number, k: keyof TypeRow) => (e: { target: { value: string } }) =>
+    onChange(types.map((t, j) => (j === i ? { ...t, [k]: e.target.value } : t)))
+  const add = () =>
+    onChange(
+      types.length
+        ? [...types, { name: "", price: "", seats: "" }]
+        : // Start from the single price, so nothing changes until the admin adds a second type.
+          [{ name: "Entry", price: Number(singlePrice) > 0 ? singlePrice : "", seats: "" }, { name: "", price: "", seats: "" }],
+    )
+  return (
+    <div className="space-y-3">
+      {types.length > 0 && (
+        <>
+          <p className="micro text-[#F4EFE6]/55">Ticket types</p>
+          <div className="grid grid-cols-[minmax(0,1fr)_88px_88px_28px] gap-2 text-[11px] text-[#F4EFE6]/45">
+            <span>Name</span>
+            <span>Price (₹)</span>
+            <span>On sale</span>
+            <span />
+          </div>
+          {types.map((t, i) => (
+            <div key={t.id ?? `new-${i}`} className="grid grid-cols-[minmax(0,1fr)_88px_88px_28px] items-center gap-2">
+              <input className="admin-field mt-0!" value={t.name} onChange={edit(i, "name")} placeholder="VIP table" aria-label="Ticket name" required />
+              <input type="number" min="1" step="1" className="admin-field mt-0!" value={t.price} onChange={edit(i, "price")} aria-label="Price" required />
+              <input type="number" min="1" step="1" className="admin-field mt-0!" value={t.seats} onChange={edit(i, "seats")} placeholder="Any" aria-label="How many on sale" />
+              <button
+                type="button"
+                onClick={() => onChange(types.filter((_, j) => j !== i))}
+                className="flex h-7 w-7 items-center justify-center text-[#F4EFE6]/50 hover:text-[#ff9a9a]"
+                aria-label={`Remove ${t.name || "this ticket type"}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          <p className="text-[11px] text-[#F4EFE6]/40">
+            Leave “On sale” empty for no limit. Buyers pick how many of each, and Cashfree&apos;s processing fee is added on top at checkout
+            (Settings). Remove them all to go back to one price.
+          </p>
+        </>
+      )}
+      <button type="button" onClick={add} className="micro flex items-center gap-1.5 text-[#F4EFE6]/70 hover:text-white">
+        <Plus className="h-3.5 w-3.5" /> {types.length ? "Add another ticket type" : "Add ticket types (VIP, couple, table…)"}
+      </button>
+    </div>
   )
 }
 

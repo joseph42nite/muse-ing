@@ -19,6 +19,7 @@ interface EventDetail {
   location_name: string | null
   location_slug: string | null
   ticket_price: number
+  ticket_types: string | null
   cancelled: number
   artist_name: string | null
   artist_bio: string | null
@@ -30,7 +31,7 @@ interface EventDetail {
 function load(eventId: string) {
   return get<EventDetail>(
     `SELECT e.id, e.title, e.description, e.date, e.event_date_only, e.location_name, e.location_slug,
-            e.ticket_price, COALESCE(e.fee_status, '') = 'Cancelled' AS cancelled,
+            e.ticket_price, e.ticket_types, COALESCE(e.fee_status, '') = 'Cancelled' AS cancelled,
             u.name AS artist_name, u.bio AS artist_bio, u.avatar_url AS artist_avatar,
             u.instagram_handle AS artist_instagram, u.category AS artist_category
        FROM events e LEFT JOIN users u ON u.id = e.artist_id
@@ -75,7 +76,15 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
   const [venue, city] = (ev.location_name ?? "Venue to be announced").split("•").map((s) => s.trim())
   const past = valid && when.getTime() < Date.now() - 6 * 3600e3
   const paid = ev.ticket_price > 0
-  const price = paid ? `₹${ev.ticket_price.toLocaleString("en-IN")}` : "Free"
+  // Several ticket types: ticket_price is the cheapest, so say "from".
+  const manyTypes = (() => {
+    try {
+      return (JSON.parse(ev.ticket_types || "[]") as unknown[]).length > 1
+    } catch {
+      return false
+    }
+  })()
+  const price = paid ? `${manyTypes ? "From " : ""}₹${ev.ticket_price.toLocaleString("en-IN")}` : "Free"
   const handle = ev.artist_instagram?.replace(/^@+/, "")
   const liveHref = `/live/${encodeURIComponent(ev.id)}`
   const status = ev.cancelled ? "Cancelled" : past ? "Played" : null
@@ -193,7 +202,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
                 {venue} <span className="block text-[#F4EFE6]/60">{city || "Venue"}</span>
               </p>
               <p className="micro leading-[1.5]">
-                Entry <span className="block text-[#F4EFE6]/60">{paid ? `${price} per person` : "Free"}</span>
+                Entry <span className="block text-[#F4EFE6]/60">{paid ? (manyTypes ? price : `${price} per person`) : "Free"}</span>
               </p>
             </div>
 

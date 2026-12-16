@@ -3,6 +3,7 @@ import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
 import { FEE_STATUSES, paidOn, paymentGigs, paymentSummary } from "./payments"
 import { payoutBreakdown } from "./invoices"
+import { cleanTicketTypes } from "./tickets"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
 import { payoutComplete } from "./payout-details"
@@ -151,7 +152,7 @@ function paidToArtist(e: { id: string; gig_type: string | null; artist_fee: numb
 
 export function listEvents() {
   return all<any>(
-    `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.created_at,
+    `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.ticket_types, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
             e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
             e.outside_ticket_amount, e.outside_tickets_sold,
@@ -411,6 +412,7 @@ export interface EventInput {
   description?: unknown
   date?: unknown
   ticket_price?: unknown
+  ticket_types?: unknown
   artist_id?: unknown
   venue_id?: unknown
   location_name?: unknown
@@ -450,6 +452,13 @@ function eventFields(b: EventInput, partial: boolean) {
     const price = b.ticket_price === "" || b.ticket_price == null ? 0 : Number(b.ticket_price)
     if (!Number.isFinite(price) || price < 0 || price > 1_000_000) return bad("Enter a valid ticket price.")
     out.ticket_price = Math.round(price * 100) / 100
+  }
+  // Ticket types (tickets.ts). When there are any, the lowest of their prices is the event's ticket price.
+  if (has("ticket_types")) {
+    const t = cleanTicketTypes(b.ticket_types)
+    if (!t.ok) return bad(t.error)
+    out.ticket_types = t.json
+    if (t.json) out.ticket_price = t.lowest
   }
   if (has("description")) out.description = text(b.description)
   if (has("is_listed")) out.is_listed = b.is_listed === false || b.is_listed === 0 || b.is_listed === "0" || b.is_listed === "false" ? 0 : 1
@@ -566,7 +575,7 @@ export function deleteEvent(id: string): WriteResult {
 /** Single event with every field the edit form needs. */
 export function getEvent(id: string) {
   return get(
-    `SELECT id, title, description, date, ticket_price, artist_id, venue_id, location_name,
+    `SELECT id, title, description, date, ticket_price, ticket_types, artist_id, venue_id, location_name,
             is_listed, artist_fee, advance_paid, amount_due, amount_due_gst, fee_status, gig_type, commission_percent, commission_gst,
             outside_ticket_amount, outside_tickets_sold, swiggy_link, zomato_link FROM events WHERE id = ?`,
     id,

@@ -3,6 +3,7 @@
 import crypto from "node:crypto"
 import { all, get, run, transaction } from "./db"
 import { last10Digits } from "./format"
+import { linesSummary, parseLines } from "./tickets"
 
 export interface Guest {
   id: string
@@ -10,6 +11,8 @@ export interface Guest {
   phone: string
   email: string | null
   num_people: number
+  /** What they bought when it isn't plain Entry tickets: "2 × VIP table, 1 × Entry". */
+  tickets: string | null
   total_amount: number
   discount_amount: number
   coupon_code: string | null
@@ -24,7 +27,7 @@ export interface Guest {
 /** Bookings that can show up at the door: paid ones, and unpaid ones that might pay on the night. */
 export function listGuests(eventId: string): Guest[] {
   const rows = all<any>(
-    `SELECT b.id, b.name, b.phone, b.email, b.num_people, b.total_amount, b.discount_amount, b.payment_status,
+    `SELECT b.id, b.name, b.phone, b.email, b.num_people, b.items_json, b.total_amount, b.discount_amount, b.payment_status,
             b.door_paid_at, b.arrived_at, b.created_at, c.code AS coupon_code
        FROM audience_bookings b LEFT JOIN coupons c ON c.id = b.coupon_id
       WHERE b.event_id = ? AND b.payment_status IN ('paid', 'pending', 'failed')
@@ -43,6 +46,7 @@ export function listGuests(eventId: string): Guest[] {
     phone: r.phone,
     email: r.email,
     num_people: r.num_people,
+    tickets: ticketsLabel(r.items_json),
     total_amount: r.total_amount,
     discount_amount: r.discount_amount ?? 0,
     coupon_code: r.coupon_code,
@@ -53,6 +57,11 @@ export function listGuests(eventId: string): Guest[] {
     arrived_at: r.arrived_at,
     created_at: r.created_at,
   }))
+}
+
+const ticketsLabel = (json: string | null) => {
+  const lines = parseLines(json)
+  return lines.length && !(lines.length === 1 && lines[0].type_id === "entry") ? linesSummary(lines) : null
 }
 
 type Result = { ok: true; guest: Guest } | { ok: false; status: 400 | 404 | 409; error: string }

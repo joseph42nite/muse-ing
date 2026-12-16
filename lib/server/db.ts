@@ -562,10 +562,21 @@ const ADDED_COLUMNS = [
   "ALTER TABLE users ADD COLUMN admin_access TEXT",
   // When the artist finished or skipped the portal's guided tour. NULL: it's offered when they open the portal.
   "ALTER TABLE users ADD COLUMN tour_seen_at TEXT",
+  // Ticket types for a gig, as JSON [{ id, name, price, seats }] (lib/server/tickets.ts). NULL: one "Entry"
+  // ticket at ticket_price, which always holds the lowest price.
+  "ALTER TABLE events ADD COLUMN ticket_types TEXT",
+  // What a booking bought, as JSON [{ type_id, name, price, qty, amount }], and Cashfree's processing fee the
+  // buyer paid on top. total_amount stays the ticket money (after any coupon), so payouts never include the fee:
+  // the payment link is for total_amount + gateway_fee.
+  "ALTER TABLE audience_bookings ADD COLUMN items_json TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN gateway_fee REAL NOT NULL DEFAULT 0",
+  // The buyer's invoice number (TKT/2026-27/00001), given the first time a paid booking's invoice is opened.
+  "ALTER TABLE audience_bookings ADD COLUMN receipt_number TEXT",
+  "CREATE UNIQUE INDEX IF NOT EXISTS bookings_receipt_idx ON audience_bookings (receipt_number)",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 36
+const SCHEMA_VERSION = 37
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

@@ -47,8 +47,9 @@ export type CouponCheck =
     }
   | { ok: false; error: string }
 
-/** Whether a code gives a discount on this many tickets for this event, and how much. */
-export function checkCoupon(codeIn: unknown, eventId: string, numPeople: number): CouponCheck {
+/** Whether a code gives a discount on this many tickets for this event, and how much. `listAmount` is the
+ *  order's price before the discount (several ticket types); without it, numPeople × the ticket price. */
+export function checkCoupon(codeIn: unknown, eventId: string, numPeople: number, listAmount?: number): CouponCheck {
   const code = normalizeCode(codeIn)
   if (!code) return { ok: false, error: "Enter a coupon code." }
   const c = get<Coupon>("SELECT * FROM coupons WHERE code = ?", code)
@@ -73,7 +74,7 @@ export function checkCoupon(codeIn: unknown, eventId: string, numPeople: number)
     }
   }
 
-  const list = round2(ev.ticket_price * numPeople)
+  const list = round2(listAmount ?? ev.ticket_price * numPeople)
   const discount = round2((list * c.discount_percent) / 100)
   return { ok: true, coupon: c, seats_left: left, list_amount: list, discount_amount: discount, total: round2(list - discount) }
 }
