@@ -217,12 +217,15 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
           <div className="grid gap-6 px-5 pt-10 sm:px-8 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
             {/* Poster: the gig's own poster at its own shape; else the artist's photo; else the date on studio red */}
             {ev.poster_url ? (
-              <a href={ev.poster_url} target="_blank" rel="noreferrer" className="block self-start lg:sticky lg:top-24" aria-label="Open the poster">
-                <img
-                  src={ev.poster_url}
-                  alt={`Poster: ${ev.title}`}
-                  className="mx-auto block h-auto max-h-[85vh] w-auto max-w-full rounded-[20px] border border-[#F4EFE6]/10"
-                />
+              <a
+                href={ev.poster_url}
+                target="_blank"
+                rel="noreferrer"
+                className="relative block aspect-[4/5] self-start overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-black lg:max-h-[80vh] lg:w-full"
+                aria-label="Open the poster"
+              >
+                {/* 4:5, like the artist photo it replaces; another shape fills the frame from the centre */}
+                <img src={ev.poster_url} alt={`Poster: ${ev.title}`} className="absolute inset-0 h-full w-full object-cover" />
               </a>
             ) : (
             <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_90%_at_50%_10%,#9e0a14_0%,#6b0510_45%,#170306_100%)] lg:max-h-[80vh] lg:w-full">

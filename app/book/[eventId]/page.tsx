@@ -263,13 +263,15 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             </a>
           )}
           {event.poster_url && (
-            <a href={event.poster_url} target="_blank" rel="noreferrer" className="mt-7 block w-[72%] max-w-[340px] sm:w-[52%] lg:w-[78%]" aria-label="Open the poster">
-              {/* An upload on our own host or a link from anywhere: a plain img, at its own shape */}
-              <img
-                src={event.poster_url}
-                alt={`Poster: ${event.title}`}
-                className="block h-auto w-full rounded-[16px] border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
-              />
+            <a
+              href={event.poster_url}
+              target="_blank"
+              rel="noreferrer"
+              className="relative mt-7 block aspect-[4/5] w-[72%] max-w-[340px] overflow-hidden rounded-[16px] border border-white/10 bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:w-[52%] lg:w-[78%]"
+              aria-label="Open the poster"
+            >
+              {/* Posters are 4:5 (1080 × 1350, Instagram's portrait size); another shape fills the frame from the centre */}
+              <img src={event.poster_url} alt={`Poster: ${event.title}`} className="absolute inset-0 h-full w-full object-cover" />
             </a>
           )}
           {event.description && (

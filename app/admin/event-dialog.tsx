@@ -546,11 +546,11 @@ function PosterField({ value, onChange }: { value: string; onChange: (url: strin
     }
   }
   return (
-    <Field label="Poster" hint="Shown on the gig page and the booking page. Saved when you press Save.">
+    <Field label="Poster (4:5, e.g. 1080 × 1350)" hint="Shown at 4:5 on the gig page and the booking page; another shape is cropped from the centre. Saved when you press Save.">
       <div className="flex items-start gap-4">
         {value ? (
-          <div className="relative w-24 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black">
-            <img src={value} alt="Poster" className="block h-auto w-full" />
+          <div className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-black">
+            <img src={value} alt="Poster" className="absolute inset-0 h-full w-full object-cover" />
             <button
               type="button"
               onClick={() => onChange("")}
