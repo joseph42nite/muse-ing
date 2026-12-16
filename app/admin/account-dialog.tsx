@@ -120,6 +120,27 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
       ],
     },
     {
+      title: "On the booking page",
+      fields: [
+        {
+          key: "portfolio_photos",
+          label: "Photos of the venue",
+          type: "textarea",
+          wide: true,
+          placeholder: "https://…/stage.jpg",
+          hint: "One image link per line. Shown under the booking form of this venue's gigs.",
+        },
+        {
+          key: "portfolio_videos",
+          label: "Videos of the venue",
+          type: "textarea",
+          wide: true,
+          placeholder: "https://www.youtube.com/watch?v=…",
+          hint: "One YouTube link per line. They play on the booking page.",
+        },
+      ],
+    },
+    {
       title: "Paying invoices online",
       fields: [
         {

@@ -64,6 +64,8 @@ interface TypeRow {
   name: string
   price: string
   seats: string
+  /** People one ticket lets in ("2" for a couple). */
+  admits: string
 }
 const lowestTypePrice = (types: TypeRow[]) => {
   const prices = types.map((t) => Number(t.price)).filter((n) => n > 0)
@@ -72,7 +74,7 @@ const lowestTypePrice = (types: TypeRow[]) => {
 function typeRows(json: string | null | undefined): TypeRow[] {
   try {
     const v = JSON.parse(json || "[]")
-    return Array.isArray(v) ? v.map((t) => ({ id: t.id, name: t.name ?? "", price: num(t.price), seats: num(t.seats) })) : []
+    return Array.isArray(v) ? v.map((t) => ({ id: t.id, name: t.name ?? "", price: num(t.price), seats: num(t.seats), admits: num(t.admits ?? 1) })) : []
   } catch {
     return []
   }
@@ -318,31 +320,44 @@ export function EventDialog({
  * Several kinds of ticket for one gig (Entry, VIP table, Couple…), each with its own price and an optional
  * number on sale. The buyer picks how many of each; Cashfree's fee is added on top at checkout.
  */
+/** One-tap ticket types, the usual door split at a gig. */
+const PRESETS: { name: string; admits: string }[] = [
+  { name: "Male", admits: "1" },
+  { name: "Female", admits: "1" },
+  { name: "Couple", admits: "2" },
+]
+
 function TicketTypes({ types, onChange, singlePrice }: { types: TypeRow[]; onChange: (t: TypeRow[]) => void; singlePrice: string }) {
   const edit = (i: number, k: keyof TypeRow) => (e: { target: { value: string } }) =>
     onChange(types.map((t, j) => (j === i ? { ...t, [k]: e.target.value } : t)))
+  const blankRow = (name = "", admits = "1"): TypeRow => ({ name, price: "", seats: "", admits })
   const add = () =>
     onChange(
       types.length
-        ? [...types, { name: "", price: "", seats: "" }]
+        ? [...types, blankRow()]
         : // Start from the single price, so nothing changes until the admin adds a second type.
-          [{ name: "Entry", price: Number(singlePrice) > 0 ? singlePrice : "", seats: "" }, { name: "", price: "", seats: "" }],
+          [{ ...blankRow("Entry"), price: Number(singlePrice) > 0 ? singlePrice : "" }, blankRow()],
     )
+  const has = (name: string) => types.some((t) => t.name.trim().toLowerCase() === name.toLowerCase())
+  const addPreset = (p: (typeof PRESETS)[number]) => onChange([...types, blankRow(p.name, p.admits)])
+  const cols = "grid grid-cols-[minmax(0,1fr)_76px_56px_68px_28px] gap-2"
   return (
     <div className="space-y-3">
       {types.length > 0 && (
         <>
           <p className="micro text-[#F4EFE6]/55">Ticket types</p>
-          <div className="grid grid-cols-[minmax(0,1fr)_88px_88px_28px] gap-2 text-[11px] text-[#F4EFE6]/45">
+          <div className={`${cols} text-[11px] text-[#F4EFE6]/45`}>
             <span>Name</span>
             <span>Price (₹)</span>
+            <span>People</span>
             <span>On sale</span>
             <span />
           </div>
           {types.map((t, i) => (
-            <div key={t.id ?? `new-${i}`} className="grid grid-cols-[minmax(0,1fr)_88px_88px_28px] items-center gap-2">
+            <div key={t.id ?? `new-${i}`} className={`${cols} items-center`}>
               <input className="admin-field mt-0!" value={t.name} onChange={edit(i, "name")} placeholder="VIP table" aria-label="Ticket name" required />
               <input type="number" min="1" step="1" className="admin-field mt-0!" value={t.price} onChange={edit(i, "price")} aria-label="Price" required />
+              <input type="number" min="1" max="20" step="1" className="admin-field mt-0!" value={t.admits} onChange={edit(i, "admits")} aria-label="People one ticket lets in" />
               <input type="number" min="1" step="1" className="admin-field mt-0!" value={t.seats} onChange={edit(i, "seats")} placeholder="Any" aria-label="How many on sale" />
               <button
                 type="button"
@@ -355,14 +370,26 @@ function TicketTypes({ types, onChange, singlePrice }: { types: TypeRow[]; onCha
             </div>
           ))}
           <p className="text-[11px] text-[#F4EFE6]/40">
-            Leave “On sale” empty for no limit. Buyers pick how many of each, and Cashfree&apos;s processing fee is added on top at checkout
-            (Settings). Remove them all to go back to one price.
+            People: how many one ticket lets in (2 for a couple). Leave “On sale” empty for no limit. Buyers pick how many of each, and
+            Cashfree&apos;s processing fee is added on top at checkout (Settings). Remove them all to go back to one price.
           </p>
         </>
       )}
-      <button type="button" onClick={add} className="micro flex items-center gap-1.5 text-[#F4EFE6]/70 hover:text-white">
-        <Plus className="h-3.5 w-3.5" /> {types.length ? "Add another ticket type" : "Add ticket types (VIP, couple, table…)"}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {PRESETS.filter((p) => !has(p.name)).map((p) => (
+          <button
+            key={p.name}
+            type="button"
+            onClick={() => addPreset(p)}
+            className="micro flex items-center gap-1 rounded-full border border-white/15 px-3 py-1.5 text-[#F4EFE6]/80 hover:border-white/40 hover:text-white"
+          >
+            <Plus className="h-3 w-3" /> {p.name}
+          </button>
+        ))}
+        <button type="button" onClick={add} className="micro flex items-center gap-1.5 px-1 text-[#F4EFE6]/70 hover:text-white">
+          <Plus className="h-3.5 w-3.5" /> {types.length ? "Another type" : "Other ticket types (VIP, table…)"}
+        </button>
+      </div>
     </div>
   )
 }

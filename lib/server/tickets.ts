@@ -18,6 +18,8 @@ export interface TicketType {
   price: number
   /** How many of this type can be sold in all. null: no limit. */
   seats: number | null
+  /** People one ticket lets in (a Couple ticket: 2). Missing means 1. */
+  admits?: number
   description?: string | null
 }
 
@@ -27,6 +29,8 @@ export interface OrderLine {
   price: number
   qty: number
   amount: number
+  /** People per ticket; missing means 1. */
+  admits?: number
 }
 
 const ENTRY_ID = "entry"
@@ -110,13 +114,15 @@ export function priceOrder(
       if (left === 0) return { ok: false, error: `${t.name} is sold out.` }
       if (qty > left) return { ok: false, error: `Only ${left} ${t.name} ${left === 1 ? "ticket is" : "tickets are"} left.` }
     }
-    lines.push({ type_id: t.id, name: t.name, price: t.price, qty, amount: round2(t.price * qty) })
+    const admits = t.admits && t.admits > 1 ? t.admits : undefined
+    lines.push({ type_id: t.id, name: t.name, price: t.price, qty, amount: round2(t.price * qty), ...(admits ? { admits } : {}) })
   }
   const unknown = Object.keys(quantities ?? {}).find((k) => Number(quantities[k]) > 0 && !types.some((t) => t.id === k))
   if (unknown) return { ok: false, error: "One of those ticket types is no longer on sale. Reload the page and pick again." }
-  const num = lines.reduce((s, l) => s + l.qty, 0)
+  // People, not tickets: a Couple ticket lets two in. That's what the door list counts.
+  const num = lines.reduce((s, l) => s + l.qty * (l.admits ?? 1), 0)
   if (num < 1) return { ok: false, error: "Choose at least one ticket." }
-  if (num > MAX_TICKETS_PER_ORDER) return { ok: false, error: `You can book up to ${MAX_TICKETS_PER_ORDER} tickets at a time.` }
+  if (num > MAX_TICKETS_PER_ORDER) return { ok: false, error: `You can book for up to ${MAX_TICKETS_PER_ORDER} people at a time.` }
   return { ok: true, lines, num_people: num, list_amount: round2(lines.reduce((s, l) => s + l.amount, 0)) }
 }
 
@@ -158,10 +164,22 @@ export function cleanTicketTypes(input: unknown): { ok: true; json: string | nul
       seats = Number(r.seats)
       if (!Number.isInteger(seats) || seats < 1 || seats > 100000) return { ok: false, error: `Enter how many ${name} tickets there are as a whole number, or leave it empty.` }
     }
+    let admits = 1
+    if (r.admits !== undefined && r.admits !== null && String(r.admits).trim() !== "") {
+      admits = Number(r.admits)
+      if (!Number.isInteger(admits) || admits < 1 || admits > 20) return { ok: false, error: `Enter how many people one ${name} ticket lets in (1 to 20).` }
+    }
     const keep = typeof r.id === "string" && /^[a-z0-9-]{1,40}$/.test(r.id) && !used.has(r.id) ? r.id : null
     if (keep) used.add(keep)
     const description = String(r.description ?? "").trim().slice(0, 140) || null
-    out.push({ id: keep ?? slugId(name, used), name, price: round2(price), seats, ...(description ? { description } : {}) })
+    out.push({
+      id: keep ?? slugId(name, used),
+      name,
+      price: round2(price),
+      seats,
+      ...(admits > 1 ? { admits } : {}),
+      ...(description ? { description } : {}),
+    })
   }
   if (!out.length) return { ok: true, json: null, lowest: 0 }
   return { ok: true, json: JSON.stringify(out), lowest: Math.min(...out.map((t) => t.price)) }

@@ -3,15 +3,18 @@
 import Link from "next/link"
 import { use, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowLeft, ArrowRight, Lock, Minus, Plus } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight, Lock, MapPin, Minus, Plus } from "lucide-react"
 import { Button, buttonClass } from "@/components/button"
 import { gatewayFeeFor } from "@/lib/ticket-fee"
+import { PhotoCarousel, YouTubeCarousel } from "@/components/media-carousel"
 
 interface TicketType {
   id: string
   name: string
   price: number
   description?: string | null
+  /** People one ticket lets in (a couple: 2). Missing means 1. */
+  admits?: number
   /** How many are left; null: no limit. */
   left: number | null
 }
@@ -25,8 +28,26 @@ interface EventSummary {
   ticket_types: TicketType[]
   gateway_fee_percent: number
   venue_name: string | null
+  venue_address: string | null
   location_name: string | null
   artist_name: string | null
+  /** The artist's past shows on YouTube (null when the artist has no public page). */
+  artist_media: { slug: string | null; videos: { id: string; url: string }[] } | null
+  venue_media: { photos: string[]; videos: { id: string; url: string }[] }
+}
+
+/**
+ * The venue's short name and its address, each once: "Happy Brew Bar & Kitchen" and "5th Block, Koramangala,
+ * Bengaluru". location_name is often the whole address with the name in front ("Name, street…" or "Name • City").
+ */
+function place(e: Pick<EventSummary, "venue_name" | "venue_address" | "location_name">) {
+  const loc = (e.location_name ?? "").replace(/\s*•\s*/g, ", ").trim()
+  const [first, ...rest] = loc.split(",").map((s) => s.trim()).filter(Boolean)
+  const name = e.venue_name?.trim() || first || "Venue to be announced"
+  let address = e.venue_address?.trim() || (first && name.toLowerCase().startsWith(first.toLowerCase()) ? rest.join(", ") : loc)
+  // Don't repeat the name inside the address.
+  if (address.toLowerCase().startsWith(name.toLowerCase())) address = address.slice(name.length).replace(/^[\s,•-]+/, "")
+  return { name, address }
 }
 
 const MAX_PEOPLE = 20
@@ -103,7 +124,9 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
 
   const types = event?.ticket_types ?? []
   const lines = types.filter((t) => (qty[t.id] ?? 0) > 0).map((t) => ({ ...t, qty: qty[t.id], amount: t.price * qty[t.id] }))
-  const numPeople = lines.reduce((n, l) => n + l.qty, 0)
+  // People, not tickets: a couple ticket lets two in.
+  const numPeople = lines.reduce((n, l) => n + l.qty * (l.admits ?? 1), 0)
+  const numTickets = lines.reduce((n, l) => n + l.qty, 0)
   const listTotal = Math.round(lines.reduce((n, l) => n + l.amount, 0) * 100) / 100
   const ticketsTotal = coupon ? coupon.total : listTotal
   // Cashfree's fee, worked out exactly as the server will (lib/ticket-fee.ts).
@@ -186,13 +209,12 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const when = new Date(event.date)
   const valid = !isNaN(when.getTime())
   const fmt = (o: Intl.DateTimeFormatOptions) => when.toLocaleString("en-IN", { timeZone: IST, ...o })
-  const [venue, city] = (event.location_name || event.venue_name || "Venue to be announced").split("•").map((s) => s.trim())
+  const { name: venue, address } = place(event)
   const headline = event.artist_name?.trim() || event.title
   const showTitle = !!event.artist_name && !event.title.toLowerCase().startsWith(event.artist_name.trim().toLowerCase())
   const facts = [
     { k: valid ? fmt({ weekday: "long" }) : "Date", v: valid ? fmt({ day: "numeric", month: "long", year: "numeric" }) : "To be announced" },
     { k: "Starts", v: valid ? `${fmt({ hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()} IST` : "To be announced" },
-    { k: venue, v: city || "Venue" },
     {
       k: "Entry",
       v: types.length > 1 ? `From ${rupees(Math.min(...types.map((t) => t.price)))}` : `${rupees(event.ticket_price)} per person`,
@@ -214,20 +236,30 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
           >
             {headline}
           </h1>
-          <p
-            className="title-x mt-3 text-[#0b0a0e]! leading-[1.2]! tracking-[0.18em]! [text-shadow:none]! [hyphens:none]"
-            style={{ fontSize: "clamp(14px, 3vw, 24px)" }}
-          >
+          <p className="title-x mt-4 text-[#F4EFE6] leading-[1.2]! tracking-[0.14em]! [hyphens:none]" style={{ fontSize: "clamp(13px, 2.2vw, 18px)" }}>
             Live at {venue}
           </p>
           <div className="mt-8 h-px w-full bg-[#F4EFE6]/70" />
-          <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:mt-4 sm:grid-cols-4 lg:grid-cols-2">
+          <div className="mt-3 grid grid-cols-3 gap-x-6 gap-y-3 sm:mt-4">
             {facts.map((f) => (
               <p key={f.k} className="micro leading-[1.5]">
                 {f.k} <span className="block text-[#F4EFE6]/60">{f.v}</span>
               </p>
             ))}
           </div>
+          {address && (
+            <a
+              href={`/events/${encodeURIComponent(event.id)}/directions`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 flex max-w-lg items-start gap-2 text-[13px] leading-snug text-[#F4EFE6]/65 hover:text-[#F4EFE6]"
+            >
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                {address} <span className="underline underline-offset-2">Map</span>
+              </span>
+            </a>
+          )}
           {event.description && (
             <p className="mt-8 max-w-lg whitespace-pre-line text-[14px] leading-relaxed text-[#F4EFE6]/70 max-lg:hidden">
               {event.description}
@@ -270,13 +302,14 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             {types.map((t) => {
               const n = qty[t.id] ?? 0
               const soldOut = t.left === 0
-              const max = Math.min(t.left ?? MAX_PEOPLE, MAX_PEOPLE - (numPeople - n))
+              const per = t.admits ?? 1
+              const max = Math.min(t.left ?? MAX_PEOPLE, Math.floor((MAX_PEOPLE - (numPeople - n * per)) / per))
               return (
                 <div key={t.id} className="flex items-center justify-between gap-4 py-3">
                   <div className="min-w-0">
                     <p className="text-[15px] text-[#F4EFE6]">{t.name}</p>
                     <p className="mt-0.5 text-[13px] text-[#F4EFE6]/60">
-                      {rupees(t.price)} each
+                      {rupees(t.price)} {t.admits && t.admits > 1 ? `· lets ${t.admits} in` : "each"}
                       {soldOut ? " · sold out" : t.left != null && t.left <= 10 ? ` · ${t.left} left` : ""}
                     </p>
                     {t.description && <p className="mt-0.5 text-[12px] text-[#F4EFE6]/45">{t.description}</p>}
@@ -386,7 +419,8 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
           </dl>
           <div className="mt-4 flex items-end justify-between gap-4">
             <p className="micro text-[#F4EFE6]/55">
-              Total · {numPeople} {numPeople === 1 ? "ticket" : "tickets"}
+              Total · {numTickets} {numTickets === 1 ? "ticket" : "tickets"}
+              {numPeople !== numTickets && ` · ${numPeople} people`}
             </p>
             <p className="text-right">
               <span className="title-x text-[36px] sm:text-[44px]">{rupees(total)}</span>
@@ -408,6 +442,48 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             <Link href="/refunds" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Refund Policy</Link>.
           </p>
         </form>
+      </div>
+
+      {/* Under the form: what sells the night. The artist's past shows, then the venue. */}
+      <div className="relative z-10 space-y-14 px-5 pb-24 sm:px-8">
+        {event.artist_media && event.artist_media.videos.length > 0 && (
+          <section aria-labelledby="past-shows">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="micro text-[#F4EFE6]/55">Watch before you book</p>
+                <h2 id="past-shows" className="title-x mt-2 text-[28px] sm:text-[36px]">
+                  {event.artist_name} live
+                </h2>
+              </div>
+              {event.artist_media.slug && (
+                <Link href={`/artists/${event.artist_media.slug}`} className="pill-dark micro shrink-0">
+                  Artist page <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
+            <div className="mt-6">
+              <YouTubeCarousel videos={event.artist_media.videos} label={`${event.artist_name} past shows`} />
+            </div>
+          </section>
+        )}
+        {(event.venue_media.photos.length > 0 || event.venue_media.videos.length > 0) && (
+          <section aria-labelledby="the-venue">
+            <p className="micro text-[#F4EFE6]/55">The venue</p>
+            <h2 id="the-venue" className="title-x mt-2 text-[28px] sm:text-[36px]">
+              {venue}
+            </h2>
+            {event.venue_media.photos.length > 0 && (
+              <div className="mt-6">
+                <PhotoCarousel photos={event.venue_media.photos} label={`${venue} photo`} />
+              </div>
+            )}
+            {event.venue_media.videos.length > 0 && (
+              <div className="mt-6">
+                <YouTubeCarousel videos={event.venue_media.videos} label={`${venue} videos`} />
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </Shell>
   )

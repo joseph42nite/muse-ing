@@ -153,4 +153,43 @@ describe("ticket types", () => {
     )
     expect((await res.json()).amount).toBe(r2(600 + tickets.gatewayFeeOn(600)))
   })
+
+  it("count a couple ticket as two people at the door", async () => {
+    const g = gig()
+    expect(admin.updateEvent(g.id, { ticket_types: [{ name: "Couple", price: 800, admits: "0" }] })).toMatchObject({ ok: false })
+    admin.updateEvent(g.id, {
+      ticket_types: [
+        { name: "Male", price: 500 },
+        { name: "Female", price: 300 },
+        { name: "Couple", price: 700, admits: "2" },
+      ],
+    })
+    const body = await (await book(g.id, { male: 1, couple: 2 })).json()
+    expect(body.num_people).toBe(5)
+    expect(get<any>("SELECT num_people, total_amount FROM audience_bookings WHERE id = ?", body.booking_id)).toMatchObject({
+      num_people: 5,
+      total_amount: 1900,
+    })
+    // Up to 20 people an order: 10 couples is the most.
+    expect((await book(g.id, { couple: 11 })).status).toBe(400)
+  })
+
+  it("send the booking page the artist's YouTube shows and the venue's photos and videos", async () => {
+    const g = get<{ id: string; artist_id: string; venue_id: string }>("SELECT id, artist_id, venue_id FROM events WHERE id = ?", gig().id)!
+    run(
+      "UPDATE users SET portfolio_videos = ?, site_listed = 1 WHERE id = ?",
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.instagram.com/reel/ABC/\nhttps://youtu.be/9bZkp7q19f0",
+      g.artist_id,
+    )
+    if (g.venue_id) {
+      run("UPDATE users SET portfolio_photos = ?, portfolio_videos = ? WHERE id = ?", "https://x.example/a.jpg\nnot a link", "https://youtu.be/9bZkp7q19f0", g.venue_id)
+    }
+    const body = await (await eventRoute.GET(new Request("http://x"), { params: Promise.resolve({ eventId: g.id }) })).json()
+    expect(body.artist_media.videos.map((v: any) => v.id)).toEqual(["dQw4w9WgXcQ", "9bZkp7q19f0"])
+    if (g.venue_id) expect(body.venue_media).toEqual({ photos: ["https://x.example/a.jpg"], videos: [{ url: "https://youtu.be/9bZkp7q19f0", id: "9bZkp7q19f0" }] })
+    // A hidden artist has no public page, so no videos either.
+    run("UPDATE users SET site_listed = 0 WHERE id = ?", g.artist_id)
+    expect((await (await eventRoute.GET(new Request("http://x"), { params: Promise.resolve({ eventId: g.id }) })).json()).artist_media).toBeNull()
+    run("UPDATE users SET site_listed = 1 WHERE id = ?", g.artist_id)
+  })
 })

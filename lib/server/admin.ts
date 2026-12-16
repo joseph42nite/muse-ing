@@ -634,6 +634,9 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     poc_name: ["text", 120],
     poc_phone: ["text", 30],
     social_links: ["text", 500],
+    // Shown on the booking page of its gigs, under the artist's videos: one URL per line.
+    portfolio_videos: ["text", 3000],
+    portfolio_photos: ["text", 3000],
     // Portal subscription (lib/server/subscriptions.ts): price per period before GST, 0 = free.
     subscription_amount: ["num"],
     // Our fee when this venue pays an artist's invoice online (percent, GST included); empty or 0 = none.
