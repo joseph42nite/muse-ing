@@ -1543,6 +1543,18 @@ export default function ArtistDashboardPage() {
     { label: "Played", value: `${played}/${played + queue.filter((s: any) => s.status !== "played").length}` },
     { label: "Requests waiting", value: String(waitingRequests.length), alert: waitingRequests.length > 0 },
     { label: "Upvotes", value: String(activeGig?.total_upvotes || 0) },
+    // Ticketed gigs: how many people have booked (and, on the night, how many are in).
+    ...(activeGig && (Number(activeGig.ticket_price) > 0 || Number(activeGig.booked_people) > 0)
+      ? [
+          {
+            label: Number(activeGig.arrived_people) > 0 ? "Booked / in" : "Booked",
+            value:
+              Number(activeGig.arrived_people) > 0
+                ? `${activeGig.booked_people} / ${activeGig.arrived_people}`
+                : `${activeGig.booked_people} ${Number(activeGig.booked_people) === 1 ? "person" : "people"}`,
+          },
+        ]
+      : []),
     {
       label: earningsSummary.pendingCount ? "To confirm" : "Earned tonight",
       value: earningsSummary.pendingCount ? rupees(earningsSummary.pendingAmount) : rupees(tonightEarned),
@@ -1577,7 +1589,7 @@ export default function ArtistDashboardPage() {
 
       {paymentsToConfirm}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className={cn("grid grid-cols-2 gap-3", stats.length > 4 ? "md:grid-cols-5" : "md:grid-cols-4")}>
         {stats.map((s) => {
           const inner = (
             <>
@@ -1664,7 +1676,8 @@ export default function ArtistDashboardPage() {
                     )}
                   </div>
                   <span className="text-[14px] text-[#F4EFE6]/78">
-                    ♥ {g.total_upvotes} · {g.dedications_count} dedications · {rupees(Number(g.tips_amount) + Number(g.dedications_amount))}
+                    {(Number(g.ticket_price) > 0 || Number(g.booked_people) > 0) && `${g.booked_people} booked · `}♥ {g.total_upvotes} · {g.dedications_count} dedications ·{" "}
+                    {rupees(Number(g.tips_amount) + Number(g.dedications_amount))}
                   </span>
                   <DirectionsLink gig={g} />
                   {current ? (

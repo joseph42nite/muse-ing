@@ -137,4 +137,21 @@ describe("without an encryption key in production", () => {
       env.NODE_ENV = before
     }
   })
+
+  it("shows the artist how many people booked each gig and how many are in", async () => {
+    const id = artist()
+    await createSession(id)
+    const ev = uid()
+    run("INSERT INTO events (id, title, date, ticket_price, artist_id) VALUES (?, 'Ticketed night', ?, 199, ?)", ev, new Date().toISOString(), id)
+    const book = (people: number, status: string, extra = "") =>
+      run(
+        `INSERT INTO audience_bookings (id, event_id, name, phone, num_people, total_amount, payment_status${extra ? ", arrived_at" : ""}) VALUES (?, ?, 'G', '9876543210', ?, 199, ?${extra ? ", ?" : ""})`,
+        ...[uid(), ev, people, status, ...(extra ? [extra] : [])],
+      )
+    book(2, "paid", new Date().toISOString())
+    book(3, "paid")
+    book(4, "pending") // not paid: not counted
+    const gig = (await (await dashboard.GET(new Request("http://x/api/artist/dashboard"))).json()).gigs.find((g: any) => g.id === ev)
+    expect(gig).toMatchObject({ booked_people: 5, arrived_people: 2 })
+  })
 })

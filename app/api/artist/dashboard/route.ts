@@ -90,7 +90,10 @@ export async function GET(req: Request) {
             COALESCE((SELECT COUNT(*) FROM song_requests WHERE event_id = e.id AND (dedication_payment_status = 'paid' OR wants_dedication = 1)), 0) AS dedications_count,
             COALESCE((SELECT COUNT(*) FROM artist_transactions WHERE event_id = e.id AND type = 'tip' AND status = 'paid'), 0) AS tips_count,
             COALESCE((SELECT SUM(amount - platform_fee) FROM artist_transactions WHERE event_id = e.id AND artist_id = e.artist_id AND type = 'tip' AND status = 'paid'), 0) AS tips_amount,
-            COALESCE((SELECT SUM(amount - platform_fee) FROM artist_transactions WHERE event_id = e.id AND artist_id = e.artist_id AND type = 'dedication' AND status = 'paid'), 0) AS dedications_amount
+            COALESCE((SELECT SUM(amount - platform_fee) FROM artist_transactions WHERE event_id = e.id AND artist_id = e.artist_id AND type = 'dedication' AND status = 'paid'), 0) AS dedications_amount,
+            -- Ticket bookings (people, not orders), counted as the venue's door list does: paid online or at the door.
+            COALESCE((SELECT SUM(num_people) FROM audience_bookings WHERE event_id = e.id AND (payment_status = 'paid' OR door_paid_at IS NOT NULL)), 0) AS booked_people,
+            COALESCE((SELECT SUM(num_people) FROM audience_bookings WHERE event_id = e.id AND arrived_at IS NOT NULL), 0) AS arrived_people
        FROM events e
        LEFT JOIN users v ON v.id = e.venue_id
       WHERE (? = 'admin' OR e.artist_id = ?)
