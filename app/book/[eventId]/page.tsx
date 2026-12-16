@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { ArrowLeft, ArrowRight, ArrowUpRight, Lock, MapPin, Minus, Plus } from "lucide-react"
 import { Button, buttonClass } from "@/components/button"
 import { gatewayFeeFor } from "@/lib/ticket-fee"
+import { gigHeadline } from "@/lib/gig-headline"
 import { PhotoCarousel, YouTubeCarousel } from "@/components/media-carousel"
 
 interface TicketType {
@@ -212,7 +213,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const valid = !isNaN(when.getTime())
   const fmt = (o: Intl.DateTimeFormatOptions) => when.toLocaleString("en-IN", { timeZone: IST, ...o })
   const { name: venue, address } = place(event)
-  const headline = event.artist_name?.trim() || event.title
+  const headline = gigHeadline(event.artist_name, event.title, venue)
   const showTitle = !!event.artist_name && !event.title.toLowerCase().startsWith(event.artist_name.trim().toLowerCase())
   const facts = [
     { k: valid ? fmt({ weekday: "long" }) : "Date", v: valid ? fmt({ day: "numeric", month: "long", year: "numeric" }) : "To be announced" },

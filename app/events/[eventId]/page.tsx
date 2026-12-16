@@ -6,6 +6,7 @@ import { get } from "@/lib/server/db"
 import { directionsUrl } from "@/lib/server/directions"
 import Footer from "@/components/monkey/footer"
 import { buttonClass } from "@/components/button"
+import { gigHeadline } from "@/lib/gig-headline"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -94,8 +95,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
   // Through our own route, so each tap is counted before it opens the map.
   const directionsHref = directionsUrl(ev.id) ? `/events/${encodeURIComponent(ev.id)}/directions` : null
 
-  // The artist's name is the headline; the gig's own title shows above it only when it says more.
-  const headline = ev.artist_name?.trim() || ev.title
+  // The artist's name is the headline (else the title, without a "Live at <venue>" the line below says);
+  // the gig's own title shows above it only when it says more.
+  const headline = gigHeadline(ev.artist_name, ev.title, venue)
   const showTitle = !!ev.artist_name && !ev.title.toLowerCase().startsWith(ev.artist_name.trim().toLowerCase())
 
   const cta = ev.cancelled ? (
@@ -185,9 +187,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
             >
               {headline}
             </h1>
-            {/* Under the name, in ink and kept small like the landing's LIVE MUSIC */}
+            {/* Under the name, kept small like the landing's LIVE MUSIC */}
             <p
-              className="title-x rise-late mt-3 text-[#0b0a0e]! leading-[1.2]! tracking-[0.18em]! [text-shadow:none]! [hyphens:none]"
+              className="title-x rise-late mt-4 text-[#F4EFE6]! leading-[1.2]! tracking-[0.14em]! [hyphens:none]"
               style={{ fontSize: "clamp(14px, 3.6vw, 30px)" }}
             >
               Live at {venue}
