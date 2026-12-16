@@ -7,6 +7,7 @@ import { directionsUrl } from "@/lib/server/directions"
 import Footer from "@/components/monkey/footer"
 import { buttonClass } from "@/components/button"
 import { gigHeadline } from "@/lib/gig-headline"
+import { gigShareMetadata } from "@/lib/server/gig-share"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -46,14 +47,8 @@ export async function generateMetadata({ params }: { params: Promise<{ eventId: 
   const { eventId } = await params
   const ev = load(eventId)
   if (!ev) return { title: "Event not found | Muse-ing" }
-  return {
-    title: `${ev.title} | Muse-ing`,
-    description:
-      ev.description ??
-      `Live at ${ev.location_name ?? "a Muse-ing venue"}. ${ev.ticket_price > 0 ? "Book your table." : "Free entry: walk in and shape the setlist."}`,
-    // The poster is the picture when the gig is shared on WhatsApp or Instagram.
-    ...(ev.poster_url ? { openGraph: { images: [ev.poster_url] } } : {}),
-  }
+  // Shared on WhatsApp or Instagram, the link shows the gig's name and poster (lib/server/gig-share.ts).
+  return gigShareMetadata(eventId, `/events/${eventId}`, ev.ticket_price > 0 ? "Book your table" : "Free entry: walk in and shape the setlist")
 }
 
 const IST = "Asia/Kolkata"
