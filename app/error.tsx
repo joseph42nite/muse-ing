@@ -45,7 +45,7 @@ export default function ErrorBoundary({
         <p className="micro mt-5 text-[#F4EFE6]/70">Something unexpected happened</p>
         <h1 className="title-x mt-3 text-[clamp(84px,24vw,260px)] leading-[0.8]">Static</h1>
         <p
-          className="title-x mt-4 text-[#0b0a0e]! leading-[1.2]! tracking-[0.18em]! [text-shadow:none]!"
+          className="title-x mt-4 text-[#F4EFE6]! leading-[1.2]! tracking-[0.18em]!"
           style={{ fontSize: "clamp(14px, 3.6vw, 30px)" }}
         >
           We lost the signal

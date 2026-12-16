@@ -35,7 +35,7 @@ export default function NotFound() {
         <p className="micro mt-5 text-[#F4EFE6]/70">Page not found</p>
         <h1 className="title-x mt-3 text-[clamp(120px,34vw,360px)] leading-[0.8]">404</h1>
         <p
-          className="title-x mt-4 text-[#0b0a0e]! leading-[1.2]! tracking-[0.18em]! [text-shadow:none]!"
+          className="title-x mt-4 text-[#F4EFE6]! leading-[1.2]! tracking-[0.18em]!"
           style={{ fontSize: "clamp(14px, 3.6vw, 30px)" }}
         >
           Off the setlist

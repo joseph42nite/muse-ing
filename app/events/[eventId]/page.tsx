@@ -253,7 +253,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
                     <p className="title-x text-[clamp(96px,22vw,240px)] leading-[0.8] lg:text-[clamp(96px,14vw,240px)]">
                       {valid ? fmt(when, { day: "2-digit" }) : "—"}
                     </p>
-                    <p className="title-x mt-2 text-[clamp(36px,8vw,84px)] leading-[0.9] text-[#0b0a0e]! [text-shadow:none]! lg:text-[clamp(36px,5vw,84px)]">
+                    <p className="title-x mt-2 text-[clamp(36px,8vw,84px)] leading-[0.9] text-[#F4EFE6]! lg:text-[clamp(36px,5vw,84px)]">
                       {valid ? fmt(when, { month: "short" }) : "Soon"}
                     </p>
                   </div>
