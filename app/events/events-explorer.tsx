@@ -17,6 +17,8 @@ export interface ExplorerEvent {
   ticket_price: number
   artist_name: string | null
   artist_avatar: string | null
+  /** The gig's own poster, when the admin added one: the card's picture. */
+  poster_url?: string | null
 }
 
 interface SearchResponse {
@@ -62,7 +64,7 @@ const PAGE_SIZE = 12
 function coverFor(ev: ExplorerEvent) {
   let h = 0
   for (const ch of ev.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return ev.artist_avatar || COVERS[h % COVERS.length]
+  return ev.poster_url || ev.artist_avatar || COVERS[h % COVERS.length]
 }
 
 function formatDate(iso: string) {
@@ -267,12 +269,16 @@ export default function EventsExplorer() {
             return (
               <li key={ev.id} className="min-w-0">
                 <article className="group relative flex h-full flex-col overflow-hidden rounded-md border border-white/10 bg-[#0b0a0e]/80 transition hover:border-white/50">
-                  <Link href={`/events/${ev.id}`} className="relative block aspect-[16/9] overflow-hidden bg-[#121110] sm:aspect-[4/3]">
+                  <Link href={`/events/${ev.id}`} className="relative block aspect-[4/5] overflow-hidden bg-[#121110]">
                     <img
                       src={coverFor(ev)}
                       alt=""
                       loading="lazy"
-                      className="h-full w-full object-cover opacity-75 grayscale-[0.6] transition duration-700 ease-out group-hover:scale-105 group-hover:opacity-90 group-hover:grayscale-0"
+                      // A poster is shown as it is; stock and artist photos are dimmed to sit behind the text.
+                      className={
+                        "h-full w-full object-cover transition duration-700 ease-out group-hover:scale-105 " +
+                        (ev.poster_url ? "" : "opacity-75 grayscale-[0.6] group-hover:opacity-90 group-hover:grayscale-0")
+                      }
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0b0a0e] via-[#0b0a0e]/20 to-transparent" />
                     <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 to-transparent" />

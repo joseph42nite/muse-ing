@@ -268,7 +268,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
               href={event.poster_url}
               target="_blank"
               rel="noreferrer"
-              className="relative mt-7 block aspect-[4/5] w-[72%] max-w-[340px] overflow-hidden rounded-[16px] border border-white/10 bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:w-[52%] lg:w-[78%]"
+              className="relative mx-auto mt-7 block aspect-[4/5] w-full max-w-[420px] overflow-hidden lg:mx-0 lg:max-w-[340px] rounded-[16px] border border-white/10 bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:w-[60%] lg:w-[78%]"
               aria-label="Open the poster"
             >
               {/* Posters are 4:5 (1080 × 1350, Instagram's portrait size); another shape fills the frame from the centre */}

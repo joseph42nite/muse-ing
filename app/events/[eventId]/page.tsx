@@ -187,7 +187,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
               className="title-x rise-late mt-4 text-[#F4EFE6]! leading-[1.2]! tracking-[0.14em]! [hyphens:none]"
               style={{ fontSize: "clamp(14px, 3.6vw, 30px)" }}
             >
-              Live at {venue}
+              Live at {venue.split(",")[0].trim()}
             </p>
 
             <div className="mt-8 h-px w-full bg-[#F4EFE6]/70" />
@@ -218,14 +218,15 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
                 href={ev.poster_url}
                 target="_blank"
                 rel="noreferrer"
-                className="relative block aspect-[4/5] self-start overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-black lg:max-h-[80vh] lg:w-full"
+                className="relative block aspect-[4/5] w-full self-start overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-black lg:max-w-[64vh]"
                 aria-label="Open the poster"
               >
-                {/* 4:5, like the artist photo it replaces; another shape fills the frame from the centre */}
+                {/* 4:5, like the artist photo it replaces; another shape fills the frame from the centre. On wide screens
+                    the width is capped at 64vh so the whole poster fits in 80vh without cropping. */}
                 <img src={ev.poster_url} alt={`Poster: ${ev.title}`} className="absolute inset-0 h-full w-full object-cover" />
               </a>
             ) : (
-            <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_90%_at_50%_10%,#9e0a14_0%,#6b0510_45%,#170306_100%)] lg:max-h-[80vh] lg:w-full">
+            <div className="relative aspect-[4/5] w-full self-start overflow-hidden rounded-[20px] border border-[#F4EFE6]/10 bg-[radial-gradient(120%_90%_at_50%_10%,#9e0a14_0%,#6b0510_45%,#170306_100%)] lg:max-w-[64vh]">
               {ev.artist_avatar ? (
                 <>
                   {/* Artist photos come from anywhere, so a plain img rather than next/image. */}

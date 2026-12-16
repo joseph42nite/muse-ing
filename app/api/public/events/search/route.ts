@@ -83,7 +83,7 @@ export async function GET(req: Request) {
   const total = get<{ n: number }>(`SELECT COUNT(*) AS n ${from_} ${whereSql}`, ...params)?.n ?? 0
   const events = all(
     `SELECT e.id, e.title, e.description, e.date, e.event_date_only, e.location_name, e.location_slug,
-            e.ticket_price, e.artist_id, u.name AS artist_name, u.avatar_url AS artist_avatar
+            e.ticket_price, e.artist_id, e.poster_url, u.name AS artist_name, u.avatar_url AS artist_avatar
        ${from_} ${whereSql}
       ORDER BY ${sort}
       LIMIT ? OFFSET ?`,
