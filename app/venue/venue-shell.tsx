@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { Fragment, useState } from "react"
-import { CalendarDays, FileText, LayoutDashboard, Receipt } from "lucide-react"
+import { CalendarDays, FileText, Images, LayoutDashboard, Receipt } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 import { VenueTour } from "./tour"
 
@@ -32,6 +32,7 @@ export default function VenueShell({
     { href: "/venue", label: "Overview", icon: LayoutDashboard },
     { href: "/venue/gigs", label: "Gigs & guests", icon: CalendarDays },
     { href: "/venue/invoices", label: "Artist invoices", icon: FileText, badge: invoicesBadge },
+    { href: "/venue/media", label: "Photos & videos", icon: Images },
     { href: "/venue/billing", label: "Billing", icon: Receipt, badge: billingBadge },
   ]
   // Bumped to start the tour from the menu, and to reload the page when the practice starts or ends.

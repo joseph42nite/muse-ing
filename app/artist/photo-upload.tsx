@@ -28,14 +28,14 @@ async function shrink(file: File): Promise<Blob> {
 const isPicture = (file: File) => file.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)
 
 /** Shrinks and uploads one photo; returns what the server answered, or throws a message to show. */
-async function send(file: File, kind: "avatar" | "stage"): Promise<{ url: string }> {
+async function send(file: File, kind: "avatar" | "stage", endpoint = "/api/artist/photo"): Promise<{ url: string }> {
   if (!isPicture(file)) throw new Error(`${file.name} isn't a photo. Choose a picture.`)
   const blob = await shrink(file)
   if (blob.size > 10 * 1024 * 1024) throw new Error("That photo is too big. Use one under 10 MB.")
   const body = new FormData()
   body.append("photo", blob, "photo.jpg")
   body.append("kind", kind)
-  const res = await fetch("/api/artist/photo", { method: "POST", body })
+  const res = await fetch(endpoint, { method: "POST", body })
   const json = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(json.error || (res.status === 413 ? "That photo is too big. Use one under 10 MB." : "Couldn't upload that photo."))
   return json
@@ -107,12 +107,19 @@ export function StagePhotos({
   onAdd,
   onChange,
   max = 24,
+  label = "On stage photos",
+  hint = "Shown under \u201cOn stage\u201d on your booking page. New photos are added straight away; a removed one goes when you press Save.",
+  endpoint,
 }: {
   value: string
   name: string
   onAdd: (url: string) => void
   onChange: (list: string) => void
   max?: number
+  label?: string
+  hint?: string
+  /** Where photos upload: the artist's own by default; the venue portal sends its own. */
+  endpoint?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [progress, setProgress] = useState<string | null>(null)
@@ -129,7 +136,7 @@ export function StagePhotos({
     for (let i = 0; i < take.length; i++) {
       setProgress(take.length > 1 ? `Uploading ${i + 1} of ${take.length}…` : "Uploading…")
       try {
-        onAdd((await send(take[i], "stage")).url)
+        onAdd((await send(take[i], "stage", endpoint)).url)
       } catch (e) {
         problems.push(e instanceof Error ? e.message : "Couldn't upload a photo.")
       }
@@ -141,7 +148,7 @@ export function StagePhotos({
 
   return (
     <div>
-      <span className="micro block text-[#F4EFE6]/86">On stage photos</span>
+      <span className="micro block text-[#F4EFE6]/86">{label}</span>
       {photos.length > 0 && (
         <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {photos.map((src, i) => (
@@ -175,10 +182,7 @@ export function StagePhotos({
         className="hidden"
         onChange={(e) => upload(Array.from(e.target.files ?? []))}
       />
-      <p className="mt-2 text-[14px] leading-snug text-[#F4EFE6]/75">
-        Shown under &ldquo;On stage&rdquo; on your booking page. New photos are added straight away; a removed one goes when you
-        press Save.
-      </p>
+      <p className="mt-2 text-[14px] leading-snug text-[#F4EFE6]/75">{hint}</p>
       {error && <p role="alert" className="mt-2 text-[14px] font-medium text-[#ff9a8a]">{error}</p>}
     </div>
   )
