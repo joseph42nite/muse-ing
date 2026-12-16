@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { all, get } from "@/lib/server/db"
 import { escapeLike } from "@/lib/server/format"
+import { photoList } from "@/lib/server/artists"
 
 const PAGE_SIZE_MAX = 48
 
@@ -81,9 +82,10 @@ export async function GET(req: Request) {
   const from_ = "FROM (SELECT * FROM events WHERE is_listed = 1 AND COALESCE(fee_status, '') <> 'Cancelled') e LEFT JOIN users u ON u.id = e.artist_id"
 
   const total = get<{ n: number }>(`SELECT COUNT(*) AS n ${from_} ${whereSql}`, ...params)?.n ?? 0
-  const events = all(
+  const rows = all<Record<string, unknown> & { artist_avatar: string | null; artist_photos: string | null }>(
     `SELECT e.id, e.title, e.description, e.date, e.event_date_only, e.location_name, e.location_slug,
-            e.ticket_price, e.artist_id, e.poster_url, u.name AS artist_name, u.avatar_url AS artist_avatar
+            e.ticket_price, e.artist_id, e.poster_url, u.name AS artist_name, u.avatar_url AS artist_avatar,
+            u.portfolio_photos AS artist_photos
        ${from_} ${whereSql}
       ORDER BY ${sort}
       LIMIT ? OFFSET ?`,
@@ -91,6 +93,9 @@ export async function GET(req: Request) {
     limit,
     (page - 1) * limit
   )
+  // A card's picture is the gig's poster, else the artist's profile photo, else their first stage photo
+  // (only that one leaves here), else a stock picture chosen in the page.
+  const events = rows.map(({ artist_photos, ...e }) => ({ ...e, artist_avatar: e.artist_avatar || photoList(artist_photos)[0] || null }))
 
   // City facets, independent of the active city filter so the chips stay stable.
   const cities = all<{ location_name: string }>(
