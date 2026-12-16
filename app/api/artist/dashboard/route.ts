@@ -471,7 +471,7 @@ export async function POST(req: Request) {
 
   // 6. Invoice the venue for a played gig (lib/server/invoices.ts)
   if (action === "raise_invoice") {
-    const r = raiseInvoice(sessionUser, String(body.event_id ?? "").trim())
+    const r = raiseInvoice(sessionUser, String(body.event_id ?? "").trim(), body.kind)
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
     return NextResponse.json({ ok: true, id: r.id, number: r.number })
   }

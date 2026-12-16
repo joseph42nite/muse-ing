@@ -288,7 +288,6 @@ CREATE TABLE IF NOT EXISTS gig_invoices (
   payout_ref TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_number_idx ON gig_invoices (artist_id, number);
-CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_live_event_idx ON gig_invoices (event_id) WHERE status <> 'void';
 CREATE INDEX IF NOT EXISTS gig_invoices_venue_idx ON gig_invoices (venue_id, status);
 
 -- A venue paying an artist's invoice online through Cashfree. The fee is ours (set per venue in
@@ -622,6 +621,13 @@ const DATA_MIGRATIONS: { id: string; sql: string }[] = [
     // Starting platform fee on tickets, tips and dedications; the admin can change it in Settings.
     id: "2026-11-platform-fee-10",
     sql: "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('platform_fee_percent', '10')",
+  },
+  {
+    // One live invoice per part of a gig, not per gig: a ticketed gig's guarantee (kind 'fee') and its ticket
+    // money (kind 'ticketed') each have one (lib/server/invoices.ts partsOf).
+    id: "2026-12-invoice-per-gig-part",
+    sql: `DROP INDEX IF EXISTS gig_invoices_live_event_idx;
+          CREATE UNIQUE INDEX IF NOT EXISTS gig_invoices_live_part_idx ON gig_invoices (event_id, kind) WHERE status <> 'void';`,
   },
 ]
 

@@ -263,23 +263,28 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
               </span>
             </a>
           )}
-          {event.poster_url && (
-            <a
-              href={event.poster_url}
-              target="_blank"
-              rel="noreferrer"
-              className="relative mx-auto mt-7 block aspect-[4/5] w-full max-w-[420px] overflow-hidden lg:mx-0 lg:max-w-[340px] rounded-[16px] border border-white/10 bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:w-[60%] lg:w-[78%]"
-              aria-label="Open the poster"
-            >
-              {/* Posters are 4:5 (1080 × 1350, Instagram's portrait size); another shape fills the frame from the centre */}
-              <img src={event.poster_url} alt={`Poster: ${event.title}`} className="absolute inset-0 h-full w-full object-cover" />
-            </a>
-          )}
-          {event.description && (
-            <p className="mt-8 max-w-lg whitespace-pre-line text-[14px] leading-relaxed text-[#F4EFE6]/70 max-lg:hidden">
-              {event.description}
-            </p>
-          )}
+          {/* The poster with the night's description beside it on laptops; the description is left out on phones,
+              where the form follows straight on. */}
+          <div className={event.poster_url ? "mt-7 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-8" : undefined}>
+            {event.poster_url && (
+              <a
+                href={event.poster_url}
+                target="_blank"
+                rel="noreferrer"
+                className="relative mx-auto block aspect-[4/5] w-full max-w-[420px] overflow-hidden rounded-[16px] border border-white/10 bg-black shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:w-[60%] lg:mx-0 lg:w-full lg:max-w-none"
+                aria-label="Open the poster"
+              >
+                {/* Posters are 4:5 (1080 × 1350, Instagram's portrait size); another shape fills the frame from the centre */}
+                <img src={event.poster_url} alt={`Poster: ${event.title}`} className="absolute inset-0 h-full w-full object-cover" />
+              </a>
+            )}
+            {event.description && (
+              <div className={(event.poster_url ? "" : "mt-8 max-w-lg ") + "max-lg:hidden"}>
+                <p className="micro text-[#F4EFE6]/55">The night</p>
+                <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#F4EFE6]/75">{event.description}</p>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* The form */}

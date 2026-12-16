@@ -55,15 +55,22 @@ export function FormDialog({
   onSubmit,
   children,
   extra,
+  top,
+  secondary,
 }: {
   open: boolean
   onClose: () => void
   title: string
   description?: string
   submitLabel: string
-  onSubmit: () => Promise<void>
+  /** Return false to keep the dialog open (a step form moving to its next step). */
+  onSubmit: () => Promise<void | false>
   children: React.ReactNode
   extra?: React.ReactNode
+  /** Shown under the title, above the fields: a step form's steps. */
+  top?: React.ReactNode
+  /** In place of Cancel, such as a step form's Back. */
+  secondary?: React.ReactNode
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,8 +80,7 @@ export function FormDialog({
     setSaving(true)
     setError(null)
     try {
-      await onSubmit()
-      onClose()
+      if ((await onSubmit()) !== false) onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -100,15 +106,18 @@ export function FormDialog({
           <DialogTitle className="title-x mt-3 text-[24px] sm:text-[28px]">{title}</DialogTitle>
           {description && <DialogDescription className="fine text-[12.5px]!">{description}</DialogDescription>}
         </DialogHeader>
+        {top}
         <form onSubmit={submit} className="mt-2 space-y-5">
           {children}
           {error && <ErrorNote>{error}</ErrorNote>}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>{extra}</div>
             <div className="flex gap-2">
-              <Button variant="secondary" size="sm" type="button" onClick={onClose}>
-                Cancel
-              </Button>
+              {secondary ?? (
+                <Button variant="secondary" size="sm" type="button" onClick={onClose}>
+                  Cancel
+                </Button>
+              )}
               <Button size="sm" type="submit" disabled={saving}>
                 {saving ? "Saving…" : submitLabel}
               </Button>

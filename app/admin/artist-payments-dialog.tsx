@@ -20,10 +20,12 @@ interface Gig {
   amount_due: number | null
   amount_due_gst: number | null
   gig_type: string | null
-  breakdown: Breakdown | null
+  /** One per part: a ticketed gig with a guarantee has the guarantee and the ticket sales. */
+  breakdowns: Breakdown[]
 }
 interface Breakdown {
   kind: "fee" | "ticketed"
+  guarantee: boolean
   gross: number
   tickets: number | null
   commission_percent: number
@@ -62,7 +64,7 @@ const INVOICE_STATUS = { raised: "waiting on the venue", venue_paid: "ready to p
 /** Sales or fee, our commission and GST on it, and what the artist gets. */
 function BreakdownLines({ b, paid }: { b: Breakdown; paid: boolean }) {
   const rows: [string, string, string?][] = [
-    [b.kind === "ticketed" ? `Ticket sales${b.tickets != null ? ` (${b.tickets} sold)` : ""}` : "Fee", rs(b.gross)],
+    [b.kind === "ticketed" ? `Ticket sales${b.tickets != null ? ` (${b.tickets} sold)` : ""}` : b.guarantee ? "Guarantee, from the venue" : "Fee", rs(b.gross)],
     [`Our commission (${b.commission_percent}%)`, `− ${rs(b.commission)}`],
     [`GST on commission (${GST_PERCENT}%)`, b.commission_gst ? `− ${rs(b.commission_gst)}` : "none"],
   ]
@@ -85,7 +87,7 @@ function BreakdownLines({ b, paid }: { b: Breakdown; paid: boolean }) {
           ? `Invoice ${b.invoice_number}, ${INVOICE_STATUS[b.invoice_status]}. Figures fixed.`
           : paid
             ? "Marked paid. Worked out from the ticket sales and the gig's commission."
-            : `Estimate: fixed when the artist ${b.kind === "ticketed" ? "asks for payout" : "raises the invoice"}.`}
+            : `Estimate: fixed when the artist ${b.kind === "ticketed" ? "asks for payout" : b.guarantee ? "invoices the guarantee" : "raises the invoice"}.`}
       </p>
     </div>
   )
@@ -208,13 +210,19 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                   </p>
                   <p className="truncate text-[12px] text-[#F4EFE6]/55">{g.venue_name ?? g.location_name ?? g.title}</p>
                   <p className="mt-1 text-[12px] text-[#F4EFE6]/70">
-                    {g.gig_type === "ticketed" ? (g.breakdown ? "Ticketed" : "Ticketed · no ticket sales entered yet") : `Fee ${inr(g.artist_fee)}`}
+                    {g.gig_type === "ticketed"
+                      ? g.breakdowns.some((b) => b.kind === "ticketed")
+                        ? "Ticketed"
+                        : "Ticketed · no ticket sales entered yet"
+                      : `Fee ${inr(g.artist_fee)}`}
                     {due > 0 && <span className="text-[#ff7a7a]"> · {inr(due)} due</span>}
                   </p>
                   {/* A fee gig paid outside invoices (older bookkeeping) has no record of the split, so none is shown. */}
-                  {g.breakdown && (g.breakdown.kind === "ticketed" || g.breakdown.invoice_number || g.fee_status !== "Paid") && (
-                    <BreakdownLines b={g.breakdown} paid={g.fee_status === "Paid"} />
-                  )}
+                  {g.breakdowns
+                    .filter((b) => b.kind === "ticketed" || b.guarantee || b.invoice_number || g.fee_status !== "Paid")
+                    .map((b) => (
+                      <BreakdownLines key={b.kind} b={b} paid={g.fee_status === "Paid"} />
+                    ))}
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <input
                       type="number"

@@ -1893,9 +1893,12 @@ export default function ArtistDashboardPage() {
             {invoiceable.length > 0 && (
               <ul className="mb-4 space-y-2">
                 {invoiceable.map((g: any) => (
-                  <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 px-4 py-3 text-[15px]" data-testid="invoiceable-gig">
+                  <li key={`${g.id}-${g.kind}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 px-4 py-3 text-[15px]" data-testid="invoiceable-gig">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{g.title}</p>
+                      <p className="truncate font-medium">
+                        {g.title}
+                        {g.guarantee ? " · Guarantee" : g.kind === "ticketed" ? " · Ticket sales" : ""}
+                      </p>
                       <p className="truncate text-[14px] text-[#F4EFE6]/72">
                         Performed {showDate(g.date)}
                         {g.venue_name ? ` · ${g.venue_name}` : ""}
@@ -1906,7 +1909,7 @@ export default function ArtistDashboardPage() {
                       type="button"
                       onClick={async () => {
                         try {
-                          await artistPost({ action: "raise_invoice", event_id: g.id })
+                          await artistPost({ action: "raise_invoice", event_id: g.id, kind: g.kind })
                         } catch (e) {
                           alert(e instanceof Error ? e.message : "Couldn't raise the invoice.")
                         }
@@ -1929,7 +1932,10 @@ export default function ArtistDashboardPage() {
                   <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-[15px]" data-testid="artist-invoice">
                     <span className="micro w-28 shrink-0 font-mono text-[#F4EFE6]/78">{i.number}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{i.gig_title}</p>
+                      <p className="truncate font-medium">
+                        {i.gig_title}
+                        {i.guarantee ? " · Guarantee" : ""}
+                      </p>
                       <p className="truncate text-[14px] text-[#F4EFE6]/72">
                         Performed {showDate(i.gig_date)} · {i.venue_name}
                       </p>

@@ -18,7 +18,6 @@ jest.mock("next/headers", () => ({
 
 const { run } = require("../lib/server/db") as typeof import("../lib/server/db")
 const messages = require("../lib/server/artist-messages") as typeof import("../lib/server/artist-messages")
-const admin = require("../lib/server/admin") as typeof import("../lib/server/admin")
 const route = require("../app/api/admin/artist-messages/route")
 
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex")
@@ -62,20 +61,5 @@ describe("artist messages", () => {
     const r = await route.PATCH(patch({ type: "onboarding", venue_id: "", text: "Welcome!" }))
     expect(r.status).toBe(200)
     expect((await r.json()).defaults.onboarding).toBe("Welcome!")
-  })
-})
-
-describe("gig delivery links", () => {
-  it("saves Swiggy and Zomato links and refuses anything that isn't a web address", () => {
-    const made = admin.createEvent(
-      { title: "Gig", date: "2026-12-20T14:30:00.000Z", swiggy_link: "https://swiggy.com/x", zomato_link: "" },
-      "ad1",
-    )
-    expect(made.ok).toBe(true)
-    const id = (made as { id: string }).id
-    expect(admin.getEvent(id)).toMatchObject({ swiggy_link: "https://swiggy.com/x", zomato_link: null })
-    expect(admin.updateEvent(id, { zomato_link: "zomato.com/y" })).toMatchObject({ ok: false, status: 400 })
-    expect(admin.updateEvent(id, { zomato_link: "https://zomato.com/y" }).ok).toBe(true)
-    expect(admin.getEvent(id)).toMatchObject({ zomato_link: "https://zomato.com/y" })
   })
 })

@@ -1,5 +1,5 @@
 import { all } from "./db"
-import { payoutBreakdown } from "./invoices"
+import { gigNetPayout } from "./invoices"
 
 /**
  * Artist gig payments, worked out live from events (never from stored rollups, which drift).
@@ -64,8 +64,8 @@ export function paymentGigs(artistId?: string): PaymentGig[] {
   )
   return rows.map((g) => {
     if (g.gig_type !== "ticketed") return g
-    const payout = payoutBreakdown(g.id)?.net_payout
-    return { ...g, artist_fee: payout ?? null }
+    // The artist's payout across the gig's parts: ticket sales, plus the guarantee when there is one.
+    return { ...g, artist_fee: gigNetPayout(g.id) }
   })
 }
 

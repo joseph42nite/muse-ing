@@ -206,7 +206,8 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
   })
 
   it("pays a ticketed gig's artist from ticket sales, with no venue invoice", () => {
-    run("UPDATE events SET gig_type = 'ticketed' WHERE id = ?", MAYA_GIG)
+    // A ticketed gig with no guarantee: ticket sales are the only part.
+    run("UPDATE events SET gig_type = 'ticketed', artist_fee = NULL WHERE id = ?", MAYA_GIG)
     expect(inv.invoiceableGigs(MAYA.id)).toEqual([])
     expect(inv.raiseInvoice(MAYA, MAYA_GIG)).toMatchObject({ ok: false, status: 409 }) // no tickets yet
     run(
@@ -248,18 +249,18 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
     const admin = require("../lib/server/admin") as typeof import("../lib/server/admin")
     const gigs = admin.artistGigs(MAYA.id)!.gigs
     // Raised: the invoice's fixed figures.
-    expect(gigs.find((g) => g.id === "gig-outside-tickets")?.breakdown).toMatchObject({
+    expect(gigs.find((g) => g.id === "gig-outside-tickets")?.breakdowns[0]).toMatchObject({
       kind: "ticketed", gross: 10000, tickets: 20, commission_percent: 20, commission: 2000, commission_gst: 360, net_payout: 7640, invoice_status: "venue_paid",
     })
-    expect(gigs.find((g) => g.id === "gig-outside-tickets")?.breakdown?.invoice_number).toMatch(/^MI\//)
+    expect(gigs.find((g) => g.id === "gig-outside-tickets")?.breakdowns[0]?.invoice_number).toMatch(/^MI\//)
     // Not raised yet: an estimate at today's rates.
     const id = "gig-estimate"
     run(`INSERT INTO events (id, title, date, artist_id, venue_id, gig_type, outside_ticket_amount, commission_percent, commission_gst)
          VALUES (?, 'Estimate', ?, ?, ?, 'ticketed', 5000, 10, 0)`, id, new Date().toISOString(), MAYA.id, VENUE)
-    expect(inv.payoutBreakdown(id)).toMatchObject({ gross: 5000, commission: 500, commission_gst: 0, net_payout: 4500, invoice_number: null })
+    expect(inv.payoutBreakdowns(id)).toMatchObject([{ gross: 5000, commission: 500, commission_gst: 0, net_payout: 4500, invoice_number: null }])
     expect(admin.artistGigs(MAYA.id)!.gigs.some((g) => g.id === id)).toBe(true)
     run("UPDATE events SET outside_ticket_amount = NULL WHERE id = ?", id)
-    expect(inv.payoutBreakdown(id)).toBeNull()
+    expect(inv.payoutBreakdowns(id)).toEqual([])
   })
 
   it("counts a ticketed gig paid outside invoices at its ticket payout, not its ₹0 fee", () => {
@@ -271,10 +272,52 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
     const before = admin.artistGigs(MAYA.id)!
     const gig = before.gigs.find((g) => g.id === id)!
     expect(gig.artist_fee).toBe(13883.4)
-    expect(gig.breakdown).toMatchObject({ kind: "ticketed", gross: 15426, commission: 1542.6, commission_gst: 0, net_payout: 13883.4, invoice_number: null })
+    expect(gig.breakdowns[0]).toMatchObject({ kind: "ticketed", gross: 15426, commission: 1542.6, commission_gst: 0, net_payout: 13883.4, invoice_number: null })
     run("DELETE FROM events WHERE id = ?", id)
     const after = admin.artistGigs(MAYA.id)!
     expect(before.summary!.paid.amount - after.summary!.paid.amount).toBeCloseTo(13883.4)
+  })
+
+  it("invoices a ticketed gig's guarantee to the venue and pays its ticket sales, with commission off both", () => {
+    const admin = require("../lib/server/admin") as typeof import("../lib/server/admin")
+    const id = "gig-guarantee"
+    // ₹10,000 guarantee from the venue + ₹5,000 of tickets sold elsewhere; 20% commission, no GST on it.
+    run(
+      `INSERT INTO events (id, title, date, artist_id, venue_id, gig_type, artist_fee, fee_status, outside_ticket_amount, outside_tickets_sold, commission_percent, commission_gst)
+       VALUES (?, 'Guarantee night', ?, ?, ?, 'ticketed', 10000, 'Pending', 5000, 10, 20, 0)`,
+      id, new Date().toISOString(), MAYA.id, VENUE,
+    )
+    const parts = inv.invoiceableGigs(MAYA.id).filter((g) => g.id === id)
+    // Maya is GST-registered: her 18% GST goes on the guarantee she bills the venue, never on ticket money.
+    expect(parts).toMatchObject([
+      { kind: "fee", guarantee: true, you_receive: 10000 + 1800 - 2000 },
+      { kind: "ticketed", guarantee: false, tickets_sold: 10, you_receive: 5000 - 1000 },
+    ])
+    expect(inv.payoutBreakdowns(id).map((b) => [b.kind, b.guarantee, b.commission])).toEqual([["fee", true, 2000], ["ticketed", false, 1000]])
+    expect(inv.gigNetPayout(id)).toBe(9800 + 4000)
+
+    // The guarantee: a normal venue invoice. The ticket money: straight to payout.
+    const g = inv.raiseInvoice(MAYA, id, "fee")
+    const t = inv.raiseInvoice(MAYA, id, "ticketed")
+    expect(g.ok && t.ok).toBe(true)
+    if (!g.ok || !t.ok) return
+    expect(get("SELECT kind, status, gross_amount, commission FROM gig_invoices WHERE id = ?", g.id)).toEqual({ kind: "fee", status: "raised", gross_amount: 10000, commission: 2000 })
+    expect(get("SELECT kind, status, gross_amount, commission FROM gig_invoices WHERE id = ?", t.id)).toEqual({ kind: "ticketed", status: "venue_paid", gross_amount: 5000, commission: 1000 })
+    expect(inv.venueInvoices(VENUE).find((i) => i.id === g.id)).toMatchObject({ amount: 11800, fee: 10000 })
+    expect(inv.venueInvoices(VENUE).some((i) => i.id === t.id)).toBe(false)
+    expect(inv.artistInvoices(MAYA.id).find((i) => i.id === g.id)).toMatchObject({ guarantee: true })
+    expect(inv.raiseInvoice(MAYA, id, "fee")).toMatchObject({ ok: false, status: 409 })
+    expect(inv.invoiceableGigs(MAYA.id).some((x) => x.id === id)).toBe(false)
+
+    // Paying out the ticket money alone leaves the gig open; it's Paid once the guarantee is paid out too.
+    expect(inv.settleInvoice(t.id, "PAYOUT-TIX-1").ok).toBe(true)
+    expect(get("SELECT fee_status FROM events WHERE id = ?", id).fee_status).toBe("Pending")
+    expect(inv.confirmVenuePayment(g.id, { ref: "UTR-GUAR-1" }).ok).toBe(true)
+    expect(inv.settleInvoice(g.id, "PAYOUT-GUAR-1").ok).toBe(true)
+    expect(get("SELECT fee_status FROM events WHERE id = ?", id).fee_status).toBe("Paid")
+    expect(admin.artistGigs(MAYA.id)!.gigs.find((x) => x.id === id)!.breakdowns).toHaveLength(2)
+    run("DELETE FROM gig_invoices WHERE event_id = ?", id)
+    run("DELETE FROM events WHERE id = ?", id)
   })
 
   it("lists what we paid the artist on each gig in Events", () => {
@@ -335,6 +378,7 @@ describe("venues paying invoices online", () => {
   it("pays several invoices (a month's gigs) in one payment, and reports one transfer for several", async () => {
     // Two fresh invoices to the venue: Maya's gig (back to a fee gig) and Arjun's Saturday.
     run("UPDATE events SET gig_type = 'fee', fee_status = 'Pending', date = ? WHERE id IN ('gig-bandra-tonight', 'gig-arjun-saturday')", new Date().toISOString())
+    run("UPDATE events SET artist_fee = 20000 WHERE id = 'gig-bandra-tonight'") // cleared when it was a ticketed gig above
     run("UPDATE gig_invoices SET status = 'void' WHERE event_id IN ('gig-bandra-tonight', 'gig-arjun-saturday') AND status = 'raised'")
     run("DELETE FROM gig_invoices WHERE event_id IN ('gig-bandra-tonight', 'gig-arjun-saturday') AND status <> 'void'")
     const a = inv.raiseInvoice(MAYA, "gig-bandra-tonight") // ₹20,000 + ₹3,600 Maya's GST

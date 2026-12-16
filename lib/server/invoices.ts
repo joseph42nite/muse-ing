@@ -11,6 +11,9 @@
 //
 //  Ticketed gigs ('ticketed'): the artist earns the gig's ticket sales, which we've already collected
 //  through Cashfree. The artist asks for the payout after the gig; it starts at step 3 (no venue invoice).
+//  A ticketed gig can also carry a guarantee (events.artist_fee): the venue pays it on top of the ticket
+//  sales, invoiced exactly like a fee gig. Such a gig has two parts, each with its own invoice and our
+//  commission taken off each (partsOf).
 //
 // Commission: the gig's own percent and GST choice, else the artist's, else the default in Settings
 // (GST on commission by default only once our GSTIN is set). Fixed when the invoice is raised.
@@ -130,25 +133,41 @@ export const gigTypeOf = (g: { gig_type: string | null }): GigType => (g.gig_typ
 const gigFor = (eventId: string) =>
   get<GigForInvoice>("SELECT id, title, date, artist_id, venue_id, artist_fee, fee_status, gig_type FROM events WHERE id = ?", eventId)
 
-/** What the artist would be invoicing for: the fee, or the gig's ticket sales. */
-function grossFor(g: GigForInvoice) {
-  if (gigTypeOf(g) === "ticketed") {
+/**
+ * What a gig is paid in: 'fee' (a fee gig's fee, or a ticketed gig's guarantee, paid by the venue) and
+ * 'ticketed' (ticket sales). A fee gig has the one part; a ticketed gig has its ticket sales, plus the
+ * guarantee when one is set.
+ */
+export function partsOf(g: { gig_type: string | null; artist_fee: number | null }): GigType[] {
+  if (gigTypeOf(g) === "fee") return ["fee"]
+  return Number(g.artist_fee) > 0 ? ["fee", "ticketed"] : ["ticketed"]
+}
+
+/** What the artist would be invoicing for in one part: the fee or guarantee, or the gig's ticket sales. */
+function grossFor(g: GigForInvoice, kind: GigType = gigTypeOf(g)) {
+  if (kind === "ticketed") {
     const t = ticketSales(g.id)
     return { gross: t.amount, tickets: t.tickets }
   }
   return { gross: Number(g.artist_fee) || 0, tickets: null }
 }
 
-/** Why a gig can't be invoiced yet, or null when it can. */
-export function cantInvoice(g: GigForInvoice, today = istToday()): string | null {
+/** Why one part of a gig (its fee or guarantee, or its ticket sales) can't be invoiced yet, or null when it can. */
+export function cantInvoice(g: GigForInvoice, today = istToday(), kind: GigType = gigTypeOf(g)): string | null {
   if (!g.artist_id) return "This gig has no artist."
   if (!g.venue_id) return "This gig isn't linked to a venue account yet. Ask the Muse-ing team."
   if (g.fee_status === "Cancelled") return "This gig was cancelled."
   if (g.fee_status === "Paid") return "This gig's fee has already been paid."
-  if (gigTypeOf(g) === "fee" && !(Number(g.artist_fee) > 0)) return "No fee has been agreed for this gig yet. Ask the Muse-ing team."
+  if (!partsOf(g).includes(kind))
+    return kind === "ticketed" ? "This gig isn't ticketed." : "No fee has been agreed for this gig yet. Ask the Muse-ing team."
   if (istDayOf(g.date) > today) return "You can raise the invoice on the day of the gig or after."
-  if (gigTypeOf(g) === "ticketed" && !(ticketSales(g.id).amount > 0)) return "No tickets were sold for this gig."
-  if (get("SELECT 1 FROM gig_invoices WHERE event_id = ? AND status <> 'void'", g.id)) return "An invoice has already been raised for this gig."
+  if (kind === "ticketed" && !(ticketSales(g.id).amount > 0)) return "No tickets were sold for this gig."
+  if (get("SELECT 1 FROM gig_invoices WHERE event_id = ? AND kind = ? AND status <> 'void'", g.id, kind))
+    return kind === "ticketed"
+      ? "You've already asked for this gig's ticket money."
+      : gigTypeOf(g) === "ticketed"
+        ? "The guarantee for this gig has already been invoiced."
+        : "An invoice has already been raised for this gig."
   return null
 }
 
@@ -182,17 +201,20 @@ function nextCommissionNumber(fy: string) {
   return `${prefix}${String(n + 1).padStart(4, "0")}`
 }
 
-/** The split a gig would be invoiced at right now. */
-function quote(g: GigForInvoice) {
-  const { gross, tickets } = grossFor(g)
+/** The split one part of a gig would be invoiced at right now. */
+function quote(g: GigForInvoice, kind: GigType = gigTypeOf(g)) {
+  const { gross, tickets } = grossFor(g, kind)
   const c = commissionFor(g.id)
   // The artist's own GST is on a fee they bill the venue; ticket money was collected by us, not billed.
-  const artistGst = gigTypeOf(g) === "fee" && g.artist_id && artistGstinOf(g.artist_id) ? round2((gross * GST_PERCENT) / 100) : 0
+  const artistGst = kind === "fee" && g.artist_id && artistGstinOf(g.artist_id) ? round2((gross * GST_PERCENT) / 100) : 0
   return { ...splitFee(gross, c.percent, c.gst, artistGst), tickets }
 }
 
 export interface PayoutBreakdown {
+  /** 'fee': the fee, or a ticketed gig's guarantee. 'ticketed': the ticket sales. */
   kind: GigType
+  /** True for the guarantee on a ticketed gig. */
+  guarantee: boolean
   /** The fee, or the gig's ticket sales. */
   gross: number
   tickets: number | null
@@ -211,42 +233,63 @@ export interface PayoutBreakdown {
 }
 
 /**
- * A gig's money split for the admin: the invoice's fixed figures once raised, otherwise what it would be
- * raised at right now. Null when there is nothing to split yet (no fee, no ticket sales).
+ * A gig's money split for the admin, one entry per part (a ticketed gig with a guarantee has two): the
+ * invoice's fixed figures once raised, otherwise what it would be raised at right now. A part with nothing
+ * to split yet (no fee, no ticket sales) is left out.
  */
-export function payoutBreakdown(eventId: string): PayoutBreakdown | null {
-  const i = get<GigInvoice>("SELECT * FROM gig_invoices WHERE event_id = ? AND status <> 'void' ORDER BY raised_at DESC LIMIT 1", eventId)
-  if (i)
-    return {
-      kind: i.kind === "ticketed" ? "ticketed" : "fee",
-      gross: i.gross_amount,
-      tickets: i.tickets_sold,
-      commission_percent: i.commission_percent,
-      commission: i.commission,
-      commission_gst: i.commission_gst,
-      artist_gst: i.artist_gst,
-      tds_amount: i.tds_amount,
-      net_payout: i.net_payout,
-      invoice_number: i.number,
-      invoice_status: i.status,
-    }
+export function payoutBreakdowns(eventId: string): PayoutBreakdown[] {
   const g = gigFor(eventId)
-  if (!g) return null
-  const q = quote(g)
-  if (!(q.gross_amount > 0)) return null
-  return {
-    kind: gigTypeOf(g),
-    gross: q.gross_amount,
-    tickets: q.tickets,
-    commission_percent: q.commission_percent,
-    commission: q.commission,
-    commission_gst: q.commission_gst,
-    artist_gst: q.artist_gst,
-    tds_amount: 0,
-    net_payout: q.net_payout,
-    invoice_number: null,
-    invoice_status: null,
+  if (!g) return []
+  const ticketed = gigTypeOf(g) === "ticketed"
+  const out: PayoutBreakdown[] = []
+  for (const kind of partsOf(g)) {
+    const guarantee = ticketed && kind === "fee"
+    const i = get<GigInvoice>(
+      "SELECT * FROM gig_invoices WHERE event_id = ? AND kind = ? AND status <> 'void' ORDER BY raised_at DESC LIMIT 1",
+      eventId,
+      kind,
+    )
+    if (i) {
+      out.push({
+        kind,
+        guarantee,
+        gross: i.gross_amount,
+        tickets: i.tickets_sold,
+        commission_percent: i.commission_percent,
+        commission: i.commission,
+        commission_gst: i.commission_gst,
+        artist_gst: i.artist_gst,
+        tds_amount: i.tds_amount,
+        net_payout: i.net_payout,
+        invoice_number: i.number,
+        invoice_status: i.status,
+      })
+      continue
+    }
+    const q = quote(g, kind)
+    if (!(q.gross_amount > 0)) continue
+    out.push({
+      kind,
+      guarantee,
+      gross: q.gross_amount,
+      tickets: q.tickets,
+      commission_percent: q.commission_percent,
+      commission: q.commission,
+      commission_gst: q.commission_gst,
+      artist_gst: q.artist_gst,
+      tds_amount: 0,
+      net_payout: q.net_payout,
+      invoice_number: null,
+      invoice_status: null,
+    })
   }
+  return out
+}
+
+/** What the artist gets for a gig across its parts, or null when there's nothing to split yet. */
+export function gigNetPayout(eventId: string): number | null {
+  const b = payoutBreakdowns(eventId)
+  return b.length ? round2(b.reduce((n, x) => n + x.net_payout, 0)) : null
 }
 
 /**
@@ -254,18 +297,24 @@ export function payoutBreakdown(eventId: string): PayoutBreakdown | null {
  * Admins may raise one for any artist. A ticketed gig's money is already with us, so it starts at venue_paid
  * with our commission invoice raised.
  */
-export function raiseInvoice(user: { id: string; role: string }, eventId: string): WriteResult<{ id: string; number: string }> {
+export function raiseInvoice(
+  user: { id: string; role: string },
+  eventId: string,
+  kindIn?: unknown,
+): WriteResult<{ id: string; number: string }> {
   const g = gigFor(eventId)
   if (!g || (user.role !== "admin" && g.artist_id !== user.id)) return bad("Gig not found.", 404)
-  const why = cantInvoice(g)
+  // Which part: given by the caller, else the first one still open (a ticketed gig's guarantee comes first).
+  const kind: GigType =
+    kindIn === "fee" || kindIn === "ticketed" ? kindIn : (partsOf(g).find((k) => !cantInvoice(g, istToday(), k)) ?? gigTypeOf(g))
+  const why = cantInvoice(g, istToday(), kind)
   if (why) return bad(why, 409)
   if (!isVerified(g.artist_id!)) return bad("Get verified first: send your PAN and details from the Money page. We'll approve them quickly.", 409)
   return transaction(() => {
     const id = `inv_${crypto.randomUUID().replace(/-/g, "")}`
     const fy = financialYear(istToday())
     const number = nextArtistNumber(g.artist_id!, fy)
-    const kind = gigTypeOf(g)
-    const s = quote(g)
+    const s = quote(g, kind)
     const now = new Date().toISOString()
     run(
       `INSERT INTO gig_invoices (id, number, event_id, artist_id, venue_id, gross_amount, commission_percent, commission, commission_gst,
@@ -368,7 +417,11 @@ export function settleInvoice(invoiceId: string, payoutRef: unknown): WriteResul
     const r = cleanRef(payoutRef)
     if (r.length < 6) return bad("Enter the bank reference (UTR) of the payout to the artist.")
     run("UPDATE gig_invoices SET status = 'settled', settled_at = ?, payout_ref = ? WHERE id = ?", new Date().toISOString(), r, inv.id)
-    run("UPDATE events SET fee_status = 'Paid' WHERE id = ?", inv.event_id)
+    // The gig is Paid once every part of it is: a ticketed gig with a guarantee has two invoices.
+    const g = gigFor(inv.event_id)
+    const allSettled =
+      !g || partsOf(g).every((k) => get("SELECT 1 FROM gig_invoices WHERE event_id = ? AND kind = ? AND status = 'settled'", inv.event_id, k))
+    if (allSettled) run("UPDATE events SET fee_status = 'Paid' WHERE id = ?", inv.event_id)
     return { ok: true as const, id: inv.id }
   })
 }
@@ -382,13 +435,13 @@ export function voidInvoice(invoiceId: string): WriteResult {
 /* ── What each side sees ── */
 
 const INVOICE_SELECT = `
-  SELECT i.*, e.title AS gig_title, e.date AS gig_date, a.name AS artist_name, v.name AS venue_name
+  SELECT i.*, e.title AS gig_title, e.date AS gig_date, e.gig_type AS gig_type, a.name AS artist_name, v.name AS venue_name
     FROM gig_invoices i
     JOIN events e ON e.id = i.event_id
     JOIN users a ON a.id = i.artist_id
     JOIN users v ON v.id = i.venue_id`
 
-type InvoiceRow = GigInvoice & { gig_title: string; gig_date: string; artist_name: string; venue_name: string }
+type InvoiceRow = GigInvoice & { gig_title: string; gig_date: string; gig_type: string | null; artist_name: string; venue_name: string }
 
 /** The artist's invoices: what they'll receive and where it's at. No venue amount and no commission. */
 export function artistInvoices(artistId: string) {
@@ -401,6 +454,8 @@ export function artistInvoices(artistId: string) {
     venue_name: i.venue_name,
     you_receive: i.net_payout,
     kind: i.kind,
+    // The guarantee on a ticketed gig, invoiced to the venue apart from the ticket money.
+    guarantee: i.kind === "fee" && i.gig_type === "ticketed",
     tickets_sold: i.tickets_sold,
     // Their own GST (they file it) and TDS the venue deducted against their PAN: both are theirs to know.
     your_gst: i.artist_gst,
@@ -423,11 +478,24 @@ export function invoiceableGigs(artistId: string) {
       WHERE e.artist_id = ? AND (e.artist_fee > 0 OR e.gig_type = 'ticketed') ORDER BY e.date DESC`,
     artistId,
   )
-    .filter((g) => !cantInvoice(g, today))
-    .map((g) => {
-      const q = quote(g)
-      return { id: g.id, title: g.title, date: g.date, venue_name: g.venue_name, kind: gigTypeOf(g), tickets_sold: q.tickets, you_receive: q.net_payout }
-    })
+    // One line per part still to invoice: a ticketed gig with a guarantee can show its guarantee and its ticket money.
+    .flatMap((g) =>
+      partsOf(g)
+        .filter((kind) => !cantInvoice(g, today, kind))
+        .map((kind) => {
+          const q = quote(g, kind)
+          return {
+            id: g.id,
+            title: g.title,
+            date: g.date,
+            venue_name: g.venue_name,
+            kind,
+            guarantee: kind === "fee" && gigTypeOf(g) === "ticketed",
+            tickets_sold: q.tickets,
+            you_receive: q.net_payout,
+          }
+        }),
+    )
 }
 
 /** The venue's invoices from artists: the amount to pay us. No commission and no artist share. */

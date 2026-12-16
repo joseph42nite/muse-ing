@@ -2,7 +2,7 @@ import crypto from "node:crypto"
 import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
 import { FEE_STATUSES, paidOn, paymentGigs, paymentSummary } from "./payments"
-import { payoutBreakdown } from "./invoices"
+import { gigNetPayout, payoutBreakdowns } from "./invoices"
 import { cleanTicketTypes } from "./tickets"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
@@ -146,7 +146,7 @@ function dashboardCharts(since: string) {
  */
 function paidToArtist(e: { id: string; gig_type: string | null; artist_fee: number | null; advance_paid: number | null; fee_status: string | null; settled_payout: number | null }) {
   if (e.settled_payout != null) return e.settled_payout
-  const fee = e.gig_type === "ticketed" ? (payoutBreakdown(e.id)?.net_payout ?? null) : e.artist_fee
+  const fee = e.gig_type === "ticketed" ? gigNetPayout(e.id) : e.artist_fee
   return paidOn({ fee_status: e.fee_status, artist_fee: fee, advance_paid: e.advance_paid })
 }
 
@@ -154,7 +154,7 @@ export function listEvents() {
   return all<any>(
     `SELECT e.id, e.title, e.description, e.date, e.location_name, e.ticket_price, e.ticket_types, e.poster_url, e.created_at,
             e.is_listed, e.artist_fee, e.advance_paid, e.fee_status, e.external_ref,
-            e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link,
+            e.gig_type, e.commission_percent, e.commission_gst,
             e.outside_ticket_amount, e.outside_tickets_sold,
             e.artist_id, e.venue_id, a.name AS artist_name, v.name AS venue_name, c.name AS created_by_name, ${OPEN_INVOICE},
             COALESCE(SUM(CASE WHEN b.${PAID_TICKETS} THEN b.num_people END), 0) AS tickets_sold,
@@ -428,8 +428,6 @@ export interface EventInput {
   gig_type?: unknown
   commission_percent?: unknown
   commission_gst?: unknown
-  swiggy_link?: unknown
-  zomato_link?: unknown
 }
 
 
@@ -510,12 +508,6 @@ function eventFields(b: EventInput, partial: boolean) {
     const g = b.commission_gst
     out.commission_gst = g === "1" || g === 1 || g === true ? 1 : g === "0" || g === 0 || g === false ? 0 : null
   }
-  for (const k of ["swiggy_link", "zomato_link"] as const) {
-    if (!has(k)) continue
-    const url = text(b[k], 500)
-    if (url && !/^https?:\/\/\S+$/i.test(url)) return bad(`Enter the full ${k === "swiggy_link" ? "Swiggy" : "Zomato"} link, starting with https://.`)
-    out[k] = url
-  }
   if (has("fee_status")) {
     const st = text(b.fee_status, 20)
     if (st && !(FEE_STATUSES as readonly string[]).includes(st)) return bad("Fee status must be Pending, Advance Paid, Paid or Cancelled.")
@@ -584,7 +576,7 @@ export function getEvent(id: string) {
   return get(
     `SELECT id, title, description, date, ticket_price, ticket_types, poster_url, artist_id, venue_id, location_name,
             is_listed, artist_fee, advance_paid, amount_due, amount_due_gst, fee_status, gig_type, commission_percent, commission_gst,
-            outside_ticket_amount, outside_tickets_sold, swiggy_link, zomato_link FROM events WHERE id = ?`,
+            outside_ticket_amount, outside_tickets_sold FROM events WHERE id = ?`,
     id,
   )
 }
@@ -927,7 +919,7 @@ export function payOutArtistTips(artistId: string): WriteResult<{ id: string; pa
 export function artistGigs(artistId: string) {
   if (!get("SELECT 1 FROM users WHERE id = ? AND role = 'artist'", artistId)) return null
   const tracked = paymentGigs(artistId)
-  const gigs = tracked.map((g) => ({ ...g, breakdown: payoutBreakdown(g.id) }))
+  const gigs = tracked.map((g) => ({ ...g, breakdowns: payoutBreakdowns(g.id) }))
   return { gigs, summary: paymentSummary(tracked).byArtist[0] ?? null }
 }
 
@@ -966,8 +958,6 @@ export interface ScheduleRow {
   artist_fee: number | null
   advance_paid: number | null
   fee_status: string | null
-  swiggy_link: string | null
-  zomato_link: string | null
   open_invoice: number
   tickets_sold: number
   day: string
@@ -983,7 +973,7 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
   const rows = all<Omit<ScheduleRow, "day" | "clashes">>(
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.location_name, e.artist_id, a.name AS artist_name,
             e.venue_id, v.name AS venue_name, e.is_listed, e.artist_fee, e.advance_paid, e.fee_status,
-            e.gig_type, e.commission_percent, e.commission_gst, e.swiggy_link, e.zomato_link, ${OPEN_INVOICE},
+            e.gig_type, e.commission_percent, e.commission_gst, ${OPEN_INVOICE},
             e.outside_ticket_amount, e.outside_tickets_sold,
             COALESCE((SELECT SUM(b.num_people) FROM audience_bookings b WHERE b.event_id = e.id AND b.${PAID_TICKETS}), 0) AS tickets_sold
        FROM events e
