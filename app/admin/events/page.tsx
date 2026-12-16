@@ -32,6 +32,29 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
     ),
   },
   { header: "When", cell: (e) => <span className="whitespace-nowrap">{dateTime(e.date)}</span> },
+  // Up front so it's in view without scrolling the table sideways: people with paid tickets, and the guest list.
+  {
+    header: "Bookings",
+    cell: (e) => (
+      <div className="flex items-center gap-3 whitespace-nowrap">
+        <span className="min-w-[3.5rem]">
+          {e.tickets_sold + (e.outside_tickets_sold ?? 0)} <span className="text-[#F4EFE6]/50">sold</span>
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          type="button"
+          onClick={(ev) => {
+            ev.stopPropagation()
+            openGuests(e)
+          }}
+          title="Guest list: every booking, who has arrived and who paid at the door"
+        >
+          <Users className="h-3.5 w-3.5" /> Guests{e.bookings ? ` · ${e.bookings}` : ""}
+        </Button>
+      </div>
+    ),
+  },
   { header: "Artist", cell: (e) => <Muted>{e.artist_name}</Muted> },
   { header: "Where", cell: (e) => <Muted>{e.location_name ?? e.venue_name}</Muted> },
   { header: "Price", cell: (e) => (e.ticket_price ? inr(e.ticket_price) : "Free") },
@@ -72,11 +95,6 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
     cell: (e) => (e.paid_to_artist > 0 ? <span className="whitespace-nowrap">{inr(e.paid_to_artist)}</span> : <Muted>{null}</Muted>),
     className: "text-right",
   },
-  {
-    header: "Sold",
-    cell: (e) => e.tickets_sold + (e.outside_tickets_sold ?? 0),
-    className: "text-right",
-  },
   { header: "Directions", cell: (e) => e.directions_clicks || <Muted>0</Muted>, className: "text-right" },
   {
     header: "Revenue",
@@ -87,23 +105,6 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
       </div>
     ),
     className: "text-right",
-  },
-  {
-    header: " ",
-    className: "text-right",
-    cell: (e) => (
-      <Button variant="secondary" size="sm"
-        type="button"
-        onClick={(ev) => {
-          ev.stopPropagation()
-          openGuests(e)
-        }}
-        className="whitespace-nowrap"
-        title="Guest list: arrived and paid at the door"
-      >
-        <Users className="h-3.5 w-3.5" /> Guests{e.bookings ? ` · ${e.bookings}` : ""}
-      </Button>
-    ),
   },
 ]
 
