@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
-import { ArrowRight, Check, Clock, FileText, Music, X } from "lucide-react"
+import { ArrowRight, Camera, Check, Clock, FileText, Music, X } from "lucide-react"
 import { buttonClass } from "@/components/button"
 import { QrSvg } from "@/components/qr-svg"
 
@@ -77,7 +77,14 @@ function Status() {
             <QrSvg text={`${window.location.origin}/t/${ticket.code}`} size={200} label={`Ticket ${ticket.code}`} />
           </a>
           <p className="mt-2 font-mono text-[16px] tracking-[0.2em]">{ticket.code}</p>
-          {ticket.email && <p className="fine mt-2 text-[12px]!">We&apos;ve emailed it to {ticket.email} too.</p>}
+          {/* Ticket emails aren't going out yet, so this screen is the ticket: ask for a screenshot, plainly. */}
+          <div role="note" className="mt-5 flex w-full max-w-xs items-start gap-3 rounded-2xl bg-[#F4EFE6] px-4 py-3.5 text-left text-[#14100a]">
+            <Camera className="mt-0.5 h-5 w-5 shrink-0" />
+            <p className="text-[14px] leading-snug">
+              <span className="block font-semibold">Take a screenshot of this ticket now.</span>
+              It&apos;s your entry pass, so you have it even without signal at the venue.
+            </p>
+          </div>
         </div>
       )}
       <div className="mt-8 flex flex-wrap justify-center gap-3">

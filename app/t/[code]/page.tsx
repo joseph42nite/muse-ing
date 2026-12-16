@@ -61,7 +61,8 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
             ))}
           </ul>
           <p className="mt-4 text-[13px] text-[#14100a]/60">
-            Show this at the door: the venue scans it. Your phone number (ending {t.phone_last4}) works too.
+            <span className="font-semibold text-[#14100a]">Take a screenshot of this ticket</span> and show it at the door: the venue
+            scans it. Your phone number (ending {t.phone_last4}) works too.
           </p>
           <Link href={`/events/${encodeURIComponent(t.event.id)}`} className="mt-4 inline-block text-[14px] text-[#6b0510] underline-offset-2 hover:underline">
             Gig details

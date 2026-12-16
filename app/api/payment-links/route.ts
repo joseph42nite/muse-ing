@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   }
   // The ticket (with the QR the venue scans) is emailed, so an email address is needed.
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
-    return NextResponse.json({ error: "Enter your email: we send your ticket there." }, { status: 400 })
+    return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 })
   }
 
   const event = get<{ id: string; title: string; date: string; ticket_price: number; ticket_types: string | null; created_by: string | null }>(
