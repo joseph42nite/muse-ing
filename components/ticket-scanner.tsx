@@ -6,8 +6,8 @@ import jsQR from "jsqr"
 import { Check, Keyboard, RotateCcw, ScanLine, TriangleAlert, X } from "lucide-react"
 
 type Outcome =
-  | { kind: "in"; name: string; tickets: string; people: number }
-  | { kind: "already"; name: string; tickets: string; at: string | null }
+  | { kind: "in"; name: string; tickets: string; people: number; paid: string }
+  | { kind: "already"; name: string; tickets: string; at: string | null; paid: string }
   | { kind: "error"; message: string; name?: string | null; tickets?: string | null }
 
 const IST = "Asia/Kolkata"
@@ -19,6 +19,14 @@ const time = (iso: string | null) =>
  * muse-ing.in/t/…) and checks them in for this gig. A code can be typed instead. Large, plain text:
  * it's read at arm's length in a dark room.
  */
+/** What the guest paid, as the guest list says it: "₹599 paid online", "₹500 paid at the door", "Free with a coupon". */
+function paidLabel(g: { total_amount?: number; paid_at_door?: boolean; coupon_code?: string | null }) {
+  const amount = Number(g.total_amount) || 0
+  if (amount <= 0) return g.coupon_code ? "Free with a coupon" : "Free entry"
+  const rupees = `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+  return `${rupees} paid ${g.paid_at_door ? "at the door" : "online"}${g.coupon_code ? ` · coupon ${g.coupon_code}` : ""}`
+}
+
 export function TicketScanner({
   eventId,
   fetcher = fetch,
@@ -52,8 +60,8 @@ export function TicketScanner({
       if (res?.ok && body?.guest) {
         setOutcome(
           body.status === "already"
-            ? { kind: "already", name: body.guest.name, tickets: body.tickets, at: body.arrived_at }
-            : { kind: "in", name: body.guest.name, tickets: body.tickets, people: body.guest.num_people },
+            ? { kind: "already", name: body.guest.name, tickets: body.tickets, at: body.arrived_at, paid: paidLabel(body.guest) }
+            : { kind: "in", name: body.guest.name, tickets: body.tickets, people: body.guest.num_people, paid: paidLabel(body.guest) },
         )
         onCheckedIn()
       } else {
@@ -153,6 +161,7 @@ export function TicketScanner({
                 <p className="text-[24px]">{outcome.name}</p>
                 <p className="text-[20px]">{outcome.tickets}</p>
                 <p className="text-[18px] opacity-90">{outcome.people} {outcome.people === 1 ? "person" : "people"}</p>
+                <p className="text-[20px] font-medium">{outcome.paid}</p>
               </>
             )}
             {outcome.kind === "already" && (
@@ -160,6 +169,7 @@ export function TicketScanner({
                 <p className="text-[30px] font-semibold leading-tight">Already checked in</p>
                 <p className="text-[24px]">{outcome.name}</p>
                 <p className="text-[20px]">{outcome.tickets}</p>
+                <p className="text-[18px]">{outcome.paid}</p>
                 {outcome.at && <p className="text-[18px] opacity-90">at {time(outcome.at)}</p>}
               </>
             )}

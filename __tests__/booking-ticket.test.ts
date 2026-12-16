@@ -160,7 +160,9 @@ describe("scanning at the door", () => {
     }
 
     const first = ticket.checkInByCode(`https://muse-ing.in/t/${code}`, g.id, venue)
-    expect(first).toMatchObject({ ok: true, status: "checked_in", tickets: "2 × Entry", guest: { arrived: true } })
+    expect(first).toMatchObject({ ok: true, status: "checked_in", tickets: "2 × Entry", guest: { arrived: true, paid: true, paid_at_door: false } })
+    // The door sees what they paid for the tickets.
+    expect((first as any).guest.total_amount).toBeGreaterThan(0)
     expect(get<any>("SELECT arrived_at FROM audience_bookings WHERE id = ?", booking_id).arrived_at).toBeTruthy()
     expect(ticket.checkInByCode(code, g.id, venue)).toMatchObject({ ok: true, status: "already" })
   })
