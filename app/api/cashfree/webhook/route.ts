@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { get, run } from "@/lib/server/db"
-import { bookingStatusFor, verifyWebhook, CashfreeConfigError } from "@/lib/server/cashfree"
+import { bookingStatusFor, verifyWebhook, webhookPayment, CashfreeConfigError } from "@/lib/server/cashfree"
 import { settleGatewayPayment } from "@/lib/server/gateway-payments"
 import { settleSubscriptionPayment } from "@/lib/server/subscriptions"
 import { settleInvoicePayment } from "@/lib/server/invoice-payments"
@@ -9,7 +9,8 @@ import { markBookingPaid } from "@/lib/server/booking-ticket"
 
 // Cashfree webhook: flips bookings to paid/failed/cancelled and logs the raw event, and settles
 // tips and dedications (lib/server/gateway-payments.ts).
-// Enable Payment Link webhooks in the Cashfree dashboard -> {SITE_URL}/api/cashfree/webhook
+// In the Cashfree dashboard, send payment webhooks (Payment Gateway) to {SITE_URL}/api/cashfree/webhook.
+// Payment Link webhooks are still understood, for links made before the switch to orders.
 export async function POST(req: Request) {
   const raw = await req.text()
   const signature = req.headers.get("x-webhook-signature") ?? ""
@@ -32,15 +33,15 @@ export async function POST(req: Request) {
   }
 
   const data = evt.data ?? {}
-  const linkId: string | undefined = data.link_id ?? data.order?.order_tags?.link_id
+  const { linkId, status } = webhookPayment(data)
   if (!linkId) return NextResponse.json({ ok: true })
-  const next = bookingStatusFor(String(data.link_status ?? ""))
+  const next = bookingStatusFor(status)
 
   // Venue portal subscriptions
   if (get("SELECT 1 FROM venue_subscription_payments WHERE id = ?", linkId)) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
       crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
-    settleSubscriptionPayment(linkId, String(data.link_status ?? ""))
+    settleSubscriptionPayment(linkId, status)
     return NextResponse.json({ ok: true })
   }
 
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
   if (get("SELECT 1 FROM invoice_payments WHERE id = ?", linkId)) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
       crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
-    settleInvoicePayment(linkId, String(data.link_status ?? ""))
+    settleInvoicePayment(linkId, status)
     return NextResponse.json({ ok: true })
   }
 
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
       crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
   }
-  if (settleGatewayPayment(linkId, String(data.link_status ?? "")) === null && next === "paid") {
+  if (settleGatewayPayment(linkId, status) === null && next === "paid") {
     // Dedication links made before gateway_payments existed
     run(
       "UPDATE song_requests SET dedication_payment_status = 'paid', wants_dedication = 1 WHERE payment_link_id = ?",

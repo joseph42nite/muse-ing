@@ -1,5 +1,4 @@
-// Minimal Cashfree Payment Links client (no SDK).
-// Docs: https://docs.cashfree.com/reference/pgcreatepaymentlink
+// Minimal Cashfree Payment Gateway client (no SDK): orders, webhooks and Easy Split vendors.
 import crypto from "node:crypto"
 
 const API_VERSION = "2023-08-01"
@@ -57,31 +56,113 @@ export interface CreatePaymentLinkInput {
   expiresInMinutes?: number
 }
 
+/* Payments are Cashfree orders, not Payment Links: the live account has the Orders API, while Payment Links
+ * needs Cashfree to switch it on (16 Dec 2026, "link_creation_api is not enabled or approved").
+ * The callers still speak in links: the "link" id is the order id, and its URL is our /pay/<id> page, which
+ * opens Cashfree's hosted checkout for the order (app/pay/[orderId]). Order statuses are mapped onto the link
+ * statuses everything else already understands. Docs: https://www.cashfree.com/docs/api-reference/payments/previous/v2023-08-01/orders/create */
+
+interface Order {
+  order_id: string
+  order_status: string // ACTIVE | PAID | EXPIRED | TERMINATED | TERMINATION_REQUESTED
+  payment_session_id?: string
+  order_meta?: { return_url?: string | null }
+}
+
+/** An order's status in Payment Link words: PAID, EXPIRED, CANCELLED or ACTIVE. */
+function linkStatusOf(orderStatus: string): string {
+  switch (orderStatus?.toUpperCase()) {
+    case "PAID":
+      return "PAID"
+    case "EXPIRED":
+      return "EXPIRED"
+    case "TERMINATED":
+    case "TERMINATION_REQUESTED":
+      return "CANCELLED"
+    default:
+      return "ACTIVE"
+  }
+}
+
+/** Where a customer pays for an order: the public site's /pay page (the venue and artist hosts don't serve it). */
+function payUrl(orderId: string, returnUrl: string) {
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || new URL(returnUrl).origin
+  return `${site}/pay/${encodeURIComponent(orderId)}`
+}
+
+/** Cashfree's customer_id: letters, digits, _ and - only. The phone is unique enough and stable per buyer. */
+const customerId = (phone: string) => `c_${phone.replace(/\D/g, "") || "guest"}`
+
+// Cashfree refuses an order that expires in under 15 minutes.
+const MIN_EXPIRY_MINUTES = 16
+
 export async function createPaymentLink(i: CreatePaymentLinkInput): Promise<PaymentLink> {
-  const expiry = new Date(Date.now() + (i.expiresInMinutes ?? 24 * 60) * 60e3).toISOString()
-  return call("/links", {
+  const minutes = Math.max(i.expiresInMinutes ?? 24 * 60, MIN_EXPIRY_MINUTES)
+  const order: Order = await call("/orders", {
     method: "POST",
     json: {
-      link_id: i.linkId,
-      link_amount: Number(i.amountInr.toFixed(2)),
-      link_currency: "INR",
-      link_purpose: i.purpose.slice(0, 500),
+      order_id: i.linkId,
+      order_amount: Number(i.amountInr.toFixed(2)),
+      order_currency: "INR",
+      order_note: i.purpose.slice(0, 200),
       customer_details: {
+        customer_id: customerId(i.customer.phone),
         customer_name: i.customer.name,
         customer_phone: i.customer.phone,
         ...(i.customer.email ? { customer_email: i.customer.email } : {}),
       },
-      link_partial_payments: false,
-      link_auto_reminders: false,
-      link_notify: { send_sms: false, send_email: false },
-      link_expiry_time: expiry,
-      link_meta: { return_url: i.returnUrl, ...(i.notifyUrl ? { notify_url: i.notifyUrl } : {}) },
+      order_expiry_time: new Date(Date.now() + minutes * 60e3).toISOString(),
+      order_meta: { return_url: i.returnUrl, ...(i.notifyUrl ? { notify_url: i.notifyUrl } : {}) },
     },
   })
+  return { link_id: order.order_id, link_url: payUrl(order.order_id, i.returnUrl), link_status: linkStatusOf(order.order_status) }
 }
 
+/** The order's status (as a link status). A payment made before the switch to orders is still a Payment Link. */
 export async function fetchPaymentLink(linkId: string): Promise<PaymentLink> {
-  return call(`/links/${encodeURIComponent(linkId)}`)
+  try {
+    const order: Order = await call(`/orders/${encodeURIComponent(linkId)}`)
+    return { link_id: order.order_id, link_url: "", link_status: linkStatusOf(order.order_status) }
+  } catch (e) {
+    if (!(e instanceof Error) || !/not found|does not exist/i.test(e.message)) throw e
+    return call(`/links/${encodeURIComponent(linkId)}`)
+  }
+}
+
+export interface CheckoutOrder {
+  status: string // as a link status
+  paymentSessionId: string | null
+  returnUrl: string | null
+  mode: "production" | "sandbox"
+}
+
+/** What the /pay page needs to open Cashfree's checkout, or null when there is no such order. */
+export async function fetchCheckoutOrder(orderId: string): Promise<CheckoutOrder | null> {
+  try {
+    const order: Order = await call(`/orders/${encodeURIComponent(orderId)}`)
+    return {
+      status: linkStatusOf(order.order_status),
+      paymentSessionId: order.payment_session_id ?? null,
+      returnUrl: order.order_meta?.return_url ?? null,
+      mode: process.env.CASHFREE_ENV === "production" ? "production" : "sandbox",
+    }
+  } catch (e) {
+    if (e instanceof Error && /not found|does not exist/i.test(e.message)) return null
+    throw e
+  }
+}
+
+/**
+ * The order id and its status (as a link status) from a webhook, for both kinds Cashfree sends:
+ * payment webhooks for orders (data.order + data.payment) and the older Payment Link webhooks.
+ * A failed or abandoned attempt changes nothing: the order stays open and the buyer can try again.
+ */
+export function webhookPayment(data: any): { linkId: string | null; status: string } {
+  if (data?.order?.order_id) {
+    const paid = String(data.payment?.payment_status ?? "").toUpperCase() === "SUCCESS"
+    return { linkId: String(data.order.order_id), status: paid ? "PAID" : "ACTIVE" }
+  }
+  return { linkId: data?.link_id ? String(data.link_id) : null, status: String(data?.link_status ?? "") }
 }
 
 /** Verifies the x-webhook-signature header: base64(HMAC-SHA256(timestamp + rawBody, secretKey)). */

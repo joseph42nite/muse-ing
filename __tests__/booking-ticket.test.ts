@@ -42,7 +42,7 @@ const bookingRoute = require("../app/api/payment-links/route")
 beforeAll(() => {
   jest.spyOn(global, "fetch").mockImplementation(async (_url, init) => {
     const body = JSON.parse(String((init as RequestInit).body))
-    return new Response(JSON.stringify({ link_id: body.link_id, link_url: "https://pay.example/x", link_status: "ACTIVE" }))
+    return new Response(JSON.stringify({ order_id: body.order_id, order_status: "ACTIVE", payment_session_id: "session_x" }))
   })
 })
 beforeEach(() => void (sent.length = 0))

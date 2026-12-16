@@ -40,12 +40,14 @@ node scripts/create-admin.mjs "Your Name" you@example.com 'a-strong-password'
 
 ## Payments
 
-**Tickets (Cashfree).** Each booking gets a Cashfree Payment Link. In the Cashfree dashboard, enable
-payment-link webhooks pointing to `<SITE_URL>/api/cashfree/webhook`. The post-payment page also
-checks the link status directly, so bookings settle even if a webhook is late.
+**Tickets (Cashfree).** Each booking is a Cashfree order, paid on Cashfree's hosted checkout: the buyer
+goes to `/pay/<order id>`, which opens it. (Payment Links needs Cashfree to switch it on for the account,
+so the app uses orders.) In the Cashfree dashboard (Payment Gateway → Developers → Webhooks), send payment
+webhooks to `<SITE_URL>/api/cashfree/webhook`. The post-payment page also checks the order directly, so
+bookings settle even if a webhook is late.
 
-**Tips and dedications (Cashfree).** Tips and ₹50 dedications also go through Cashfree Payment
-Links, on the same webhook. Each payment is a row in `gateway_payments` until Cashfree reports it
+**Tips and dedications (Cashfree).** Tips and ₹50 dedications also go through Cashfree orders,
+on the same webhook. Each payment is a row in `gateway_payments` until Cashfree reports it
 paid; it then becomes a paid `artist_transactions` row, and a dedication jumps the queue straight
 away. The live page also asks Cashfree directly when the audience returns from checkout, so a late
 webhook doesn't hold anything up.

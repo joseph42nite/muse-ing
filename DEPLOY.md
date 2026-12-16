@@ -191,4 +191,4 @@ Until the key is set, the payout step stays off (artists aren't locked out) and 
 
 - `npm ci` must use `--include=dev`: with `NODE_ENV=production` it otherwise skips TypeScript and PostCSS, and the build fails with "Can't resolve '@/components/…'".
 - The bare IP returns 404; Nginx only answers for the domain names.
-- Cashfree webhooks should point at `https://muse-ing.in/api/cashfree/webhook`.
+- Cashfree payment webhooks (Payment Gateway → Developers → Webhooks) should point at `https://muse-ing.in/api/cashfree/webhook`. Payments are Cashfree orders, opened at `/pay/<order id>`; the live account doesn't have Payment Links.

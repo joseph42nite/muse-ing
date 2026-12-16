@@ -29,8 +29,8 @@ const staff = () => get<{ id: string }>("SELECT id FROM users LIMIT 1")!.id
 // Stand in for Cashfree so payment links can be made.
 beforeAll(() => {
   jest.spyOn(global, "fetch").mockImplementation(async (_url, init) => {
-    const linkId = JSON.parse(String((init as RequestInit).body)).link_id
-    return new Response(JSON.stringify({ link_id: linkId, link_url: "https://pay.example/x", link_status: "ACTIVE" }))
+    const linkId = JSON.parse(String((init as RequestInit).body)).order_id
+    return new Response(JSON.stringify({ order_id: linkId, order_status: "ACTIVE", payment_session_id: "session_x" }))
   })
 })
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))

@@ -62,8 +62,8 @@ describe("platform fee", () => {
     process.env.CASHFREE_APP_ID = "test"
     process.env.CASHFREE_SECRET_KEY = "test"
     const fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (_url, init) => {
-      const linkId = JSON.parse(String((init as RequestInit).body)).link_id
-      return new Response(JSON.stringify({ link_id: linkId, link_url: "https://pay.example/x", link_status: "ACTIVE" }))
+      const linkId = JSON.parse(String((init as RequestInit).body)).order_id
+      return new Response(JSON.stringify({ order_id: linkId, order_status: "ACTIVE", payment_session_id: "session_x" }))
     })
     const ev = get<{ id: string; ticket_price: number }>("SELECT id, ticket_price FROM events WHERE ticket_price > 0 LIMIT 1")!
     const res = await bookingRoute.POST(

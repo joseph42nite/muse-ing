@@ -31,7 +31,7 @@ beforeAll(() => {
   jest.spyOn(global, "fetch").mockImplementation(async (_url, init) => {
     const body = JSON.parse(String((init as RequestInit).body))
     sentToCashfree.push(body)
-    return new Response(JSON.stringify({ link_id: body.link_id, link_url: "https://pay.example/x", link_status: "ACTIVE" }))
+    return new Response(JSON.stringify({ order_id: body.order_id, order_status: "ACTIVE", payment_session_id: "session_x" }))
   })
 })
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -100,10 +100,10 @@ describe("ticket types", () => {
     const ticketMoney = 2 * 499 + 1500
     const f = tickets.gatewayFeeOn(ticketMoney)
     expect(body).toMatchObject({ amount: r2(ticketMoney + f), gateway_fee: f, num_people: 3 })
-    expect(sentToCashfree[0].link_amount).toBe(r2(ticketMoney + f))
-    expect(sentToCashfree[0].link_purpose).toMatch(/2 × Entry, 1 × VIP table/)
+    expect(sentToCashfree[0].order_amount).toBe(r2(ticketMoney + f))
+    expect(sentToCashfree[0].order_note).toMatch(/2 × Entry, 1 × VIP table/)
     // Limited seats are held only while the link can be paid.
-    expect(Date.parse(sentToCashfree[0].link_expiry_time) - Date.now()).toBeLessThan(31 * 60e3)
+    expect(Date.parse(sentToCashfree[0].order_expiry_time) - Date.now()).toBeLessThan(31 * 60e3)
 
     const b = get<any>("SELECT total_amount, gateway_fee, num_people, items_json FROM audience_bookings WHERE id = ?", body.booking_id)
     expect(b).toMatchObject({ total_amount: ticketMoney, gateway_fee: f, num_people: 3 })
