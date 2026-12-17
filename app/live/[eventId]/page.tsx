@@ -13,7 +13,6 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "
 import MuseLoadingScreen from "@/components/muse-loading-screen"
 import { extractYouTubeId } from "@/lib/youtube"
 import {
-  ArrowRight,
   Search,
   Heart,
   Sparkles,
@@ -25,7 +24,7 @@ import {
   ChevronUp,
   Play,
 } from "lucide-react"
-import { Button, buttonClass } from "@/components/button"
+import { buttonClass } from "@/components/button"
 
 function getOrCreateVoterToken(): string {
   if (typeof window === "undefined") return ""
@@ -243,11 +242,16 @@ export default function AudienceLiveGigPage({
   const [clock, setClock] = useState(0)
   const [view, setView] = useState<"player" | "lyrics">("player")
   // The lyrics are a sheet that rides up over now playing. sheetY is its top edge in px:
-  // 0 = open, the stage height = tucked away below. It follows the finger 1:1 and springs on release.
+  // 0 = open, tucked = the stage height less the "Lyrics" bar, which is the sheet's own top edge peeking
+  // up from the bottom. It follows the finger 1:1 and springs on release.
   const stageH = useRef(0)
+  const peekH = useRef(0)
+  const tucked = () => Math.max(0, stageH.current - peekH.current)
   const sheetY = useMotionValue(4000)
   const sheetAnim = useRef<ReturnType<typeof animate> | null>(null)
-  const sheetP = useTransform(sheetY, (y) => (stageH.current ? Math.min(1, Math.max(0, y / stageH.current)) : 1))
+  const sheetP = useTransform(sheetY, (y) => (tucked() ? Math.min(1, Math.max(0, y / tucked())) : 1))
+  // the "Lyrics" bar fades as the sheet rises, uncovering the lyrics screen's own header
+  const peekFade = useTransform(sheetP, [0.7, 0.97], [0, 1])
   const playerScale = useTransform(sheetP, [0, 1], [0.92, 1])
   const playerDim = useTransform(sheetP, [0, 1], [0.65, 0])
   const sheetRadius = useTransform(sheetP, [0, 0.04], [0, 34])
@@ -255,7 +259,7 @@ export default function AudienceLiveGigPage({
   viewRef.current = view
   const goTo = (to: "player" | "lyrics", velocity = 0) => {
     sheetAnim.current?.stop()
-    sheetAnim.current = animate(sheetY, to === "lyrics" ? 0 : stageH.current, {
+    sheetAnim.current = animate(sheetY, to === "lyrics" ? 0 : tucked(), {
       type: "spring",
       stiffness: 300,
       damping: 34,
@@ -273,7 +277,8 @@ export default function AudienceLiveGigPage({
       if (!el) return
       const measure = () => {
         stageH.current = el.clientHeight
-        if (!sheetY.isAnimating()) sheetY.set(viewRef.current === "lyrics" ? 0 : el.clientHeight)
+        peekH.current = el.querySelector<HTMLElement>("[data-lyrics-peek]")?.offsetHeight ?? 0
+        if (!sheetY.isAnimating()) sheetY.set(viewRef.current === "lyrics" ? 0 : tucked())
       }
       measure()
       stageRO.current = new ResizeObserver(measure)
@@ -290,7 +295,7 @@ export default function AudienceLiveGigPage({
   }
   const onStagePan = (_: PointerEvent, info: { offset: { y: number } }) => {
     if (panFrom.current == null) return
-    const h = stageH.current
+    const h = tucked()
     let y = panFrom.current + info.offset.y
     if (y < 0) y *= 0.2 // rubber band past the ends
     if (y > h) y = h + (y - h) * 0.2
@@ -302,7 +307,7 @@ export default function AudienceLiveGigPage({
     panFrom.current = null
     const v = info.velocity.y
     // a flick decides it; otherwise pulling a fifth of the screen is enough to commit
-    const far = stageH.current * 0.2
+    const far = tucked() * 0.2
     const open = v < -350 ? true : v > 350 ? false : view === "lyrics" ? moved < far : moved < -far
     goTo(open ? "lyrics" : "player", v)
   }
@@ -737,7 +742,7 @@ export default function AudienceLiveGigPage({
     const ring = dark ? "border border-[#F4EFE6]/25 bg-white/[0.04]" : "border border-[#1c1c1f]/20"
     const circle = "flex h-[max(44px,11.5cqw)] w-[max(44px,11.5cqw)] items-center justify-center rounded-full transition active:scale-90"
     const icon = "h-[max(18px,4.8cqw)] w-[max(18px,4.8cqw)]"
-    const label = `text-[max(11px,2.7cqw)] leading-none tracking-wide ${sub}`
+    const label = `max-w-[22cqw] text-center text-[max(11px,2.7cqw)] leading-[1.2] tracking-wide ${sub}`
     const Item = ({ onClick, aria, children, text, disabled, filled, badge }: any) => (
       <button
         type="button"
@@ -755,10 +760,10 @@ export default function AudienceLiveGigPage({
     )
     return (
       <div className="flex items-start justify-between">
-        <Item onClick={() => setShowRequestModal(true)} aria="Request songs" text="Request">
+        <Item onClick={() => setShowRequestModal(true)} aria="Request songs" text="Request a song">
           <Plus className={icon} strokeWidth={1.5} />
         </Item>
-        <Item onClick={openTip} aria="Tip the artist" text="Tip">
+        <Item onClick={openTip} aria="Tip the artist" text="Tip the artist">
           <IndianRupee className={icon} strokeWidth={1.5} />
         </Item>
         <Item
@@ -772,8 +777,8 @@ export default function AudienceLiveGigPage({
         </Item>
         <Item
           onClick={openDedicate}
-          aria={dedicationAccepted ? "Dedicate: the artist accepted your dedication" : "Dedicate a song to someone special"}
-          text="Dedicate"
+          aria={dedicationAccepted ? "Dedicate a song: the artist picked your song" : "Dedicate a song to someone special"}
+          text="Dedicate a song"
           badge={dedicationAccepted}
         >
           <Sparkles className={icon} strokeWidth={1.5} />
@@ -851,12 +856,8 @@ export default function AudienceLiveGigPage({
               {/* disc stage is laid out in flow below; its red capsule reaches up behind the header.
                   The glass menu button floats over the top-right corner of every screen. */}
               <header className="relative z-10 flex h-11 shrink-0 items-center justify-between px-[5cqw] mt-[max(16px,4cqw)]">
-                {/* the Muse-ing mark, a glass button back to the home page, mirroring the menu button */}
-                <Link
-                  href="/"
-                  aria-label="Muse-ing home"
-                  className="glass glass-button title-x grid h-11 w-11 place-items-center rounded-full text-[14px] leading-none"
-                >
+                {/* the Muse-ing mark back to the home page, plain type as on the other pages */}
+                <Link href="/" aria-label="Muse-ing home" className="title-x text-[28px] leading-none text-[#F4EFE6]">
                   M-
                 </Link>
               </header>
@@ -921,11 +922,12 @@ export default function AudienceLiveGigPage({
                 </div>
               </div>
 
-              {/* lyrics drawer handle */}
+              {/* lyrics drawer handle: holds the bar's place and takes the tap. What shows is the bar at the
+                  top of the lyrics sheet, tucked over this spot, so the bar itself is what slides up */}
               <button
                 type="button"
                 onClick={() => goTo("lyrics")}
-                className="relative z-10 flex shrink-0 flex-col items-center justify-center gap-[max(10px,2.6cqw)] rounded-t-[9cqw] border-t border-white/10 bg-[#0b0a0e] pt-[max(16px,4cqw)] pb-[max(16px,4cqw,env(safe-area-inset-bottom))] text-[#F4EFE6]"
+                className="relative z-10 flex opacity-0 shrink-0 flex-col items-center justify-center gap-[max(10px,2.6cqw)] rounded-t-[9cqw] border-t border-white/10 bg-[#0b0a0e] pt-[max(16px,4cqw)] pb-[max(16px,4cqw,env(safe-area-inset-bottom))] text-[#F4EFE6]"
               >
                 <span className="micro text-[max(11px,2.6cqw)]!">Lyrics</span>
                 <span className="h-[3px] w-[22cqw] rounded-full bg-[#F4EFE6]/50" />
@@ -942,6 +944,16 @@ export default function AudienceLiveGigPage({
               style={{ y: sheetY, borderTopLeftRadius: sheetRadius, borderTopRightRadius: sheetRadius }}
               className="absolute inset-0 overflow-hidden overscroll-none bg-[#0d0c0e] text-white shadow-[0_-20px_50px_-10px_rgba(0,0,0,0.6)] will-change-transform"
             >
+              {/* the "Lyrics" bar: the sheet's top edge, all that shows while it is tucked away */}
+              <motion.div
+                data-lyrics-peek
+                aria-hidden="true"
+                style={{ opacity: peekFade }}
+                className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col items-center justify-center gap-[max(10px,2.6cqw)] border-t border-white/10 bg-[#0b0a0e] pt-[max(16px,4cqw)] pb-[max(16px,4cqw,env(safe-area-inset-bottom))] text-[#F4EFE6]"
+              >
+                <span className="micro text-[max(11px,2.6cqw)]!">Lyrics</span>
+                <span className="h-[3px] w-[22cqw] rounded-full bg-[#F4EFE6]/50" />
+              </motion.div>
               {/* grab handle */}
               <span aria-hidden="true" className="absolute left-1/2 top-[6px] z-20 h-[4px] w-9 -translate-x-1/2 rounded-full bg-white/35" />
               <img src={artistPhoto} alt="" aria-hidden="true" className="absolute inset-x-0 top-0 h-[85%] w-full object-cover grayscale contrast-110 brightness-[0.55]" />
@@ -1249,9 +1261,10 @@ export default function AudienceLiveGigPage({
           onClick={() => setListOpen((o) => !o)}
           aria-label={listOpen ? "Close the setlist" : "Open the setlist"}
           aria-expanded={listOpen}
-          className="glass glass-button absolute right-[5cqw] top-[max(16px,4cqw)] z-40 flex h-11 items-center gap-2.5 rounded-full px-4"
+          className={`glass glass-button absolute right-[5cqw] top-[max(16px,4cqw)] z-40 flex h-11 items-center justify-center gap-2.5 rounded-full ${listOpen ? "w-11" : "px-4"}`}
         >
-          <span className="micro text-[11px]! text-[#F4EFE6]">{listOpen ? "Close" : "Setlist"}</span>
+          {/* open, it is just the round X */}
+          {!listOpen && <span className="micro text-[11px]! text-[#F4EFE6]">Setlist</span>}
           <span aria-hidden className="relative block h-3 w-4">
             <span className={`glass-line top-0 ${listOpen ? "translate-y-[5px] rotate-45" : ""}`} />
             <span className={`glass-line top-[5px] ${listOpen ? "scale-x-0 opacity-0" : ""}`} />
@@ -1455,170 +1468,88 @@ export default function AudienceLiveGigPage({
         </div>
       )}
 
-      {/* C. 3-SONG DEDICATION SHEET, in the landing's style:
-          1. Name 3 songs + who it's for
-          2. The artist picks 1 of the 3
-          3. Optionally, pay the artist whatever you like
-      */}
+      {/* C. DEDICATE A SONG, the same pop-up as Request: name 3 songs and who it's for, the artist picks one,
+          then a tip only if they like */}
       {showDedicationModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => e.target === e.currentTarget && setShowDedicationModal(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="dedication-title"
-            className="relative w-full max-w-md overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[28px] sm:rounded-[28px] border border-[#F4EFE6]/10 bg-[#0b0a0e] text-[#F4EFE6] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)] max-h-[85vh] max-h-[85dvh]"
+            className="w-full max-w-sm sm:max-w-md bg-[#121014] border-t sm:border border-white/15 rounded-t-3xl sm:rounded-3xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-[#F4EFE6] shadow-[0_30px_70px_-15px_rgba(0,0,0,0.7)] max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain space-y-4"
           >
-            {/* The studio red, glowing down from the top of the sheet */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(90%_100%_at_50%_0%,rgba(158,10,20,0.55)_0%,rgba(107,5,16,0.25)_45%,transparent_80%)]"
-            />
-
-            {/* Pinned, so Close stays in reach however far the sheet is scrolled */}
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-4 bg-[#0b0a0e]/70 px-6 pt-4 pb-3 backdrop-blur-md sm:px-7">
-              <div className="dots">
-                <i />
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h3 id="dedication-title" className="title-x text-[22px]">
+                  Dedicate a song
+                </h3>
+                <p className="mt-1 text-[12px] leading-snug text-[#F4EFE6]/60">
+                  Name three songs. {event.artist_name || "The artist"} plays one for them, with a shoutout. It&apos;s free.
+                </p>
               </div>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setShowDedicationModal(false)}
-                className="pill-dark h-9 w-9 justify-center p-0! cursor-pointer"
+                className="w-8 h-8 shrink-0 rounded-full bg-white/5 hover:bg-[#F4EFE6] flex items-center justify-center text-[#F4EFE6] hover:text-[#0b0a0e] transition-all cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="relative px-6 pt-1 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:px-7">
-              <p className="micro text-[#F4EFE6]/60">Song dedication</p>
-              <h3 id="dedication-title" className="title-x mt-2 text-[24px] sm:text-[30px] leading-[0.95]!">
-                Three songs,
-                <br />
-                one for them
-              </h3>
-
-              {/* The how-it-works only for a first dedication; after that, their status comes first */}
-              {myBatches.length === 0 && (
-                <>
-                  <div className="mt-5 h-px w-full bg-[#F4EFE6]/60" />
-                  <ol className="mt-3 grid grid-cols-3 gap-3">
-                    {[
-                      ["01", "You name", "three songs"],
-                      ["02", "The artist", "picks one"],
-                      ["03", "Tip only", "if you like"],
-                    ].map(([n, a, b]) => (
-                      <li key={n} className="micro min-w-0 leading-[1.5]">
-                        <span className="block text-[#F4EFE6]/40">{n}</span>
-                        <span className="block truncate">{a}</span>
-                        <span className="block truncate text-[#F4EFE6]/60">{b}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  <p className="fine mt-4 text-[12.5px]!">
-                    Name three songs and <span className="text-[#F4EFE6]">{event.artist_name || "the artist"}</span> will
-                    pick the one they can play best. The dedication is free. If you&apos;d like, you can tip them
-                    afterwards; it&apos;s completely up to you.
-                  </p>
-                </>
-              )}
-
-              {/* What you've sent, and whether the artist accepted */}
-              {myBatches.length > 0 && (
-                <div className="mt-5 space-y-3">
-                  <p className="micro text-[#F4EFE6]/55">Your dedications</p>
-
-                  {[...myBatches]
-                    // Accepted ones first, newest first within each group
-                    .sort((a: any, b: any) => Number(isAccepted(b)) - Number(isAccepted(a)))
-                    .slice(0, 3)
-                    .map((batch: any) => {
+            {/* What you've sent: one line each, and the optional tip once the artist has picked a song */}
+            {myBatches.length > 0 && (
+              <div className="space-y-2">
+                {[...myBatches]
+                  .sort((a: any, b: any) => Number(isAccepted(b)) - Number(isAccepted(a)))
+                  .slice(0, 2)
+                  .map((batch: any) => {
                     const batchSongs: any[] = batch.songs || []
                     const picked = batchSongs.find((s) => ["confirmed", "playing", "played"].includes(s.status))
                     const payable = picked && ["confirmed", "playing"].includes(picked.status) ? picked : null
                     const paid = batchSongs.some((s) => s.dedication_payment_status === "paid")
                     const declined = !picked && batchSongs.length > 0 && batchSongs.every((s) => s.status === "declined")
-                    const artist = event.artist_name || "The artist"
-
-                    const state = picked
-                      ? picked.status === "played"
-                        ? { tone: "accepted", label: "Played", line: <>{artist} played &ldquo;{picked.song_title}&rdquo;</> }
-                        : picked.status === "playing"
-                          ? { tone: "accepted", label: "Playing now", line: <>&ldquo;{picked.song_title}&rdquo; is on now</> }
-                          : { tone: "accepted", label: "Accepted", line: <>{artist} picked &ldquo;{picked.song_title}&rdquo;</> }
-                      : declined
-                        ? { tone: "declined", label: "Not tonight", line: <>{artist} can&apos;t play these tonight. Try three others.</> }
-                        : { tone: "waiting", label: "Waiting", line: <>Waiting for {artist} to pick one</> }
-
+                    const label = picked
+                      ? picked.status === "played" ? "Played" : picked.status === "playing" ? "Playing now" : "Picked"
+                      : declined ? "Not tonight" : "Waiting"
                     return (
-                      <div key={batch.id} className="card-noir min-w-0 px-4 py-4 sm:px-5">
+                      <div key={batch.id} className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
                         <div className="flex items-center justify-between gap-3">
-                          <p className="fine min-w-0 truncate text-[12px]!">
+                          <p className="min-w-0 truncate text-[12.5px] text-[#F4EFE6]/85">
                             For <span className="text-[#F4EFE6]">{batch.dedicated_to || "someone special"}</span>
+                            {picked && <> · &ldquo;{picked.song_title}&rdquo;</>}
                           </p>
                           <span
                             className={`micro inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 ${
-                              state.tone === "accepted"
+                              picked
                                 ? "bg-[#F4EFE6] text-[#0b0a0e]"
-                                : state.tone === "declined"
+                                : declined
                                   ? "border border-[#ff9a9a]/40 text-[#ff9a9a]"
                                   : "border border-[#F4EFE6]/25 text-[#F4EFE6]/70"
                             }`}
                           >
-                            {state.tone === "accepted" ? (
-                              <Check className="h-3 w-3" />
-                            ) : state.tone === "waiting" ? (
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#F4EFE6]/70" />
-                            ) : null}
-                            {state.label}
+                            {picked ? <Check className="h-3 w-3" /> : !declined && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#F4EFE6]/70" />}
+                            {paid ? "Tipped" : label}
                           </span>
                         </div>
-                        <p className="mt-2 text-[13px] leading-snug text-[#F4EFE6]/85">{state.line}</p>
-
-                        <ul className="mt-3 divide-y divide-[#F4EFE6]/10 border-t border-[#F4EFE6]/10">
-                          {batchSongs.map((s: any, idx: number) => {
-                            const isPicked = picked?.id === s.id
-                            return (
-                              <li
-                                key={s.id}
-                                className={`flex min-w-0 items-center gap-3 py-2.5 ${
-                                  isPicked ? "" : picked || s.status === "declined" ? "opacity-35" : "opacity-70"
-                                }`}
-                              >
-                                <span className="micro shrink-0 text-[#F4EFE6]/40">{String(idx + 1).padStart(2, "0")}</span>
-                                <span className={`title-x min-w-0 flex-1 truncate text-[13px] ${s.status === "declined" ? "line-through decoration-1" : ""}`}>
-                                  {s.song_title}
-                                </span>
-                                {isPicked && (
-                                  <span className="micro shrink-0 text-[#F4EFE6]/80">
-                                    {s.dedication_payment_status === "paid" ? "Paid" : s.payment_reported ? "Confirming" : "Picked"}
-                                  </span>
-                                )}
-                              </li>
-                            )
-                          })}
-                        </ul>
 
                         {payable && !paid && !payable.payment_reported && (
-                          <div className="mt-3 rounded-2xl border border-[#F4EFE6]/10 bg-[#F4EFE6]/[0.03] p-4">
-                            <p className="micro text-[#F4EFE6]/55">Optional · Tip the artist</p>
-                            <p className="fine mt-1.5 text-[12px]!">Your dedication is already in. Tip whatever you like, or skip this.</p>
-                            <div className="mt-1 grid grid-cols-2 gap-4">
-                              <label className="flex min-w-0 items-baseline gap-1.5 border-b border-[#F4EFE6]/20 focus-within:border-[#F4EFE6]">
-                                <span className="text-[14px] text-[#F4EFE6]/60">₹</span>
-                                <input
-                                  type="number"
-                                  inputMode="numeric"
-                                  min={10}
-                                  value={dedAmount}
-                                  onChange={(e) => setDedAmount(e.target.value)}
-                                  placeholder="Amount"
-                                  aria-label="Amount to pay the artist"
-                                  className="field-noir min-w-0 border-b-0!"
-                                />
-                              </label>
+                          <div className="mt-3 space-y-2">
+                            <p className="text-[11.5px] text-[#F4EFE6]/55">Want to tip {event.artist_name || "the artist"} for it? Optional.</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min={10}
+                                value={dedAmount}
+                                onChange={(e) => setDedAmount(e.target.value)}
+                                placeholder="₹ Amount"
+                                aria-label="Tip amount in rupees"
+                                className="w-full min-w-0 px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60"
+                              />
                               <input
                                 type="tel"
                                 inputMode="numeric"
@@ -1627,97 +1558,88 @@ export default function AudienceLiveGigPage({
                                 onChange={(e) => setPayerPhone(e.target.value)}
                                 placeholder="Phone"
                                 aria-label="Your phone number, for the payment"
-                                className="field-noir min-w-0"
+                                className="w-full min-w-0 px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60"
                               />
                             </div>
-                            <Button block
+                            <button
                               type="button"
                               disabled={payingSongId === payable.id}
                               onClick={() => handlePayDirectForSelectedSong(payable, batch)}
-                              className="mt-4 cursor-pointer"
+                              className="w-full py-3 rounded-full border border-[#F4EFE6]/40 text-[#F4EFE6] font-semibold text-xs uppercase tracking-widest hover:bg-[#F4EFE6] hover:text-[#0b0a0e] transition-all cursor-pointer flex items-center justify-center gap-2"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
                               {payingSongId === payable.id
                                 ? "Opening payment…"
                                 : Number(dedAmount) > 0
-                                  ? `Pay ₹${Number(dedAmount).toLocaleString("en-IN")}`
-                                  : "Pay the artist"}
-                            </Button>
-                            {payError && <p className="mt-3 text-xs text-[#ff9a9a]">{payError}</p>}
-                            <p className="mt-3 text-center text-[10.5px] text-[#F4EFE6]/45">
-                              Paid via Cashfree. See our{" "}
-                              <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Terms</Link> and{" "}
-                              <Link href="/refunds" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Refund Policy</Link>.
+                                  ? `Tip ₹${Number(dedAmount).toLocaleString("en-IN")}`
+                                  : "Tip the artist"}
+                            </button>
+                            {payError && <p className="text-xs text-[#ff9a9a]">{payError}</p>}
+                            <p className="text-center text-[10.5px] text-[#F4EFE6]/45">
+                              Paid via Cashfree.{" "}
+                              <Link href="/refunds" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Refund Policy</Link>
                             </p>
                           </div>
                         )}
                       </div>
                     )
                   })}
-                </div>
-              )}
+              </div>
+            )}
 
-              {/* Send three songs */}
-              <form onSubmit={handleSubmitDedication3Songs} className="mt-7">
-                <p className="micro text-[#F4EFE6]/55">{myBatches.length > 0 ? "Send another" : "The dedication"}</p>
-                <div className="mt-1 grid grid-cols-2 gap-4 [&>input]:min-w-0">
-                  <input
-                    type="text"
-                    required
-                    value={payDedicatedTo}
-                    onChange={(e) => setPayDedicatedTo(e.target.value)}
-                    placeholder="For (their name) *"
-                    className="field-noir"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={payRequesterName}
-                    onChange={(e) => setPayRequesterName(e.target.value)}
-                    placeholder="From (your name) *"
-                    className="field-noir"
-                  />
-                </div>
+            <form onSubmit={handleSubmitDedication3Songs} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  value={payDedicationMsg}
-                  onChange={(e) => setPayDedicationMsg(e.target.value)}
-                  placeholder="A shoutout for the mic (optional)"
-                  className="field-noir"
+                  required
+                  value={payDedicatedTo}
+                  onChange={(e) => setPayDedicatedTo(e.target.value)}
+                  placeholder="For (their name)"
+                  className="w-full min-w-0 px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
                 />
+                <input
+                  type="text"
+                  required
+                  value={payRequesterName}
+                  onChange={(e) => setPayRequesterName(e.target.value)}
+                  placeholder="From (your name)"
+                  className="w-full min-w-0 px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
+                />
+              </div>
+              <input
+                type="text"
+                value={payDedicationMsg}
+                onChange={(e) => setPayDedicationMsg(e.target.value)}
+                placeholder="A message for the mic (optional)"
+                className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
+              />
+              {[
+                { idx: 1, title: dedSong1, setTitle: setDedSong1 },
+                { idx: 2, title: dedSong2, setTitle: setDedSong2 },
+                { idx: 3, title: dedSong3, setTitle: setDedSong3 },
+              ].map((item) => (
+                <input
+                  key={item.idx}
+                  type="text"
+                  required
+                  value={item.title}
+                  onChange={(e) => item.setTitle(e.target.value)}
+                  placeholder={`Song #${item.idx} Name`}
+                  aria-label={`Song ${item.idx}`}
+                  className="w-full px-4 py-2.5 rounded-full bg-white/[0.04] border border-white/15 text-xs text-[#F4EFE6] focus:outline-none focus:border-[#F4EFE6]/60 transition-colors"
+                />
+              ))}
 
-                <p className="micro mt-6 text-[#F4EFE6]/55">Your three songs</p>
-                {[
-                  { idx: 1, title: dedSong1, setTitle: setDedSong1 },
-                  { idx: 2, title: dedSong2, setTitle: setDedSong2 },
-                  { idx: 3, title: dedSong3, setTitle: setDedSong3 },
-                ].map((item) => (
-                  <label key={item.idx} className="flex items-baseline gap-4 border-b border-[#F4EFE6]/20 focus-within:border-[#F4EFE6] transition-colors">
-                    <span className="micro w-5 shrink-0 text-[#F4EFE6]/40">{String(item.idx).padStart(2, "0")}</span>
-                    <input
-                      type="text"
-                      required
-                      value={item.title}
-                      onChange={(e) => item.setTitle(e.target.value)}
-                      placeholder="Song name *"
-                      aria-label={`Song ${item.idx}`}
-                      className="field-noir border-b-0!"
-                    />
-                  </label>
-                ))}
+              {dedSubmitError && <p className="text-xs text-[#ff9a9a]">{dedSubmitError}</p>}
 
-                {dedSubmitError && <p className="mt-4 text-xs text-[#ff9a9a]">{dedSubmitError}</p>}
-
-                <Button block
-                  type="submit"
-                  disabled={submittingDedicationBatch}
-                  className="mt-7 cursor-pointer"
-                >
-                  {submittingDedicationBatch ? "Sending…" : "Send my three songs"}
-                  {!submittingDedicationBatch && <ArrowRight className="h-4 w-4" />}
-                </Button>
-              </form>
-            </div>
+              <button
+                type="submit"
+                disabled={submittingDedicationBatch}
+                className="w-full py-3.5 rounded-full bg-[#F4EFE6] hover:bg-white text-[#0b0a0e] font-semibold text-xs uppercase tracking-widest shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 cursor-pointer"
+              >
+                {submittingDedicationBatch ? "Sending…" : myBatches.length > 0 ? "Send another" : "Send dedication"}
+              </button>
+            </form>
           </div>
         </div>
       )}
