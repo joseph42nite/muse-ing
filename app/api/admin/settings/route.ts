@@ -19,6 +19,8 @@ import {
 } from "@/lib/server/settings"
 import { gatewayFeePercent, setGatewayFeePercent } from "@/lib/server/tickets"
 import { gatewayFeeLabel } from "@/lib/ticket-fee"
+import { cancelPolicy, setCancelPolicy } from "@/lib/server/audience"
+import { cleanCancelPolicy, policyText } from "@/lib/cancel-policy"
 
 const current = () => ({
   platform_fee_percent: platformFeePercent(),
@@ -30,6 +32,8 @@ const current = () => ({
   gst_percent: GST_PERCENT,
   gateway_fee_percent: gatewayFeePercent(),
   gateway_fee_label: gatewayFeeLabel(gatewayFeePercent()),
+  cancel_policy: cancelPolicy(),
+  cancel_policy_text: policyText(cancelPolicy()),
 })
 
 export async function GET() {
@@ -70,6 +74,12 @@ export async function PATCH(req: Request) {
       return Response.json({ error: "That GSTIN doesn't look right. It's 15 characters, like 29ABCDE1234F1Z5." }, { status: 400 })
     }
   }
+  // Guests' cancellation rules. Only tickets bought after this use them.
+  const policy = b.cancel_policy as Record<string, unknown> | undefined
+  if (policy && typeof policy === "object") {
+    const r = cleanCancelPolicy(policy)
+    if (!r.ok) return Response.json({ error: r.error }, { status: 400 })
+  }
   const account = b.collection_account as Record<string, unknown> | undefined
   if (account && typeof account === "object") {
     const ifsc = String(account.ifsc ?? "").trim().toUpperCase()
@@ -83,6 +93,7 @@ export async function PATCH(req: Request) {
   }
   if (nextGstin !== undefined) setGstin(nextGstin)
   if (nextGatewayFee !== undefined) setGatewayFeePercent(nextGatewayFee)
+  if (policy && typeof policy === "object") setCancelPolicy(policy)
   if (typeof b.company_name === "string" && b.company_name.trim()) setCompanyName(b.company_name.trim().slice(0, 120))
   if (account && typeof account === "object") setCollectionAccount(account)
   return Response.json(current())

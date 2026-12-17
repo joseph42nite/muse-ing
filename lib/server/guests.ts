@@ -24,13 +24,15 @@ export interface Guest {
   created_at: string
 }
 
-/** Bookings that can show up at the door: paid ones, and unpaid ones that might pay on the night. */
+/** Bookings that can show up at the door: paid ones, and unpaid ones that might pay on the night. Cancelled ones aren't. */
 export function listGuests(eventId: string): Guest[] {
   const rows = all<any>(
     `SELECT b.id, b.name, b.phone, b.email, b.num_people, b.items_json, b.total_amount, b.discount_amount, b.payment_status,
             b.door_paid_at, b.arrived_at, b.created_at, c.code AS coupon_code
        FROM audience_bookings b LEFT JOIN coupons c ON c.id = b.coupon_id
       WHERE b.event_id = ? AND b.payment_status IN ('paid', 'pending', 'failed')
+        -- A guest who asked to cancel (lib/server/audience.ts) is off the list unless the team turns the request down.
+        AND NOT EXISTS (SELECT 1 FROM refund_requests r WHERE r.booking_id = b.id AND r.status IN ('pending', 'approved'))
       ORDER BY b.name COLLATE NOCASE, b.created_at`,
     eventId,
   )

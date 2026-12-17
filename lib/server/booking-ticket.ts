@@ -7,6 +7,8 @@ import { qrPng } from "./qr-png"
 import { companyName } from "./settings"
 import { linesSummary, parseLines, type OrderLine } from "./tickets"
 import { listGuests, updateGuest, type Guest } from "./guests"
+import { cancelPolicy, cancelStateOf, registerBookingGuest, ticketVoided, type CancelState } from "./audience"
+import { parseCancelPolicy, policyText } from "../cancel-policy"
 
 /** Easy to read out at the door if the camera fails: no 0/O or 1/I/L. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -40,12 +42,16 @@ export interface TicketView {
   lines: OrderLine[]
   paid: boolean
   arrived_at: string | null
+  /** Where a cancellation request stands: pending, approved and refunded tickets don't get anyone in. */
+  cancel_state: CancelState
+  /** The cancellation rules the ticket was bought under, in words. */
+  cancel_policy: string
   event: { id: string; title: string; date: string; venue: string | null; artist: string | null }
 }
 
 function view(where: string, value: string): TicketView | null {
   const b = get<any>(
-    `SELECT b.id, b.ticket_code, b.name, b.phone, b.email, b.num_people, b.items_json, b.payment_status, b.door_paid_at, b.arrived_at,
+    `SELECT b.id, b.ticket_code, b.name, b.phone, b.email, b.num_people, b.items_json, b.payment_status, b.door_paid_at, b.arrived_at, b.cancel_policy,
             e.id AS event_id, e.title, e.date, COALESCE(e.location_name, v.name) AS venue, a.name AS artist
        FROM audience_bookings b
        JOIN events e ON e.id = b.event_id
@@ -66,6 +72,8 @@ function view(where: string, value: string): TicketView | null {
     lines: lines.length ? lines : [{ type_id: "entry", name: "Entry", price: 0, qty: b.num_people, amount: 0 }],
     paid: b.payment_status === "paid" || !!b.door_paid_at,
     arrived_at: b.arrived_at,
+    cancel_state: cancelStateOf(b.id),
+    cancel_policy: policyText(parseCancelPolicy(b.cancel_policy) ?? cancelPolicy()),
     event: { id: b.event_id, title: b.title, date: b.date, venue: b.venue, artist: b.artist },
   }
 }
@@ -91,6 +99,7 @@ export function confirmationEmail(t: TicketView) {
   const what = linesSummary(t.lines)
   const link = ticketUrl(t.code)
   const invoice = `${siteOrigin()}/book/${encodeURIComponent(t.event.id)}/invoice?booking=${encodeURIComponent(t.booking_id)}`
+  const manage = `${siteOrigin()}/my-tickets?ticket=${encodeURIComponent(t.code)}`
   const subject = `Your tickets: ${headline}, ${when}`
   const text = [
     `Hi ${t.name},`,
@@ -106,6 +115,7 @@ export function confirmationEmail(t: TicketView) {
     `You can also just give your phone number (ending ${t.phone_last4}).`,
     ``,
     `Invoice: ${invoice}`,
+    `Can't make it? ${t.cancel_policy} Cancel here: ${manage}`,
     ``,
     `See you there,`,
     `Muse-ing`,
@@ -136,6 +146,7 @@ export function confirmationEmail(t: TicketView) {
     <a href="${link}" style="display:inline-block;background:#14100a;color:#f4efe6;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:14px">Open my ticket</a>
     &nbsp; <a href="${invoice}" style="color:#6b0510">Invoice</a>
     <p style="margin:16px 0 0;font-size:13px;color:#6b645a">No phone signal at the venue? Your phone number (ending ${esc(t.phone_last4)}) works too.</p>
+    <p style="margin:12px 0 0;font-size:13px;color:#6b645a">Can't make it? <a href="${manage}" style="color:#6b0510">Cancel your booking</a>. ${esc(t.cancel_policy)}</p>
   </td></tr>
 </table>
 <p style="font-size:12px;color:#8a8377;margin:16px 0 0">Sent by ${esc(companyName())} for Muse-ing, because you booked at muse-ing.in.</p>
@@ -193,6 +204,8 @@ export async function sendBookingConfirmation(bookingId: string): Promise<"sent"
 export function markBookingPaid(bookingId: string): boolean {
   const r = run("UPDATE audience_bookings SET payment_status = 'paid' WHERE id = ? AND payment_status <> 'paid'", bookingId)
   ensureTicketCode(bookingId)
+  // The guest gets an account, so they can sign in with an emailed code to see or cancel their tickets.
+  registerBookingGuest(bookingId)
   // Not awaited: the email goes out in the background; a failure is recorded on the booking.
   void sendBookingConfirmation(bookingId)
   return !!r.changes
@@ -222,6 +235,10 @@ export function checkInByCode(
   if (t.event.id !== eventId) {
     const when = new Date(t.event.date).toLocaleString("en-IN", { timeZone: IST, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })
     return { ok: false, status: 409, error: `This ticket is for ${t.event.title} on ${when}, not this gig.`, tickets, name: t.name }
+  }
+  if (ticketVoided(t.cancel_state)) {
+    const what = t.cancel_state === "refunded" ? "was cancelled and refunded" : "was cancelled by the guest"
+    return { ok: false, status: 409, error: `This ticket ${what}, so it can't be used for entry.`, tickets, name: t.name }
   }
   if (!t.paid) return { ok: false, status: 409, error: "This booking isn't paid. Take payment at the door, then mark it paid in the list.", tickets, name: t.name }
   // Already in (scanned before, ticked on the list, or checked in by phone).

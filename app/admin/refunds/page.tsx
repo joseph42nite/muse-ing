@@ -20,6 +20,10 @@ interface RefundRow {
   booker_name: string
   booker_phone: string
   amount: number
+  /** What to send back: the ticket price less any late cancellation fee. Null for requests from before fees. */
+  refund_amount: number | null
+  cancel_fee: number
+  gateway_fee: number
   payment_status: string
   payment_link_id: string | null
   event_title: string | null
@@ -30,13 +34,13 @@ type Action = "approve" | "reject" | "refund"
 const COPY: Record<Action, { title: string; body: string; button: string }> = {
   approve: {
     title: "Approve refund request?",
-    body: "The request moves to approved. Issue the refund in Cashfree, then mark it refunded here.",
+    body: "The request moves to approved and the guest is emailed. Issue the refund amount below in Cashfree, then mark it refunded here.",
     button: "Approve",
   },
-  reject: { title: "Reject refund request?", body: "The request is closed as rejected.", button: "Reject" },
+  reject: { title: "Reject refund request?", body: "The request is closed as rejected, the ticket works at the door again, and the guest is emailed.", button: "Reject" },
   refund: {
     title: "Mark as refunded?",
-    body: "Do this once the money has gone back in Cashfree. The booking is marked refunded too.",
+    body: "Do this once the refund amount below has gone back in Cashfree. The booking is marked refunded and the guest is emailed.",
     button: "Mark refunded",
   },
 }
@@ -96,7 +100,15 @@ export default function RefundsPage() {
       ),
     },
     { header: "Event", cell: (r) => r.event_title ?? "—" },
-    { header: "Amount", cell: (r) => <span className="font-semibold">{inr(r.amount)}</span> },
+    {
+      header: "Refund",
+      cell: (r) => (
+        <div>
+          <div className="font-semibold">{inr(r.refund_amount ?? r.amount)}</div>
+          {r.cancel_fee > 0 && <div className="text-xs text-muted-foreground">{inr(r.amount)} less {inr(r.cancel_fee)} late fee</div>}
+        </div>
+      ),
+    },
     { header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
     {
       header: "Reason",
@@ -165,8 +177,13 @@ export default function RefundsPage() {
                   <p className="font-semibold text-foreground">{selected.booker_name}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Amount</p>
-                  <p className="font-semibold text-foreground">{inr(selected.amount)}</p>
+                  <p className="text-sm text-muted-foreground">Refund</p>
+                  <p className="font-semibold text-foreground">{inr(selected.refund_amount ?? selected.amount)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Ticket price {inr(selected.amount)}
+                    {selected.cancel_fee > 0 && <>, late fee {inr(selected.cancel_fee)} kept</>}
+                    {selected.gateway_fee > 0 && <>. Processing fee {inr(selected.gateway_fee)} not refunded</>}
+                  </p>
                 </div>
                 <div className="col-span-2">
                   <p className="text-sm text-muted-foreground">Event</p>

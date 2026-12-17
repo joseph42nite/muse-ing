@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { cancelPolicy } from "@/lib/server/audience"
+import { policyText } from "@/lib/cancel-policy"
 import { get } from "@/lib/server/db"
 import { deleteEvent } from "@/lib/server/admin"
 import { requireRole, forbidden } from "@/lib/server/auth"
@@ -41,6 +43,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
     // The ticket types on sale with how many are left, and Cashfree's fee the buyer pays on top.
     ticket_types: ticketTypesWithAvailability({ id: e.id, ticket_price: e.ticket_price, ticket_types: e.ticket_types }),
     gateway_fee_percent: gatewayFeePercent(),
+    // The cancellation rules this booking would be sold under, shown before paying.
+    cancel_policy_text: policyText(cancelPolicy()),
     artist_media: listed ? { slug: e.artist_slug, videos: youtube(e.artist_videos) } : null,
     venue_media: { photos: photoList(e.venue_photos).slice(0, 12), videos: youtube(e.venue_videos) },
   })

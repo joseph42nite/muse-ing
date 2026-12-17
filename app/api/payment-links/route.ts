@@ -1,3 +1,4 @@
+import { cancelPolicy } from "@/lib/server/audience"
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { get, run, transaction } from "@/lib/server/db"
@@ -80,10 +81,10 @@ export async function POST(req: Request) {
     run(
       `INSERT INTO audience_bookings
         (id, event_id, promoter_id, name, phone, email, num_people, total_amount, platform_fee, coupon_id, list_amount, discount_amount,
-         items_json, gateway_fee, ticket_code)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         items_json, gateway_fee, ticket_code, cancel_policy)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       bookingId, event.id, promoterId, name, phone, email, numPeople, total, platformFeeFor(total), couponId, list, discount,
-      JSON.stringify(order.lines), fee, newTicketCode(),
+      JSON.stringify(order.lines), fee, newTicketCode(), JSON.stringify(cancelPolicy()),
     )
     return { total, discount, couponId, fee, numPeople, lines: order.lines }
   })

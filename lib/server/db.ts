@@ -410,6 +410,37 @@ CREATE TABLE IF NOT EXISTS uploaded_photos (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS uploaded_photos_user_idx ON uploaded_photos (user_id);
+
+-- People who book tickets (lib/server/audience.ts). Made the first time a booking is paid, or when someone
+-- signs in at /my-tickets. No password: they sign in with a code emailed to them. Their tickets are the
+-- bookings made with this email.
+CREATE TABLE IF NOT EXISTS audience_accounts (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name TEXT,
+  phone TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  last_login_at TEXT
+);
+
+-- Kept apart from staff sessions, so a guest's sign-in never opens a portal.
+CREATE TABLE IF NOT EXISTS audience_sessions (
+  token_hash TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES audience_accounts(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+-- The latest sign-in code emailed to each address (hashed), how often it was tried, and how many were sent
+-- this hour, so codes can't be guessed or used to flood someone's inbox.
+CREATE TABLE IF NOT EXISTS email_codes (
+  email TEXT PRIMARY KEY COLLATE NOCASE,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sent_at TEXT NOT NULL,
+  window_start TEXT NOT NULL,
+  sends_in_window INTEGER NOT NULL DEFAULT 1
+);
 `
 
 // Columns added after the first release. ALTER TABLE ADD COLUMN fails if the column exists,
@@ -578,12 +609,17 @@ const ADDED_COLUMNS = [
   // and the confirmation email with it: when it went, or why it didn't.
   "ALTER TABLE audience_bookings ADD COLUMN ticket_code TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS bookings_ticket_code_idx ON audience_bookings (ticket_code)",
+  // The cancellation rules the ticket was bought under, as JSON (lib/cancel-policy.ts). NULL: today's rules.
+  "ALTER TABLE audience_bookings ADD COLUMN cancel_policy TEXT",
+  // What a guest's cancellation refunds (ticket price minus any late cancellation fee) and the fee kept.
+  "ALTER TABLE refund_requests ADD COLUMN refund_amount REAL",
+  "ALTER TABLE refund_requests ADD COLUMN cancel_fee REAL NOT NULL DEFAULT 0",
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_sent_at TEXT",
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_error TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 39
+const SCHEMA_VERSION = 41
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

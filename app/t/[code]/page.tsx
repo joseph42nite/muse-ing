@@ -38,7 +38,12 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
             {t.event.venue && <span className="block text-[#14100a]/70">{t.event.venue}</span>}
           </p>
           <div className="mt-5 flex flex-col items-center">
-            {t.paid ? (
+            {t.cancel_state === "pending" || t.cancel_state === "approved" || t.cancel_state === "refunded" ? (
+              <p className="rounded-2xl border border-[#7a1018]/30 px-4 py-6 text-center text-[15px] text-[#7a1018]">
+                {t.cancel_state === "refunded" ? "This booking was cancelled and refunded" : "This booking was cancelled"}, so it
+                can&apos;t be used for entry.
+              </p>
+            ) : t.paid ? (
               <QrSvg text={ticketUrl(t.code)} size={232} label={`Ticket ${t.code}`} />
             ) : (
               <p className="rounded-2xl border border-[#7a1018]/30 px-4 py-6 text-center text-[15px] text-[#7a1018]">
@@ -64,9 +69,14 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
             <span className="font-semibold text-[#14100a]">Take a screenshot of this ticket</span> and show it at the door: the venue
             scans it. Your phone number (ending {t.phone_last4}) works too.
           </p>
-          <Link href={`/events/${encodeURIComponent(t.event.id)}`} className="mt-4 inline-block text-[14px] text-[#6b0510] underline-offset-2 hover:underline">
-            Gig details
-          </Link>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[14px]">
+            <Link href={`/events/${encodeURIComponent(t.event.id)}`} className="text-[#6b0510] underline-offset-2 hover:underline">
+              Gig details
+            </Link>
+            <Link href={`/my-tickets?ticket=${encodeURIComponent(t.code)}`} className="text-[#6b0510] underline-offset-2 hover:underline">
+              Cancel or manage booking
+            </Link>
+          </div>
         </div>
       </div>
     </main>
