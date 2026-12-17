@@ -52,6 +52,7 @@ import { Practice, isLeftover, practice, setPractice } from "./practice"
 import { TourEnd, TourGuide, TourWelcome } from "./tour"
 import { Button, buttonClass } from "@/components/button"
 import Feedback from "@/components/feedback"
+import PartnerCard from "./partner-card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SidebarToggle, useSidebarCollapsed } from "@/components/sidebar-collapse"
 
@@ -491,7 +492,7 @@ export default function ArtistDashboardPage() {
     if (!gigId || practice()) return
     const popup = window.open(`/artist/led-screen?eventId=${encodeURIComponent(gigId)}`, "MuseVenueLED", "popup,width=1280,height=720")
     if (!popup) {
-      reportSaveError("The LED screen was blocked. Allow pop-ups for this site, then try again.")
+      reportSaveError("LED screen blocked. Allow pop-ups, then try again.")
       return
     }
     setLedOpen(true)
@@ -880,7 +881,7 @@ export default function ArtistDashboardPage() {
     return (
       <div className="admin-noir artist-clear flex flex-col items-center justify-center gap-5 px-6 text-center">
         <h1 className="title-x text-[28px]">Can&apos;t load your portal</h1>
-        <p className="fine max-w-sm">Check your connection. We&apos;re trying again every few seconds.</p>
+        <p className="fine max-w-sm">Check your connection. We keep retrying.</p>
         <Button type="button" onClick={() => fetchDashboard()}>
           Try again
         </Button>
@@ -917,7 +918,7 @@ export default function ArtistDashboardPage() {
           we pay you?
         </h1>
         <p className="fine mt-4 text-[15px]!">
-          Add your UPI ID and bank account to open your portal. This is where your gig fees, tips and dedications go.
+          Your gig fees, tips and dedications go here.
         </p>
         <div className="mt-7">
           <PayoutForm
@@ -953,8 +954,7 @@ export default function ArtistDashboardPage() {
           we paying?
         </h1>
         <p className="fine mt-4 text-[15px]!">
-          {company} invoices venues in your name and pays you, so we need your PAN and address once. We&apos;ll check them and
-          you&apos;ll see the approval on your Money page.
+          {company} invoices venues for you, so we need your PAN and address once.
         </p>
         <div className="mt-7">
           <KycForm tone="card" saved={kyc} fallbackName={artist.name} fallbackPhone={artist.phone} company={company} onSaved={() => fetchDashboard()} />
@@ -1161,7 +1161,7 @@ export default function ArtistDashboardPage() {
         <h2 className="micro text-[#ff7a7a]">
           {pendingTx.length} payment{pendingTx.length > 1 ? "s" : ""} to confirm · {rupees(earningsSummary.pendingAmount)}
         </h2>
-        <p className="fine">Check your UPI app, then mark what arrived.</p>
+        <p className="fine">Check UPI, then mark what arrived.</p>
       </div>
       <ul className="divide-y divide-white/[0.07]">
         {pendingTx.map((tx: any) => (
@@ -1208,7 +1208,7 @@ export default function ArtistDashboardPage() {
       <p className="mt-2 truncate text-[15px] text-[#F4EFE6]/78">
         {activeSong
           ? [activeSong.original_artist, requester(activeSong) && `for ${requester(activeSong)}`].filter(Boolean).join(" · ") || "Setlist"
-          : "Hit play on any song below."}
+          : "Play a song below."}
       </p>
       {activeSong && dedicationOf(activeSong) && (
         <div className="mt-4 rounded-2xl border border-[#F4EFE6]/35 bg-[#F4EFE6]/[0.07] px-4 py-3">
@@ -1246,17 +1246,17 @@ export default function ArtistDashboardPage() {
         {!videoId && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black text-center">
             <Music className="h-6 w-6 text-[#F4EFE6]/60" />
-            <p className="fine">{activeSong ? "No video for this song yet. Search for one below." : "Nothing loaded."}</p>
+            <p className="fine">{activeSong ? "No video yet. Search below." : "Nothing loaded."}</p>
           </div>
         )}
       </div>
 
       <p className="fine mt-3" data-tour="youtube">
-        Seeing ads? The player uses the YouTube account signed in on this browser.{" "}
+        Seeing ads?{" "}
         <a href="https://www.youtube.com/account" target="_blank" rel="noreferrer" className="text-[#F4EFE6] underline underline-offset-4 hover:text-white">
           Sign in to YouTube
         </a>{" "}
-        with your Premium account and they stop. Use Chrome: Safari often still shows ads.
+        with Premium, in Chrome.
       </p>
 
       {doneToast && (
@@ -1296,7 +1296,7 @@ export default function ArtistDashboardPage() {
 
       {activeSong && (
         <form onSubmit={searchYouTube} data-tour="video-search" className="mt-5 border-t border-white/10 pt-4">
-          <span className="micro block text-[#F4EFE6]/72">Wrong video? Search YouTube or paste a link</span>
+          <span className="micro block text-[#F4EFE6]/72">Wrong video? Search or paste a link</span>
           <div className="mt-1 flex items-center gap-2">
             <input value={ytQuery} onChange={(e) => setYtQuery(e.target.value)} className="admin-field flex-1" placeholder="Song name karaoke" />
             <Button variant="secondary" size="sm" type="submit" disabled={ytSearching} aria-label="Search" className="shrink-0">
@@ -1305,7 +1305,7 @@ export default function ArtistDashboardPage() {
           </div>
           {ytResults && (
             <div className="mt-3">
-              {ytConnected === false && <p className="fine mb-2">Live search is off (no YouTube key), so these are suggestions.</p>}
+              {ytConnected === false && <p className="fine mb-2">Live search is off. These are suggestions.</p>}
               {!ytResults.length ? (
                 <p className="fine">No videos found.</p>
               ) : (
@@ -1366,7 +1366,7 @@ export default function ArtistDashboardPage() {
       }
     >
       {!hasRequests ? (
-        <p className="fine text-[15px]!">No requests waiting. New ones from the room show up here.</p>
+        <p className="fine text-[15px]!">No requests yet.</p>
       ) : (
         <ul className="space-y-3">
           {waitingRequests.map((batch: any) => {
@@ -1388,7 +1388,7 @@ export default function ArtistDashboardPage() {
                   </button>
                 </div>
                 {withNote && <DedicationNote song={withNote} className="mb-3" />}
-                {songs.length > 1 && <p className="fine mb-1.5">Pick one. It goes on as your next song.</p>}
+                {songs.length > 1 && <p className="fine mb-1.5">Pick one to play next.</p>}
                 <ul className="space-y-1.5">
                   {songs.map((s: any) => (
                     <li key={s.id} className="flex items-center gap-2">
@@ -1483,11 +1483,10 @@ export default function ArtistDashboardPage() {
         </div>
       ) : (
         <p className="fine mb-5 px-2">
-          Play the same songs often?{" "}
+          Same songs every show?{" "}
           <button type="button" onClick={() => setView("playlists")} className="text-[#F4EFE6] underline underline-offset-4 hover:text-white">
             Make a playlist
-          </button>{" "}
-          once and load it into any show.
+          </button>
         </p>
       )}
       {loadNote && <p className="mb-5 rounded-xl border border-[#F4EFE6]/20 bg-[#F4EFE6]/[0.07] px-4 py-3 text-[15px]">{loadNote}</p>}
@@ -1495,7 +1494,7 @@ export default function ArtistDashboardPage() {
       <div data-tour={queue.length ? "songs" : undefined}>
       {crowdPicks.length > 0 && (
         <div className="mb-4">
-          <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Up next · accepted from the room</p>
+          <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Up next · from the room</p>
           <div className="divide-y divide-white/[0.07]">
           {accepted.map((s: any) => (
             <SongRow
@@ -1513,7 +1512,7 @@ export default function ArtistDashboardPage() {
       )}
 
       {!setlist.length ? (
-        <p className="fine px-2 text-[15px]!">No songs on tonight&apos;s setlist yet. Add a few to get started.</p>
+        <p className="fine px-2 text-[15px]!">No songs yet. Add a few.</p>
       ) : (
         <>
           {crowdPicks.length > 0 && <p className="micro mb-1 px-2 text-[#F4EFE6]/72">Your setlist</p>}
@@ -1565,7 +1564,7 @@ export default function ArtistDashboardPage() {
 
   const tonight = !activeGig ? (
     <div className="space-y-8">
-      <PageHeader title="No show yet" subtitle="Add tonight's show to open the stage, take requests and put lyrics on the screen." />
+      <PageHeader title="No show yet" subtitle="Add tonight's show to open the stage." />
       <Button type="button" onClick={openNewShow}>
         <Plus className="h-4 w-4" /> Add a show
       </Button>
@@ -1623,7 +1622,7 @@ export default function ArtistDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Shows"
-        subtitle="Every show you're booked for, with where it is. Pick a day to see the venue and get directions, or open a show to run its stage."
+        subtitle="Pick a day for the venue and directions."
         actions={
           <>
             <div role="group" aria-label="View" className="flex rounded-full border border-[#F4EFE6]/30 p-1">
@@ -1701,7 +1700,7 @@ export default function ArtistDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Enquiries"
-        subtitle="Everyone who has asked to book you for their event. Our team calls them back, agrees the date and fee, and confirms with you."
+        subtitle="People asking to book you. Our team calls them back."
         actions={
           bookingUrl ? (
             <a href={bookingUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
@@ -1751,7 +1750,7 @@ export default function ArtistDashboardPage() {
         }
       >
         {!enquiries.length ? (
-          <p className="fine text-[15px]!">No enquiries yet. Share your booking page below to get some.</p>
+          <p className="fine text-[15px]!">No enquiries yet. Share your booking page.</p>
         ) : !shownEnquiries.length ? (
           <p className="fine text-[15px]!">None in this view.</p>
         ) : (
@@ -1785,8 +1784,7 @@ export default function ArtistDashboardPage() {
       {bookingUrl && (
         <Panel title="Your booking page">
           <p className="fine text-[15px]!">
-            Share this link in your Instagram bio, on WhatsApp or with anyone who asks about booking you. It shows the
-            booking form first, then your bio, videos and photos (edit them in Profile).
+            Share it in your Instagram bio or on WhatsApp.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded-full border border-white/10 bg-black/30 px-4 py-2.5 text-[14px] text-[#F4EFE6]/80">{bookingUrl}</code>
@@ -1815,7 +1813,7 @@ export default function ArtistDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Money"
-        subtitle="Dedications and tips the audience paid online, and what Muse-ing has paid out to you."
+        subtitle="Tips, dedications and your payouts."
       />
       {paymentsToConfirm}
       {earnings && (
@@ -1924,7 +1922,7 @@ export default function ArtistDashboardPage() {
             )}
             {!invoices.length ? (
               <p className="fine text-[15px]!">
-                {invoiceable.length ? "Raise an invoice after each gig. The venue pays " + company + ", and " + company + " pays you." : "No invoices yet. Gigs with an agreed fee can be invoiced from the day of the gig."}
+                {invoiceable.length ? "Raise an invoice after each gig. The venue pays " + company + ", and " + company + " pays you." : "No invoices yet. You can invoice on the gig day."}
               </p>
             ) : (
               <ul className="divide-y divide-white/[0.07]">
@@ -1953,7 +1951,7 @@ export default function ArtistDashboardPage() {
                       </span>
                       {i.your_gst > 0 && <span className="block text-[13px] text-[#F4EFE6]/72">incl. your GST {rupees(i.your_gst)}</span>}
                       {i.tds_deducted > 0 && (
-                        <span className="block text-[13px] text-[#F4EFE6]/72" title="The venue deducted TDS against your PAN. Claim it in your tax return (it shows in your Form 26AS).">
+                        <span className="block text-[13px] text-[#F4EFE6]/72" title="Claim it in your tax return (see Form 26AS).">
                           TDS by venue {rupees(i.tds_deducted)} · on your PAN
                         </span>
                       )}
@@ -2006,7 +2004,7 @@ export default function ArtistDashboardPage() {
 
   const account = (
     <div className="space-y-8">
-      <PageHeader title="Account" subtitle="Your public profile, your verification, and the account Muse-ing pays you into." />
+      <PageHeader title="Account" subtitle="Profile, verification and payouts." />
       <Panel title="Profile" tour="profile">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
@@ -2018,6 +2016,15 @@ export default function ArtistDashboardPage() {
           </Button>
         </div>
       </Panel>
+      {artist?.role === "artist" && (
+        <PartnerCard
+          requestedAt={artist.partner_requested_at ?? null}
+          onSend={async (message) => {
+            await artistPost({ action: "partner_request", message })
+            await fetchDashboard()
+          }}
+        />
+      )}
       {kycState && kyc && (
         <Panel
           title="Verification"
@@ -2062,7 +2069,7 @@ export default function ArtistDashboardPage() {
       </Panel>
       {canLinkGoogle && (
         <Panel title="Sign in with Google" tour="google">
-          <p className="fine text-[15px]!">Connect your Google account once and skip the password. Your shows, playlists and payments stay exactly as they are.</p>
+          <p className="fine text-[15px]!">Skip the password. Nothing else changes.</p>
           <a href="/api/auth/google?link=1" className={buttonClass({ size: "sm" }, "mt-4")}>
             Connect Google
           </a>
@@ -2215,7 +2222,7 @@ export default function ArtistDashboardPage() {
             role="alert"
             className="sticky top-3 z-30 mb-6 rounded-2xl border border-[#D92323] bg-[#2a0a0d] px-4 py-3 text-[15px] font-semibold text-white shadow-lg"
           >
-            {saveError || "Can't reach Muse-ing. What you see may be out of date; trying again…"}
+            {saveError || "Can't reach Muse-ing. This may be out of date. Retrying…"}
           </div>
         )}
         {googleNote && (
@@ -2236,7 +2243,7 @@ export default function ArtistDashboardPage() {
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-[15px]">
             <span className="min-w-0 flex-1 basis-full sm:basis-0">
               <span className="font-medium">Sign in with Google from now on.</span>{" "}
-              <span className="text-[#F4EFE6]/85">Connect your Google account once. Your shows, playlists and payments stay exactly as they are.</span>
+              <span className="text-[#F4EFE6]/85">Nothing else changes.</span>
             </span>
             <span className="flex shrink-0 items-center gap-2">
               <a href="/api/auth/google?link=1" className={buttonClass({ size: "sm" })}>
@@ -2293,7 +2300,7 @@ export default function ArtistDashboardPage() {
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
         title="Profile"
-        description="What the room sees on your stage page, and what bookers see on your landing page."
+        description="What the room and bookers see."
         submitLabel="Save"
         onSubmit={async () => {
           await artistPost({ action: "update_profile", ...profile })
@@ -2329,7 +2336,7 @@ export default function ArtistDashboardPage() {
         <Field label="Instruments">
           <input className="admin-field" value={profile.instruments ?? ""} onChange={setP("instruments")} placeholder="Vocals, guitar" />
         </Field>
-        <Field label="Videos (one link per line; YouTube and Instagram reels play on your page)">
+        <Field label="Videos (one YouTube or Instagram link per line)">
           <textarea
             className="admin-field min-h-[70px] resize-y"
             value={profile.portfolio_videos ?? ""}
@@ -2343,7 +2350,7 @@ export default function ArtistDashboardPage() {
           onAdd={(url) => setProfile((p) => ({ ...p, portfolio_photos: [p.portfolio_photos, url].filter(Boolean).join("\n") }))}
           onChange={(list) => setProfile((p) => ({ ...p, portfolio_photos: list }))}
         />
-        <Field label="Your fees (one option per line; bookers pick from these as their budget on your booking page)">
+        <Field label="Your fees (one per line; bookers pick one)">
           <textarea
             className="admin-field min-h-[90px] resize-y"
             value={profile.booking_fees ?? ""}
@@ -2355,7 +2362,7 @@ export default function ArtistDashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 px-4 py-3">
             <span className="text-[15px]">
               <span className="micro block text-[#F4EFE6]/86">Google sign-in</span>
-              {artist.google_linked ? "Connected. You can sign in with Continue with Google." : "Not connected. You sign in with your email and password."}
+              {artist.google_linked ? "Connected." : "Not connected."}
             </span>
             {!artist.google_linked && (
               <a href="/api/auth/google?link=1" className={buttonClass({ variant: "secondary", size: "sm" })}>
@@ -2377,8 +2384,8 @@ export default function ArtistDashboardPage() {
         title="Add show"
         description={
           tour
-            ? "This is practice, so use any name and venue. Pick your playlist at the bottom. A real show appears on the Muse-ing website as soon as you add it."
-            : "Starts at 8:30 pm on the day. You can take requests as soon as it's added."
+            ? "This is practice: any name and venue will do. Pick a playlist below."
+            : "Starts at 8:30 pm on the day."
         }
         submitLabel="Add show"
         onSubmit={async () => {
@@ -2409,7 +2416,7 @@ export default function ArtistDashboardPage() {
           </Field>
         </div>
         {playlists.length > 0 && (
-          <Field label="Playlist for this show (optional)" hint="Its songs become the show's setlist. You can add or change songs afterwards.">
+          <Field label="Playlist for this show (optional)" hint="Its songs become the setlist.">
             <select className="admin-field" value={show.playlist_id ?? ""} onChange={setS("playlist_id")}>
               <option value="">No playlist</option>
               {playlists.map((p) => (

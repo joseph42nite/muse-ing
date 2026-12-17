@@ -58,6 +58,9 @@ export async function GET(req: Request) {
   artist.tour_due = Boolean(artist.tour_due)
   // Every artist adds their Instagram before anything else (the room's Follow button opens it).
   artist.instagram_required = artist.role === "artist" && !instagramUser(artist.instagram_handle)
+  // When they last asked to become an official partner (ads and artist management), so the card shows it's sent.
+  artist.partner_requested_at =
+    get<{ at: string }>("SELECT MAX(created_at) AS at FROM inquiries WHERE inquiry_type = 'partner' AND email = ?", artist.email)?.at ?? null
 
   const transactions = all<any>(
     `SELECT * FROM artist_transactions WHERE artist_id = ? ORDER BY created_at DESC`,
@@ -457,6 +460,30 @@ export async function POST(req: Request) {
   }
 
   // 8. The guided tour was finished or skipped, so it isn't offered again
+  // 6b. Ask to become an official partner: we run their ads and manage them. Lands in the admin's Enquiries.
+  if (action === "partner_request") {
+    const me = get<{ name: string; email: string; phone: string | null; instagram_handle: string | null }>(
+      "SELECT name, email, phone, instagram_handle FROM users WHERE id = ?",
+      sessionUser.id,
+    )
+    if (!me) return NextResponse.json({ error: "Sign in again." }, { status: 401 })
+    const note = String(body.message ?? "").trim().slice(0, 2000)
+    const message = [`Official partner request (ads and artist management) from artist ${me.name}.`, me.instagram_handle && `Instagram: ${me.instagram_handle}`, note]
+      .filter(Boolean)
+      .join("\n")
+    run(
+      "INSERT INTO inquiries (id, name, email, phone, inquiry_type, event_id, message) VALUES (?,?,?,?,?,?,?)",
+      crypto.randomUUID(),
+      me.name,
+      me.email,
+      me.phone,
+      "partner",
+      null,
+      message,
+    )
+    return NextResponse.json({ ok: true })
+  }
+
   if (action === "tour_seen") {
     run("UPDATE users SET tour_seen_at = COALESCE(tour_seen_at, ?) WHERE id = ?", new Date().toISOString(), sessionUser.id)
     return NextResponse.json({ ok: true })

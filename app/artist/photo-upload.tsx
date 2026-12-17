@@ -89,8 +89,7 @@ export function PhotoUpload({ value, name, onChange }: { value: string; name: st
       </div>
       <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
       <p className="mt-2 text-[14px] leading-snug text-[#F4EFE6]/75">
-        Shown on your booking page and stage page, and as the picture when your link is shared on WhatsApp. A clear photo of
-        you, face visible, works best.
+        Used on your pages and shared links. Show your face clearly.
       </p>
       {error && <p role="alert" className="mt-2 text-[14px] font-medium text-[#ff9a8a]">{error}</p>}
     </div>
@@ -108,7 +107,7 @@ export function StagePhotos({
   onChange,
   max = 24,
   label = "On stage photos",
-  hint = "Shown under \u201cOn stage\u201d on your booking page. New photos are added straight away; a removed one goes when you press Save.",
+  hint = "Shown on your booking page. Removals apply when you press Save.",
   endpoint,
 }: {
   value: string
@@ -171,7 +170,7 @@ export function StagePhotos({
           <ImagePlus className="h-4 w-4" /> {progress ?? "Add photos"}
         </Button>
         <span className="text-[14px] text-[#F4EFE6]/75">
-          {room > 0 ? `${photos.length} of ${max}. You can pick several at once.` : `${max} of ${max}. Remove one to add another.`}
+          {room > 0 ? `${photos.length} of ${max}. Pick several at once.` : `${max} of ${max}. Remove one to add another.`}
         </span>
       </div>
       <input

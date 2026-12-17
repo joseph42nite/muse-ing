@@ -7,21 +7,9 @@ import { NoirCardPage } from "@/components/noir-card-page"
 import { Button } from "@/components/button"
 
 const WHY = [
-  {
-    icon: Heart,
-    title: "The room follows you",
-    text: "While you play, everyone at the tables has a Follow button on their phone. One tap opens your Instagram.",
-  },
-  {
-    icon: CalendarCheck,
-    title: "Bookers watch before they book",
-    text: "Your reels play on your public booking page. People planning a wedding or a party want to see you perform first.",
-  },
-  {
-    icon: Instagram,
-    title: "You see what it brings",
-    text: "Every Follow tap is counted, so you know how many people each show sent to your profile.",
-  },
+  { icon: Heart, title: "Fans follow you in one tap" },
+  { icon: CalendarCheck, title: "Bookers see your reels" },
+  { icon: Instagram, title: "You see follows per show" },
 ]
 
 /**
@@ -63,18 +51,17 @@ export function InstagramStep({
         Instagram
       </h1>
       <p className="fine mt-4">
-        Muse-ing sends the people who hear you straight to your Instagram, so we need it before you start. It takes a minute.
+        We send your audience to your Instagram.
       </p>
 
       <ul className="mt-6 space-y-4">
-        {WHY.map(({ icon: Icon, title, text }) => (
+        {WHY.map(({ icon: Icon, title }) => (
           <li key={title} className="flex gap-3.5">
             <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F4EFE6] text-[#0b0a0e]">
               <Icon className="h-4 w-4" />
             </span>
             <span className="text-[15px] leading-snug">
               <span className="block text-[16px] font-extrabold text-white">{title}</span>
-              <span className="mt-0.5 block text-[#F4EFE6]/80">{text}</span>
             </span>
           </li>
         ))}
@@ -82,7 +69,7 @@ export function InstagramStep({
 
       <form onSubmit={submit} className="mt-8 space-y-6 border-t border-white/10 pt-7">
         <label className="block">
-          <span className="micro block">Your Instagram username or profile link</span>
+          <span className="micro block">Instagram username or link</span>
           <input
             className="field-noir"
             value={handle}
@@ -95,9 +82,9 @@ export function InstagramStep({
         </label>
 
         <div>
-          <span className="micro block text-[#F4EFE6]/86">Your best reels (optional, up to three)</span>
+          <span className="micro block text-[#F4EFE6]/86">Best reels (optional, up to three)</span>
           <p className="mt-1 text-[14px] text-[#F4EFE6]/75">
-            On Instagram, open a reel of you performing, tap Share, then Copy link, and paste it here. YouTube links work too.
+            On a reel, tap Share, then Copy link. YouTube works too.
           </p>
           {videos.map((v, i) => (
             <input

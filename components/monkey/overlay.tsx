@@ -15,6 +15,16 @@ interface OverlayEvent {
   ticket_price: number
   event_date_only: string | null
   artist_name: string | null
+  poster_url: string | null
+  artist_avatar: string | null
+}
+
+interface OverlayArtist {
+  id: string
+  slug: string
+  name: string
+  avatar_url: string | null
+  category: string | null
 }
 
 
@@ -88,9 +98,10 @@ function Decode({ lines, section }: { lines: string[]; section: string }) {
 
 /** Who Muse-ing is for, in scene 2. */
 const ABOUT = [
-  ["For the crowd", "Find live gigs near you and shape the setlist from your table."],
-  ["For artists", "Run your setlist live, see requests as they land, and get paid for priority shoutouts."],
-  ["For venues", "Host crowd-setlist nights and fill tables through direct booking."],
+  ["For the crowd", "Book tickets, get a QR by email, and request songs from your table."],
+  ["For artists", "Join free. Get booked, take requests and tips, get paid."],
+  ["Artist management", "Become an official partner: we run your ads, handle bookings and grow your audience."],
+  ["For venues", "We curate the nights. You fill the tables."],
 ] as const
 
 const TITLES = {
@@ -104,6 +115,7 @@ const TITLES = {
 export default function Overlay({ jump }: { jump: (p: number) => void }) {
   const refs = useRef<Record<string, HTMLElement | null>>({})
   const [events, setEvents] = useState<OverlayEvent[]>([])
+  const [artists, setArtists] = useState<OverlayArtist[]>([])
   // Nothing upcoming, so the row shows past gigs instead: the title must not call them "upcoming".
   const [showingPast, setShowingPast] = useState(false)
   const [inquiry, setInquiry] = useState<Inquiry>("reserve")
@@ -116,6 +128,17 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
     const onTab = (e: Event) => setInquiry((e as CustomEvent<Inquiry>).detail)
     window.addEventListener(FORM_TAB_EVENT, onTab)
     return () => window.removeEventListener(FORM_TAB_EVENT, onTab)
+  }, [])
+
+  useEffect(() => {
+    let off = false
+    fetch("/api/public/artists")
+      .then((r) => (r.ok ? r.json() : { artists: [] }))
+      .then((d: { artists: OverlayArtist[] }) => !off && setArtists(d.artists))
+      .catch(() => {})
+    return () => {
+      off = true
+    }
   }, [])
 
   useEffect(() => {
@@ -216,21 +239,17 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
   }
 
   const field = "field-noir"
-  const tab = (k: Inquiry, label: string) => (
-    <button
-      type="button"
-      onClick={() => setInquiry(k)}
-      className={`micro rounded-full px-4 py-2 transition ${
-        inquiry === k ? "bg-[#F4EFE6] text-[#0b0a0e]" : "text-[#F4EFE6]/60 hover:text-[#F4EFE6]"
-      }`}
-    >
-      {label}
-    </button>
-  )
+  // One form, one dropdown. Artists don't enquire: they sign up for free.
+  const CHOICES: { id: Inquiry; label: string; placeholder: string }[] = [
+    { id: "reserve", label: "Book a table at a gig", placeholder: "Table for 4, a song dedication, anything else" },
+    { id: "host", label: "Have us curate nights at my venue", placeholder: "Venue name, city and preferred nights" },
+    { id: "artist", label: "I'm an artist", placeholder: "" },
+  ]
+  const choice = CHOICES.find((c) => c.id === inquiry) ?? CHOICES[0]
 
   return (
     <div className="pointer-events-none absolute inset-0 text-[#F4EFE6]">
-      <h1 className="sr-only">Muse-ing: a live music experience. Discover live events, book a table, or join as an artist.</h1>
+      <h1 className="sr-only">Muse-ing: live music where the crowd picks the songs. Book a gig, book an artist, or join as an artist for free.</h1>
 
       {/* Header: a quiet tag in the middle and the menu right (artist login lives in the menu) */}
       <header className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-end px-7 pt-7 sm:px-12 sm:pt-10">
@@ -250,7 +269,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
         <div className="mx-auto h-px w-full bg-[#F4EFE6]/70" />
         <div className="mt-3 flex justify-between gap-6 sm:mt-4 sm:justify-start sm:gap-[18vw]">
           <p className="micro max-w-[150px] leading-[1.5] text-[#F4EFE6]">
-            Fully live and ready <span className="text-[#F4EFE6]/55">to redefine your night out</span>
+            Live music <span className="text-[#F4EFE6]/55">where the room picks the songs</span>
           </p>
           <p className="micro max-w-[150px] leading-[1.5] text-[#F4EFE6]">
             Discover <span className="text-[#F4EFE6]">{events.length || "new"} upcoming gigs</span>{" "}
@@ -272,8 +291,8 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
             <Decode lines={TITLES.s2} section="s2" />
           </h2>
           <p className="fine mt-4 max-w-[520px] text-[15px]! sm:text-[18px]!">
-            Muse-ing connects independent artists with live venue crowds. The room requests, the artist plays, and no two
-            nights turn out the same.
+            Live gigs where the crowd picks the songs, and artist management for the people on stage. Grab a ticket, book an
+            artist for your event, or let us grow your music career.
           </p>
         </div>
         <ul className="rise-late mt-6 space-y-4 border-t border-white/15 pt-5">
@@ -301,8 +320,35 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
         </div>
         <div className="rise-late">
           <p className="fine mt-3 max-w-[260px]">
-            Upvote the songs you want next, send a shoutout from your table, and book tables and tickets with no middlemen.
+            Upvote what plays next, dedicate a song, and follow the artist in one tap.
           </p>
+          {artists.length > 0 && (
+            <div className="mt-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className="micro text-[#F4EFE6]">Book an artist</p>
+                <Link href="/artists" className="pill-dark micro shrink-0">
+                  All artists <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]" />
+                </Link>
+              </div>
+              <ul className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
+                {artists.map((a) => (
+                  <li key={a.id} className="w-[84px] shrink-0">
+                    <Link href={`/artists/${a.slug}`} className="group block">
+                      <span className="relative block aspect-square overflow-hidden rounded-md border border-white/10 bg-[radial-gradient(120%_90%_at_50%_10%,#9e0a14_0%,#6b0510_45%,#170306_100%)] transition group-hover:border-white/50">
+                        {a.avatar_url ? (
+                          <img src={a.avatar_url} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                        ) : (
+                          <span className="title-x absolute inset-0 flex items-center justify-center text-[32px] text-[#F4EFE6]/80">{a.name.slice(0, 1)}</span>
+                        )}
+                      </span>
+                      <span className="mt-1.5 block truncate text-[11px] text-[#F4EFE6] group-hover:text-white">{a.name}</span>
+                      <span className="micro block text-[#F4EFE6]/50">Book</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </section>
 
@@ -324,17 +370,29 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
             <li key={ev.id} className="w-[40vw] shrink-0 sm:w-[calc((100%-3.75rem)/6)] sm:min-w-[150px]">
               <Link
                 href={`/events/${ev.id}`}
-                className="group flex aspect-[4/5] flex-col justify-between rounded-md border border-white/10 bg-[#0b0a0e]/80 p-3 backdrop-blur-sm transition hover:border-white/50"
+                aria-label={`${ev.title}, ${dateLabel(ev.event_date_only)}`}
+                className="group relative flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-md border border-white/10 bg-[#0b0a0e]/80 p-3 backdrop-blur-sm transition hover:border-white/50"
               >
-                <div className="flex items-start justify-between">
+                {/* The gig's 4:5 poster fills the card; without one, the artist's photo under a dark wash. */}
+                {(ev.poster_url || ev.artist_avatar) && (
+                  <>
+                    <img src={(ev.poster_url || ev.artist_avatar)!} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                    <div aria-hidden className={`absolute inset-0 ${ev.poster_url ? "bg-[linear-gradient(180deg,rgba(7,7,9,0.55),transparent_25%,transparent_70%,rgba(7,7,9,0.85))]" : "bg-[#0b0a0e]/65"}`} />
+                  </>
+                )}
+                <div className="relative flex items-start justify-between">
                   <span className="micro text-[#F4EFE6]">{dateLabel(ev.event_date_only)}</span>
-                  <span className="micro text-[#F4EFE6]/50">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="micro text-[#F4EFE6]/70">{String(i + 1).padStart(2, "0")}</span>
                 </div>
-                <div>
-                  <p className="title-x line-clamp-3 text-[13px] leading-[1.05] group-hover:text-white">{ev.title}</p>
-                  <p className="micro mt-2 truncate text-[#F4EFE6]/50">{ev.artist_name || "Live"}</p>
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
-                    <span className="flex min-w-0 items-center gap-1 text-[10px] text-[#F4EFE6]/60">
+                <div className="relative">
+                  {!ev.poster_url && (
+                    <>
+                      <p className="title-x line-clamp-3 text-[13px] leading-[1.05] group-hover:text-white">{ev.title}</p>
+                      <p className="micro mt-2 truncate text-[#F4EFE6]/70">{ev.artist_name || "Live"}</p>
+                    </>
+                  )}
+                  <div className={`flex items-center justify-between gap-2 ${ev.poster_url ? "" : "mt-2 border-t border-white/10 pt-2"}`}>
+                    <span className="flex min-w-0 items-center gap-1 text-[10px] text-[#F4EFE6]/80">
                       <MapPin className="h-3 w-3 shrink-0 text-[#F4EFE6]" />
                       <span className="truncate">{ev.location_name || "TBA"}</span>
                     </span>
@@ -355,16 +413,33 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
           <h2 className="title-x mt-4 text-center text-[32px] sm:text-[44px]">
             <Decode lines={TITLES.form} section="form" />
           </h2>
-          <p className="fine mx-auto mt-3 max-w-sm text-center">
-            Reserve a table, host a crowd-setlist night at your venue, or join the roster as a performer.
-          </p>
-          <div className="mx-auto mt-7 flex w-fit items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1">
-            {tab("reserve", "Reserve")}
-            {tab("host", "Host")}
-            {tab("artist", "Join as artist")}
-          </div>
+          <p className="fine mx-auto mt-3 max-w-sm text-center">Send us an enquiry.</p>
+          <select
+            aria-label="What do you need?"
+            value={inquiry}
+            onChange={(e) => {
+              setInquiry(e.target.value as Inquiry)
+              setSent(null)
+              setError(null)
+            }}
+            className="field-noir mx-auto mt-7 block max-w-md bg-transparent"
+          >
+            {CHOICES.map((c) => (
+              <option key={c.id} value={c.id} className="bg-[#14131a] text-white">
+                {c.label}
+              </option>
+            ))}
+          </select>
 
-          {sent ? (
+          {inquiry === "artist" ? (
+            <div className="py-8 text-center">
+              <p className="title-x text-2xl">Artists join free</p>
+              <p className="mt-2 text-sm text-white/90">Make your account and get your gigs in one place.</p>
+              <Link href="/auth/sign-up" className={buttonClass({}, "mt-6")}>
+                Sign up free <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          ) : sent ? (
             <div className="py-10 text-center">
               <p className="title-x text-3xl">Thanks, {sent}</p>
               <p className="mt-2 text-sm text-white/90">We&apos;ve got your request and will be in touch shortly.</p>
@@ -390,7 +465,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
               )}
               <input
                 aria-label="Message"
-                placeholder={inquiry === "reserve" ? "Table for 4, a song dedication, anything else" : inquiry === "host" ? "Venue name, city and preferred nights" : "Instagram or Spotify link and genre"}
+                placeholder={choice.placeholder}
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 className={field}
