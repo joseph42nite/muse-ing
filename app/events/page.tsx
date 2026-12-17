@@ -32,7 +32,10 @@ export default function EventsPage() {
             <Link href="/" className="pill-dark micro max-sm:hidden">
               Home
             </Link>
-            <Link href="/login" className="pill-dark micro">
+            <Link href="/my-tickets" className="pill-dark micro">
+              My tickets
+            </Link>
+            <Link href="/login" className="pill-dark micro max-sm:hidden">
               Artist login <Mic2 className="h-3 w-3" />
             </Link>
           </nav>

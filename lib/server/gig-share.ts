@@ -1,5 +1,5 @@
 // What a gig's links (/events/<id>, /book/<id>, /live/<id>) show when shared on WhatsApp, Instagram or X:
-// the gig's own name and poster, not Muse-ing's. Without a poster the artist's photo stands in, and
+// "Muse-ing | <gig name>" and the gig's own poster, not Muse-ing's. Without a poster the artist's photo stands in, and
 // without that the site's picture (app/opengraph-image.jpg).
 import type { Metadata } from "next"
 import { get } from "./db"
@@ -40,14 +40,16 @@ export function gigShareMetadata(eventId: string, path: string, invite: string):
   }
   if (!gig) return { title: "Gig not found", robots: { index: false } }
 
-  const title = gig.title.trim()
+  const name = gig.title.trim()
+  // "Muse-ing | Friday Night Live": the brand first, then the gig, on the link's preview and the browser tab.
+  const title = `Muse-ing | ${name}`
   const facts = [gig.artist_name?.trim(), when(gig.date), gig.location_name?.trim()].filter(Boolean).join(" · ")
   const description = [facts, invite].filter(Boolean).join(". ")
   const picture = gig.poster_url || gig.artist_avatar
-  const image = picture ? { url: picture, alt: gig.poster_url ? `Poster: ${title}` : title } : { ...SITE_IMAGE, alt: title }
+  const image = picture ? { url: picture, alt: gig.poster_url ? `Poster: ${name}` : name } : { ...SITE_IMAGE, alt: name }
 
   return {
-    // absolute: no "| Muse-ing" on the end.
+    // absolute: the layout's "| Muse-ing" suffix isn't added again on the end.
     title: { absolute: title },
     description,
     alternates: { canonical: path },
