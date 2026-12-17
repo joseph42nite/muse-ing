@@ -7,7 +7,7 @@ import { qrPng } from "./qr-png"
 import { companyName } from "./settings"
 import { linesSummary, parseLines, type OrderLine } from "./tickets"
 import { listGuests, updateGuest, type Guest } from "./guests"
-import { cancelPolicy, cancelStateOf, registerBookingGuest, ticketVoided, type CancelState } from "./audience"
+import { cancelPolicy, cancelStateOf, isEmail, normEmail, registerBookingGuest, ticketVoided, type CancelState } from "./audience"
 import { parseCancelPolicy, policyText } from "../cancel-policy"
 
 /** Easy to read out at the door if the camera fails: no 0/O or 1/I/L. */
@@ -120,36 +120,41 @@ export function confirmationEmail(t: TicketView) {
     `See you there,`,
     `Muse-ing`,
   ].join("\n")
-  const html = `<!doctype html><html><body style="margin:0;background:#f2ede4;font-family:Helvetica,Arial,sans-serif;color:#14100a">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2ede4;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden">
-  <tr><td style="background:#6b0510;color:#f4efe6;padding:24px 28px">
-    <div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;opacity:.75">Muse-ing · Your tickets</div>
-    <div style="font-size:26px;font-weight:bold;margin-top:8px;line-height:1.15">${esc(headline)}</div>
-    ${t.event.artist && t.event.title !== headline ? `<div style="font-size:14px;margin-top:4px;opacity:.85">${esc(t.event.title)}</div>` : ""}
+  // In the site's colours, like the sign-in code email: studio red glowing down into black, cream type and
+  // the M- mark. The QR sits on its own cream card, since scanners need dark on light.
+  const html = `<!doctype html><html><head><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
+<body style="margin:0;background:#070709;font-family:Helvetica,Arial,sans-serif;color:#f4efe6">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#070709" style="background:#070709;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0b0a0e" style="max-width:480px;background:#0b0a0e;background-image:radial-gradient(120% 55% at 50% 0%,#8f0d16 0%,#3a060b 45%,#0b0a0e 80%);border:1px solid #2a2326;border-radius:24px;overflow:hidden">
+  <tr><td style="padding:30px 30px 0">
+    <span style="font-family:'Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:30px;letter-spacing:-1px;color:#f4efe6">M-</span>
   </td></tr>
-  <tr><td style="padding:24px 28px 8px">
-    <p style="margin:0 0 4px;font-size:16px">Hi ${esc(t.name)}, you're booked.</p>
-    <p style="margin:0;font-size:15px;color:#4a443c">${esc(when)} IST${t.event.venue ? `<br>${esc(t.event.venue)}` : ""}</p>
+  <tr><td style="padding:30px 30px 0">
+    <p style="margin:0;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#f4efe6;opacity:.65">Hi ${esc(t.name)}, you're booked</p>
+    <p style="margin:10px 0 0;font-family:'Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:28px;line-height:1.05;text-transform:uppercase;color:#f4efe6">${esc(headline)}</p>
+    ${t.event.artist && t.event.title !== headline ? `<p style="margin:6px 0 0;font-size:14px;color:#f4efe6;opacity:.8">${esc(t.event.title)}</p>` : ""}
+    <p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:#f4efe6;opacity:.85">${esc(when)} IST${t.event.venue ? `<br>${esc(t.event.venue)}` : ""}</p>
   </td></tr>
-  <tr><td align="center" style="padding:16px 28px 4px">
-    <img src="cid:ticket-qr" width="240" height="240" alt="Your ticket QR code" style="display:block;width:240px;height:240px">
-    <div style="font-family:Menlo,Consolas,monospace;font-size:18px;letter-spacing:3px;margin-top:8px">${esc(t.code)}</div>
-    <div style="font-size:13px;color:#6b645a;margin-top:6px">Show this at the door. The venue scans it to let you in.</div>
+  <tr><td align="center" style="padding:24px 30px 0">
+    <table role="presentation" cellpadding="0" cellspacing="0" bgcolor="#f4efe6" style="background:#f4efe6;border-radius:20px"><tr><td align="center" style="padding:18px 18px 14px">
+      <img src="cid:ticket-qr" width="220" height="220" alt="Your ticket QR code" style="display:block;width:220px;height:220px">
+      <div style="font-family:Menlo,Consolas,'Courier New',monospace;font-size:18px;font-weight:bold;letter-spacing:4px;margin-top:10px;color:#0b0a0e;-webkit-user-select:all;user-select:all">${esc(t.code)}</div>
+    </td></tr></table>
+    <p style="margin:10px 0 0;font-size:12px;color:#f4efe6;opacity:.55">Show this at the door. The venue scans it to let you in.</p>
   </td></tr>
-  <tr><td style="padding:16px 28px">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6e0d6;font-size:15px">
-      ${t.lines.map((l) => `<tr><td style="padding:8px 0">${esc(l.name)}</td><td align="right" style="padding:8px 0">× ${l.qty}</td></tr>`).join("")}
+  <tr><td style="padding:22px 30px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #3a3034;font-size:14px;color:#f4efe6">
+      ${t.lines.map((l) => `<tr><td style="padding:10px 0;border-bottom:1px solid #3a3034">${esc(l.name)}</td><td align="right" style="padding:10px 0;border-bottom:1px solid #3a3034">× ${l.qty}</td></tr>`).join("")}
     </table>
   </td></tr>
-  <tr><td style="padding:0 28px 24px;font-size:14px;color:#4a443c">
-    <a href="${link}" style="display:inline-block;background:#14100a;color:#f4efe6;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:14px">Open my ticket</a>
-    &nbsp; <a href="${invoice}" style="color:#6b0510">Invoice</a>
-    <p style="margin:16px 0 0;font-size:13px;color:#6b645a">No phone signal at the venue? Your phone number (ending ${esc(t.phone_last4)}) works too.</p>
-    <p style="margin:12px 0 0;font-size:13px;color:#6b645a">Can't make it? <a href="${manage}" style="color:#6b0510">Cancel your booking</a>. ${esc(t.cancel_policy)}</p>
+  <tr><td style="padding:22px 30px 30px">
+    <a href="${link}" style="display:inline-block;background:#f4efe6;color:#0b0a0e;text-decoration:none;padding:12px 22px;border-radius:999px;font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase">Open my ticket</a>
+    &nbsp;&nbsp;<a href="${invoice}" style="color:#f4efe6;font-size:13px">Invoice</a>
+    <p style="margin:20px 0 0;font-size:12.5px;line-height:1.5;color:#f4efe6;opacity:.6">No phone signal at the venue? Your phone number (ending ${esc(t.phone_last4)}) works too.</p>
+    <p style="margin:10px 0 0;font-size:12.5px;line-height:1.5;color:#f4efe6;opacity:.6">Can't make it? <a href="${manage}" style="color:#f4efe6">Cancel your booking</a>. ${esc(t.cancel_policy)}</p>
   </td></tr>
 </table>
-<p style="font-size:12px;color:#8a8377;margin:16px 0 0">Sent by ${esc(companyName())} for Muse-ing, because you booked at muse-ing.in.</p>
+<p style="font-size:11px;color:#8a8377;margin:16px 0 0">Sent by ${esc(companyName())} for Muse-ing, because you booked at muse-ing.in.</p>
 </td></tr></table></body></html>`
   return { subject, text, html, qr: qrPng(link, 8) }
 }
@@ -247,4 +252,41 @@ export function checkInByCode(
   const r = updateGuest(t.booking_id, { arrived: true }, user.id)
   if (!r.ok) return r
   return { ok: true, status: "checked_in", guest: r.guest, arrived_at: r.guest.arrived_at, tickets }
+}
+
+/** How long after booking, and how many times, the thanks page may correct the email. */
+export const EMAIL_FIX_HOURS = 48
+export const EMAIL_FIX_LIMIT = 3
+
+export type EmailFix = { ok: true; email: string; sent: "sent" | "skipped" | "failed" } | { ok: false; status: 400 | 404 | 409 | 429; error: string }
+
+/**
+ * Corrects a mistyped email from the thanks page and sends the ticket to the new address. Holding the
+ * booking's id (a random UUID, only in the buyer's thanks link) is what allows it; it's limited to a few
+ * changes in the first two days so a forwarded link can't be used to move a ticket later. The booking then
+ * shows under the new address in My tickets, since bookings are found by email.
+ */
+export async function changeBookingEmail(bookingId: string, input: unknown): Promise<EmailFix> {
+  const email = normEmail(input)
+  if (!isEmail(email)) return { ok: false, status: 400, error: "Enter a valid email address." }
+  const b = get<{ email: string | null; payment_status: string; created_at: string; email_changes: number }>(
+    "SELECT email, payment_status, created_at, email_changes FROM audience_bookings WHERE id = ?",
+    bookingId,
+  )
+  if (!b) return { ok: false, status: 404, error: "Booking not found." }
+  if (b.payment_status !== "paid") return { ok: false, status: 409, error: "This booking isn't paid." }
+  if (normEmail(b.email) === email) return { ok: false, status: 400, error: "That's the email we already have." }
+  const age = Date.now() - new Date(b.created_at.includes("T") ? b.created_at : b.created_at.replace(" ", "T") + "Z").getTime()
+  if (!(age <= EMAIL_FIX_HOURS * 3600e3))
+    return { ok: false, status: 409, error: "The email can only be changed here soon after booking. Write to us and we'll fix it." }
+  if (b.email_changes >= EMAIL_FIX_LIMIT)
+    return { ok: false, status: 429, error: "The email has been changed too many times. Write to us and we'll fix it." }
+  run(
+    `UPDATE audience_bookings SET email = ?, email_changes = email_changes + 1, confirmation_sent_at = NULL, confirmation_error = NULL
+     WHERE id = ?`,
+    email,
+    bookingId,
+  )
+  registerBookingGuest(bookingId)
+  return { ok: true, email, sent: await sendBookingConfirmation(bookingId) }
 }

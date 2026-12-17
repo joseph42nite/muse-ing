@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Lock, MapPin, Minus, Plus } from "
 import { Button, buttonClass } from "@/components/button"
 import { gatewayFeeFor } from "@/lib/ticket-fee"
 import { gigHeadline } from "@/lib/gig-headline"
+import { suggestEmail } from "@/lib/email-typo"
 import { PhotoCarousel, YouTubeCarousel } from "@/components/media-carousel"
 
 interface TicketType {
@@ -99,6 +100,9 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
+  // checked once they leave the field, so it doesn't flash while they're still typing
+  const [emailLeft, setEmailLeft] = useState(false)
+  const emailHint = emailLeft ? suggestEmail(email) : null
   // How many of each ticket type: { typeId: qty }.
   const [qty, setQty] = useState<Record<string, number>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -313,7 +317,27 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
             </div>
             <div>
               <label htmlFor="email" className="micro block text-[#F4EFE6]/55">Email · for your booking</label>
-              <input id="email" type="email" autoComplete="email" className="field-noir" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                className="field-noir"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onBlur={() => setEmailLeft(true)}
+                aria-describedby={emailHint ? "email-hint" : undefined}
+                required
+              />
+              {/* a likely typo in the domain ("gmial.com"): one tap fixes it, so the ticket reaches them */}
+              {emailHint && (
+                <p id="email-hint" className="mt-2 text-[13px] text-[#F4EFE6]/80">
+                  Did you mean{" "}
+                  <button type="button" onClick={() => setEmail(emailHint)} className="font-semibold text-[#F4EFE6] underline underline-offset-2">
+                    {emailHint}
+                  </button>
+                  ?
+                </p>
+              )}
             </div>
           </div>
 

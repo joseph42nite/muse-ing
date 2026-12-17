@@ -83,18 +83,29 @@ function codeEmail(code: string) {
     `Type it on the page you came from. It works for ${CODE_MINUTES} minutes.`,
     `If you didn't ask for it, you can ignore this email.`,
   ].join("\n")
-  const html = `<!doctype html><html><body style="margin:0;background:#f2ede4;font-family:Helvetica,Arial,sans-serif;color:#14100a">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2ede4;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden">
-  <tr><td style="background:#6b0510;color:#f4efe6;padding:20px 28px;font-size:12px;letter-spacing:3px;text-transform:uppercase">Muse-ing · Sign-in code</td></tr>
-  <tr><td style="padding:28px">
-    <p style="margin:0 0 16px;font-size:16px">Your code is</p>
-    <div style="font-family:Menlo,Consolas,monospace;font-size:34px;letter-spacing:8px;font-weight:bold">${code}</div>
-    <p style="margin:16px 0 0;font-size:14px;color:#4a443c">Type it on the page you came from. It works for ${CODE_MINUTES} minutes.</p>
-    <p style="margin:12px 0 0;font-size:13px;color:#6b645a">If you didn't ask for it, you can ignore this email.</p>
+  // In the site's colours: the studio red glowing down into black, cream type, the M- mark. Email can't run
+  // a copy button, so the code sits alone in its own box that selects whole on one tap (user-select: all),
+  // and leads the subject, which is where Gmail and iPhone look to offer their own "Copy code".
+  const html = `<!doctype html><html><head><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head>
+<body style="margin:0;background:#070709;font-family:Helvetica,Arial,sans-serif;color:#f4efe6">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#070709" style="background:#070709;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0b0a0e" style="max-width:460px;background:#0b0a0e;background-image:radial-gradient(120% 70% at 50% 0%,#8f0d16 0%,#3a060b 45%,#0b0a0e 80%);border:1px solid #2a2326;border-radius:24px;overflow:hidden">
+  <tr><td style="padding:30px 30px 0">
+    <span style="font-family:'Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:30px;letter-spacing:-1px;color:#f4efe6">M-</span>
+  </td></tr>
+  <tr><td style="padding:34px 30px 0">
+    <p style="margin:0;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#f4efe6;opacity:.65">Your sign-in code</p>
+  </td></tr>
+  <tr><td style="padding:14px 30px 0">
+    <div style="background:#f4efe6;color:#0b0a0e;border-radius:18px;padding:18px 10px;text-align:center;font-family:Menlo,Consolas,'Courier New',monospace;font-size:38px;font-weight:bold;letter-spacing:10px;-webkit-user-select:all;user-select:all">${code}</div>
+    <p style="margin:10px 0 0;font-size:12px;color:#f4efe6;opacity:.55;text-align:center">Tap and hold the code to copy it</p>
+  </td></tr>
+  <tr><td style="padding:26px 30px 30px">
+    <p style="margin:0;font-size:14px;line-height:1.5;color:#f4efe6;opacity:.85">Type it on the page you came from. It works for ${CODE_MINUTES} minutes.</p>
+    <p style="margin:10px 0 0;font-size:12.5px;line-height:1.5;color:#f4efe6;opacity:.5">If you didn't ask for it, you can ignore this email.</p>
   </td></tr>
 </table>
-<p style="font-size:12px;color:#8a8377;margin:16px 0 0">Sent by ${esc(companyName())} for Muse-ing.</p>
+<p style="font-size:11px;color:#8a8377;margin:16px 0 0">Sent by ${esc(companyName())} for Muse-ing.</p>
 </td></tr></table></body></html>`
   return { subject, text, html }
 }

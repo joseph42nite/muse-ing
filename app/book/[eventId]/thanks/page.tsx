@@ -3,7 +3,8 @@
 import Link from "next/link"
 import { Suspense, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
-import { ArrowRight, Camera, Check, Clock, FileText, Music, X } from "lucide-react"
+import { ArrowRight, Camera, Check, Clock, FileText, Mail, Music, X } from "lucide-react"
+import { suggestEmail } from "@/lib/email-typo"
 import { buttonClass } from "@/components/button"
 import { QrSvg } from "@/components/qr-svg"
 
@@ -77,7 +78,8 @@ function Status() {
             <QrSvg text={`${window.location.origin}/t/${ticket.code}`} size={200} label={`Ticket ${ticket.code}`} />
           </a>
           <p className="mt-2 font-mono text-[16px] tracking-[0.2em]">{ticket.code}</p>
-          {/* Ticket emails aren't going out yet, so this screen is the ticket: ask for a screenshot, plainly. */}
+          {booking && <EmailLine booking={booking} email={ticket.email} onChange={(email) => setTicket({ ...ticket, email })} />}
+          {/* This screen is the ticket too: ask for a screenshot, plainly, for the venue's bad signal. */}
           <div role="note" className="mt-5 flex w-full max-w-xs items-start gap-3 rounded-2xl bg-[#F4EFE6] px-4 py-3.5 text-left text-[#14100a]">
             <Camera className="mt-0.5 h-5 w-5 shrink-0" />
             <p className="text-[14px] leading-snug">
@@ -119,6 +121,105 @@ function Status() {
           </Link>
         )}
       </div>
+    </div>
+  )
+}
+
+/** "Ticket sent to …", with a way to fix a mistyped address and send the ticket there instead. */
+function EmailLine({ booking, email, onChange }: { booking: string; email: string | null; onChange: (email: string) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const hint = suggestEmail(draft)
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/bookings/${encodeURIComponent(booking)}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: draft }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error || "Couldn't change the email.")
+      onChange(body.email)
+      setEditing(false)
+      setNote(body.sent ? "Done. Your ticket is on its way there." : "Saved. The ticket email will follow shortly.")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't change the email.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (editing)
+    return (
+      <form onSubmit={save} className="mt-5 w-full max-w-xs text-left">
+        <label htmlFor="fix-email" className="micro block text-[#F4EFE6]/55">Send the ticket to</label>
+        <input
+          id="fix-email"
+          type="email"
+          autoComplete="email"
+          autoFocus
+          required
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          className="field-noir"
+        />
+        {hint && (
+          <p className="mt-2 text-[13px] text-[#F4EFE6]/80">
+            Did you mean{" "}
+            <button type="button" onClick={() => setDraft(hint)} className="font-semibold text-[#F4EFE6] underline underline-offset-2">
+              {hint}
+            </button>
+            ?
+          </p>
+        )}
+        {error && <p className="mt-2 text-[13px] text-[#ff9a9a]">{error}</p>}
+        <div className="mt-4 flex gap-2">
+          <button type="submit" disabled={busy} className={buttonClass({ size: "sm" })}>
+            {busy ? "Sending…" : "Send it here"}
+          </button>
+          <button type="button" onClick={() => setEditing(false)} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    )
+
+  return (
+    <div className="mt-5 w-full max-w-xs text-[13px] text-[#F4EFE6]/70">
+      <p className="flex items-center justify-center gap-2">
+        <Mail className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 truncate">
+          {email ? (
+            <>
+              Ticket sent to <span className="text-[#F4EFE6]">{email}</span>
+            </>
+          ) : (
+            "No email on this booking"
+          )}
+        </span>
+      </p>
+      {note ? (
+        <p className="mt-1.5 text-[#F4EFE6]/85">{note}</p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(email ?? "")
+            setError(null)
+            setEditing(true)
+          }}
+          className="mt-1.5 underline underline-offset-2 hover:text-[#F4EFE6]"
+        >
+          {email ? "Wrong email? Fix it" : "Add your email"}
+        </button>
+      )}
     </div>
   )
 }

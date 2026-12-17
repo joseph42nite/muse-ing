@@ -616,10 +616,12 @@ const ADDED_COLUMNS = [
   "ALTER TABLE refund_requests ADD COLUMN cancel_fee REAL NOT NULL DEFAULT 0",
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_sent_at TEXT",
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_error TEXT",
+  // How many times the guest corrected their email on the thanks page (booking-ticket.ts changeBookingEmail).
+  "ALTER TABLE audience_bookings ADD COLUMN email_changes INTEGER NOT NULL DEFAULT 0",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 41
+const SCHEMA_VERSION = 42
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

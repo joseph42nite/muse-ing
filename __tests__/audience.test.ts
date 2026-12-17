@@ -212,3 +212,44 @@ describe("cancellation rules", () => {
     expect(policy.cleanCancelPolicy({ full_hours: 48, late_fee_percent: 120, close_hours: 6 }).ok).toBe(false)
   })
 })
+
+describe("fixing a mistyped email", () => {
+  const { suggestEmail } = require("../lib/email-typo") as typeof import("../lib/email-typo")
+
+  it("suggests the common domain for a slip, and leaves real addresses alone", () => {
+    expect(suggestEmail("asha@gmial.com")).toBe("asha@gmail.com")
+    expect(suggestEmail("asha@gmail.co")).toBe("asha@gmail.com")
+    expect(suggestEmail("asha@yaho.com")).toBe("asha@yahoo.com")
+    expect(suggestEmail("asha@gmail")).toBe("asha@gmail.com")
+    for (const ok of ["asha@gmail.com", "asha@yahoo.co.in", "asha@muse-ing.in", "asha@acme.com", "asha@hotmail.co.uk"])
+      expect(suggestEmail(ok)).toBeNull()
+  })
+
+  it("moves the ticket to the corrected address and resends it, a few times at most", async () => {
+    const b = booking("asha@gmial.com")
+    await flush()
+    sent.length = 0
+    expect(await ticket.changeBookingEmail(b.id, "nope")).toMatchObject({ ok: false, status: 400 })
+    expect(await ticket.changeBookingEmail(b.id, "ASHA@gmial.com")).toMatchObject({ ok: false, status: 400 })
+
+    const r = await ticket.changeBookingEmail(b.id, " Asha@Gmail.com ")
+    expect(r).toMatchObject({ ok: true, email: "asha@gmail.com", sent: "sent" })
+    expect(sent.map((m) => m.to)).toEqual(["asha@gmail.com"])
+    expect(get("SELECT email FROM audience_accounts WHERE email = 'asha@gmail.com'")).toBeTruthy()
+    const mine = aud.myTickets("asha@gmail.com")
+    expect(mine.map((t) => t.booking_id)).toContain(b.id)
+
+    await ticket.changeBookingEmail(b.id, "a2@gmail.com")
+    await ticket.changeBookingEmail(b.id, "a3@gmail.com")
+    expect(await ticket.changeBookingEmail(b.id, "a4@gmail.com")).toMatchObject({ ok: false, status: 429 })
+  })
+
+  it("isn't allowed long after booking or before it's paid", async () => {
+    const b = booking("late@gmial.com")
+    run("UPDATE audience_bookings SET created_at = ? WHERE id = ?", new Date(Date.now() - 72 * 3600e3).toISOString(), b.id)
+    expect(await ticket.changeBookingEmail(b.id, "late@gmail.com")).toMatchObject({ ok: false, status: 409 })
+    run("UPDATE audience_bookings SET created_at = ?, payment_status = 'pending' WHERE id = ?", new Date().toISOString(), b.id)
+    expect(await ticket.changeBookingEmail(b.id, "late@gmail.com")).toMatchObject({ ok: false, status: 409 })
+    expect(await ticket.changeBookingEmail("bk-missing", "late@gmail.com")).toMatchObject({ ok: false, status: 404 })
+  })
+})
