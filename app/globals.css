@@ -142,12 +142,6 @@
 }
 
 /* "m-" wordmark */
-.logo-mark {
-  font-family: var(--font-logo), Georgia, serif;
-  font-weight: 400;
-  font-variation-settings: "opsz" 72;
-}
-
 /* ---- Landing overlay: noir editorial type + cards ---- */
 .rise {
   transform: translate3d(0, calc((1 - var(--p, 1)) * 28px), 0);

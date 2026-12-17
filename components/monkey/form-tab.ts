@@ -1,7 +1,7 @@
-// The landing's enquiry form has a dropdown (overlay.tsx). A link that glides to the form says which choice it
+// The landing's form has two buttons on top, Host and Join as artist (overlay.tsx). A link that glides to the form says which one it
 // wants with this event: the footer, the loading screen's menu, or an arriving /#join or /#host link.
 
-export type Inquiry = "reserve" | "host" | "artist"
+export type Inquiry = "host" | "artist"
 
 export const FORM_TAB_EVENT = "muse:form-tab"
 

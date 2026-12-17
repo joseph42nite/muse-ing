@@ -42,8 +42,8 @@ function Shell({ title, body, children }: { title: string; body: string; childre
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#070709] px-6 text-[#F4EFE6]">
       <div className="w-full max-w-sm text-center">
-        <p className="logo-mark text-4xl leading-none">
-          m<span className="text-[#F4EFE6]/45">-</span>
+        <p className="title-x text-[28px] leading-none">
+          M-
         </p>
         <h1 className="mt-8 text-2xl font-medium">{title}</h1>
         <p className="mt-3 text-base leading-relaxed text-[#F4EFE6]/75">{body}</p>

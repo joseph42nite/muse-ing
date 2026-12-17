@@ -12,7 +12,7 @@ export type MenuTarget = "gigs" | "book" | "join"
 
 const ITEMS: { label: string; target: MenuTarget; href: string; hint: string }[] = [
   { label: "Upcoming gigs", target: "gigs", href: "/#gigs", hint: "On the bill near you" },
-  { label: "Book or host", target: "book", href: "/#book", hint: "A table, or your venue" },
+  { label: "Host with us", target: "book", href: "/#host", hint: "We curate nights at your venue" },
   { label: "Join as artist", target: "join", href: "/#join", hint: "Play a Muse-ing night" },
 ]
 

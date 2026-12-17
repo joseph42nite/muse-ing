@@ -26,16 +26,6 @@ const instrumentSerif = localFont({
   fallback: ["Georgia", "serif"],
 })
 
-const newsreader = localFont({
-  src: "../public/fonts/Newsreader-Variable.ttf",
-  weight: "200 800",
-  variable: "--font-logo",
-  display: "swap",
-  // 450 KB, and only the "m-" wordmark in the inner pages' header uses it: not worth holding up every page for
-  preload: false,
-  fallback: ["Georgia", "serif"],
-})
-
 // Heavy, extra-wide uppercase titles on the landing
 // The file above is named "Variable" but holds only Figtree Light, so bold never shows and small text is
 // thin. The portals (admin, venue, artist) read from this one instead: every weight, 300 to 900. The public
@@ -100,7 +90,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${figtree.variable} ${instrumentSerif.variable} ${newsreader.variable} ${archivo.variable} ${figtreeFull.variable}`}>
+      <body className={`${figtree.variable} ${instrumentSerif.variable} ${archivo.variable} ${figtreeFull.variable}`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

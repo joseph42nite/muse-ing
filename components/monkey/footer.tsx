@@ -12,7 +12,6 @@ const COLUMNS = [
       { label: "Upcoming gigs", href: "/events" },
       { label: "My tickets", href: "/my-tickets" },
       { label: "Book live music", href: "/booking" },
-      { label: "Book a table", to: 1, tab: "reserve" },
       { label: "Venue login", href: "/login?as=venue" },
     ],
   },
@@ -67,7 +66,7 @@ export default function Footer({ jump }: { jump?: (p: number) => void }) {
                       </button>
                     ) : (
                       // Off the landing there is no scroll story to glide through, so go to the form there
-                      <Link href={{ reserve: "/#book", artist: "/#join", host: "/#host" }[l.tab]} className={link}>
+                      <Link href={{ artist: "/#join", host: "/#host" }[l.tab]} className={link}>
                         {l.label}
                       </Link>
                     )}
