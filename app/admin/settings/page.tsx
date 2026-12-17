@@ -8,6 +8,7 @@ import { adminWrite, ErrorNote, Field, Notice } from "../admin-form"
 import { Button } from "@/components/button"
 import { ArtistMessages } from "./artist-messages"
 import { gatewayFeeFor, gatewayFeeLabel } from "@/lib/ticket-fee"
+import { cleanCancelPolicy, policyText } from "@/lib/cancel-policy"
 import { EnquiryLogins } from "./enquiry-logins"
 
 interface Account {
@@ -27,6 +28,8 @@ interface Settings {
   gst_percent: number
   gateway_fee_percent: number
   gateway_fee_label: string
+  cancel_policy: { full_hours: number; late_fee_percent: number; close_hours: number }
+  cancel_policy_text: string
 }
 
 const EMPTY: Account = { account_name: "", account_number: "", ifsc: "", bank_name: "", upi_id: "" }
@@ -69,6 +72,7 @@ export default function SettingsPage() {
   const [tipFee, setTipFee] = useState("")
   const [gatewayFee, setGatewayFee] = useState("")
   const [commission, setCommission] = useState("")
+  const [policy, setPolicy] = useState({ full_hours: "", late_fee_percent: "", close_hours: "" })
   const [company, setCompany] = useState("")
   const [account, setAccount] = useState<Account>(EMPTY)
   const [gstin, setGstin] = useState("")
@@ -82,6 +86,11 @@ export default function SettingsPage() {
       setTipFee(String(data.tip_fee_percent))
       setGatewayFee(String(data.gateway_fee_percent))
       setCommission(String(data.commission_percent))
+      setPolicy({
+        full_hours: String(data.cancel_policy.full_hours),
+        late_fee_percent: String(data.cancel_policy.late_fee_percent),
+        close_hours: String(data.cancel_policy.close_hours),
+      })
       setCompany(data.company_name)
       setAccount({ ...EMPTY, ...(data.collection_account ?? {}) })
       setGstin(data.gstin ?? "")
@@ -98,6 +107,7 @@ export default function SettingsPage() {
         tip_fee_percent: tipFee.trim(),
         gateway_fee_percent: gatewayFee.trim(),
         commission_percent: commission.trim(),
+        cancel_policy: policy,
         company_name: company.trim(),
         collection_account: account,
         gstin: gstin.trim(),
@@ -172,6 +182,33 @@ export default function SettingsPage() {
               {gstin ? " plus GST" : ""} and the artist gets the rest.
             </p>
           )}
+
+          <fieldset className="space-y-4 rounded-2xl border border-white/10 p-4">
+            <legend className="micro px-1 text-[#F4EFE6]/55">Ticket cancellations</legend>
+            <p className="text-[12px] text-[#F4EFE6]/60">
+              Guests cancel from My tickets. Only tickets bought after you save use new rules. Cashfree&apos;s processing fee is never
+              refunded. Get these numbers checked by your lawyer or CA before going live.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Full refund until (hours before)">
+                <input className="admin-field" type="number" min={0} step="1" value={policy.full_hours} onChange={(e) => setPolicy((p) => ({ ...p, full_hours: e.target.value }))} />
+              </Field>
+              <Field label="Late fee after that (%)">
+                <input className="admin-field" type="number" min={0} max={100} step="1" value={policy.late_fee_percent} onChange={(e) => setPolicy((p) => ({ ...p, late_fee_percent: e.target.value }))} />
+              </Field>
+              <Field label="Cancelling closes (hours before)">
+                <input className="admin-field" type="number" min={0} step="1" value={policy.close_hours} onChange={(e) => setPolicy((p) => ({ ...p, close_hours: e.target.value }))} />
+              </Field>
+            </div>
+            {(() => {
+              const r = cleanCancelPolicy(policy)
+              return (
+                <p className="text-[12px] text-[#F4EFE6]/60">
+                  {r.ok ? `Guests see: "${policyText(r.policy)}"` : r.error}
+                </p>
+              )
+            })()}
+          </fieldset>
 
           <Field label="Company name" hint="Shown to venues (who they pay) and artists (who pays them).">
             <input className="admin-field" value={company} onChange={(e) => setCompany(e.target.value)} required />

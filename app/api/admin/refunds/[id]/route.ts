@@ -1,5 +1,6 @@
 import { isRefundAction, updateRefund } from "@/lib/server/admin"
 import { forbidden, requireRole } from "@/lib/server/auth"
+import { notifyRefundChange } from "@/lib/server/audience"
 
 /** Body: { action: "approve" | "reject" | "refund", notes?: string } */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -12,5 +13,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const notes = typeof body.notes === "string" ? body.notes.slice(0, 2000) : null
   const result = updateRefund(id, body.action, notes)
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status })
+  // Emails the guest where their cancellation stands (in the background).
+  notifyRefundChange(id, result.status, notes)
   return Response.json({ id, status: result.status })
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowUpRight, Mic2, Users } from "lucide-react"
+import { ArrowUpRight, Mic2, Ticket, UserPlus, Users } from "lucide-react"
 
 /**
  * The site menu: a Liquid Glass button that opens a glass panel. On the landing, pass `onPick` so
@@ -111,8 +111,14 @@ export default function SiteMenu({ onPick, className = "" }: { onPick?: (t: Menu
         <Link href="/events" onClick={() => setOpen(false)} className={item}>
           All events <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </Link>
+        <Link href="/my-tickets" onClick={() => setOpen(false)} className={item}>
+          My tickets <Ticket className="h-3.5 w-3.5 shrink-0 opacity-60" />
+        </Link>
         <Link href="/login" onClick={() => setOpen(false)} className={item}>
           Artist login <Mic2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
+        </Link>
+        <Link href="/auth/sign-up" onClick={() => setOpen(false)} className={item}>
+          Artist sign up <UserPlus className="h-3.5 w-3.5 shrink-0 opacity-60" />
         </Link>
       </nav>
     </div>

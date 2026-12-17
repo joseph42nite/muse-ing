@@ -102,6 +102,12 @@ function Status() {
             <Link href={gig} className={buttonClass({ variant: "secondary" })}>
               Gig details
             </Link>
+            <Link
+              href={ticket ? `/my-tickets?ticket=${encodeURIComponent(ticket.code)}` : "/my-tickets"}
+              className={buttonClass({ variant: "secondary" })}
+            >
+              My tickets
+            </Link>
           </>
         ) : state === "failed" ? (
           <Link href={`/book/${encodeURIComponent(eventId)}`} className={buttonClass()}>

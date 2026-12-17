@@ -80,7 +80,7 @@ export function KycForm({
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error || "Couldn't send your details.")
       setF((v) => ({ ...v, pan: "" }))
-      setMsg({ ok: true, text: "Sent. We'll check your details and let you know." })
+      setMsg({ ok: true, text: "Sent. We'll let you know." })
       onSaved(json.kyc)
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : "Couldn't send your details." })
@@ -102,7 +102,7 @@ export function KycForm({
             <option value="company">A company</option>
           </select>
         </Row>
-        <Row id="pan" label="PAN" hint={saved?.pan ? `On file: ${saved.pan}. Type it again to change it.` : undefined}>
+        <Row id="pan" label="PAN" hint={saved?.pan ? `On file: ${saved.pan}` : undefined}>
           <input
             id="pan"
             className={field}
@@ -144,7 +144,7 @@ export function KycForm({
             I&apos;m registered for GST
           </label>
           <p className="mt-1.5 text-[13.5px] text-[#F4EFE6]/72">
-            Most artists aren&apos;t. If you are, 18% GST is added to your gig invoices and passed on to you to file.
+            If so, 18% GST is added to your invoices for you to file.
           </p>
         </div>
         {f.gst_registered && (
@@ -156,7 +156,7 @@ export function KycForm({
 
       {!f.tax_resident && (
         <p className="rounded-xl border border-white/15 p-2.5 text-xs text-[#F4EFE6]/75">
-          We&apos;ll also need your Tax Residency Certificate and Form 10F before paying you. We&apos;ll email you about them.
+          We&apos;ll also need your Tax Residency Certificate and Form 10F. We&apos;ll email you.
         </p>
       )}
 
@@ -175,7 +175,7 @@ export function KycForm({
 
       <p className="flex items-start gap-2 text-[14px] leading-relaxed text-[#F4EFE6]/78">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Your PAN is encrypted. It&apos;s used for invoices, tax (TDS) and to set up your payouts.
+        Your PAN is encrypted. It&apos;s used for invoices, TDS and payouts.
       </p>
 
       {msg && (
@@ -212,12 +212,12 @@ function Row({ id, label, hint, wide, children }: { id: string; label: string; h
 export function kycLine(k: KycSummary | null, company: string) {
   switch (k?.status) {
     case "approved":
-      return { tone: "ok" as const, title: "Verified", body: `You can raise invoices and ${company} can pay you.` }
+      return { tone: "ok" as const, title: "Verified", body: "You can raise invoices and get paid." }
     case "submitted":
-      return { tone: "wait" as const, title: "Waiting for approval", body: `${company} is checking your details. You can still play and take requests.` }
+      return { tone: "wait" as const, title: "Waiting for approval", body: `${company} is checking your details.` }
     case "rejected":
       return { tone: "fix" as const, title: "Needs a fix", body: k.note || "Please correct your details and send them again." }
     default:
-      return { tone: "fix" as const, title: "Get verified to be paid", body: "Send your PAN and address so we can invoice venues and pay you." }
+      return { tone: "fix" as const, title: "Get verified to be paid", body: "Send your PAN and address to get paid." }
   }
 }

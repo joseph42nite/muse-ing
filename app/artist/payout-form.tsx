@@ -75,7 +75,7 @@ export function PayoutForm({
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="grid gap-5 sm:grid-cols-2">
-        <Row id="upi_id" label="UPI ID" hint={hasUpi ? `On file: ${saved!.upi_id}. Type a new one to change it.` : undefined} wide>
+        <Row id="upi_id" label="UPI ID" hint={hasUpi ? `On file: ${saved!.upi_id}` : undefined} wide>
           <input
             id="upi_id"
             className={field}
@@ -125,7 +125,7 @@ export function PayoutForm({
 
       <p className="flex items-start gap-2 text-[14px] leading-relaxed text-[#F4EFE6]/78">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Your UPI ID and account number are encrypted, and only used to pay you for gigs, tips and dedications.
+        Encrypted, and only used to pay you.
       </p>
 
       {msg && (

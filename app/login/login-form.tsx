@@ -8,7 +8,7 @@ import { Mic2, Store } from "lucide-react"
 import { GOOGLE_ERRORS, GoogleButton, OrDivider } from "@/components/google-button"
 import { NoirCardPage } from "@/components/noir-card-page"
 import { homeFor } from "@/lib/roles"
-import { Button } from "@/components/button"
+import { Button, buttonClass } from "@/components/button"
 
 type As = "artist" | "venue"
 
@@ -155,6 +155,16 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
       login
     </h1>
     <p className="fine mt-4 text-[15px]!">{COPY[as].body}</p>
+
+    {/* Sign-up sits up top, not only in the footer: artists new to Muse-ing kept missing it. */}
+    {as === "artist" && (
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.04] p-4">
+        <p className="text-[15px] text-[#F4EFE6]">New to Muse-ing?</p>
+        <Link href="/auth/sign-up" className={buttonClass({ variant: "secondary", size: "sm" })}>
+          Create an artist account
+        </Link>
+      </div>
+    )}
 
     {googleFirst && (
       <div className="mt-6 space-y-4">

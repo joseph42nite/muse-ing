@@ -28,6 +28,7 @@ interface EventSummary {
   ticket_price: number
   ticket_types: TicketType[]
   gateway_fee_percent: number
+  cancel_policy_text?: string
   venue_name: string | null
   venue_address: string | null
   /** The gig's poster, when the admin added one. */
@@ -456,6 +457,9 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
           <p className="fine mt-4 flex items-center justify-center gap-1.5 text-center">
             <Lock className="h-3 w-3" /> Secure payment via Cashfree. Your ticket QR shows right after you pay: screenshot it for the door.
           </p>
+          {event.cancel_policy_text && total > 0 && (
+            <p className="fine mt-1 text-center">{event.cancel_policy_text} The payment processing fee isn&apos;t refunded.</p>
+          )}
           <p className="fine mt-1 text-center">
             By paying you agree to the{" "}
             <Link href="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#F4EFE6]">Terms</Link> and{" "}

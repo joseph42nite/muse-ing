@@ -220,6 +220,7 @@ export function listTransactions(limit = 500) {
 export function listRefunds() {
   return all(
     `SELECT r.id, r.booking_id, r.user_email, r.reason, r.status, r.admin_notes, r.created_at, r.updated_at,
+            r.refund_amount, r.cancel_fee, b.gateway_fee,
             b.name AS booker_name, b.phone AS booker_phone, b.total_amount AS amount,
             b.payment_status, b.payment_link_id, e.title AS event_title, e.date AS event_date
        FROM refund_requests r

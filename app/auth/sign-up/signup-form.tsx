@@ -15,6 +15,8 @@ export default function SignUpForm({ googleEnabled }: { googleEnabled: boolean }
   const [f, setF] = useState({ name: "", email: "", phone: "", instagram_handle: "", password: "", repeat: "" })
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Google is the easy way in (no password to remember); email and password stay one tap away.
+  const [emailOpen, setEmailOpen] = useState(!googleEnabled)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -52,13 +54,24 @@ export default function SignUpForm({ googleEnabled }: { googleEnabled: boolean }
     </p>
 
     {googleEnabled && (
-      <div className="mt-6 space-y-5">
-        <GoogleButton label="Sign up with Google" />
-        <OrDivider />
+      <div className="mt-6 space-y-4">
+        <GoogleButton label="Continue with Google" />
+        <p className="fine text-center">No password needed. Already joined? This signs you in.</p>
+        {emailOpen ? (
+          <OrDivider />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEmailOpen(true)}
+            className="block w-full text-center text-[14px] text-[#F4EFE6]/80 underline underline-offset-4 transition hover:text-white"
+          >
+            Use email and password instead
+          </button>
+        )}
       </div>
     )}
 
-    <form onSubmit={handleSubmit} className={`${googleEnabled ? "mt-2" : "mt-6"} space-y-5`}>
+    <form onSubmit={handleSubmit} className={`${googleEnabled ? "mt-2" : "mt-6"} space-y-5 ${emailOpen ? "" : "hidden"}`}>
       <Field id="name" label="Artist or stage name">
         <input id="name" value={f.name} onChange={set("name")} placeholder="e.g. Arjun Mehta Live" className="field-noir" autoComplete="nickname" required />
       </Field>

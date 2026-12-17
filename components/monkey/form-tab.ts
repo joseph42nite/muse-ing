@@ -1,4 +1,4 @@
-// The landing's booking form has three tabs (overlay.tsx). A link that glides to the form says which one it
+// The landing's enquiry form has a dropdown (overlay.tsx). A link that glides to the form says which choice it
 // wants with this event: the footer, the loading screen's menu, or an arriving /#join or /#host link.
 
 export type Inquiry = "reserve" | "host" | "artist"

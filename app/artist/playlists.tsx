@@ -87,7 +87,7 @@ function VideoSearch({ query, onQuery, onPick }: { query: string; onQuery: (q: s
       </div>
       {results &&
         (!results.length ? (
-          <p className="fine mt-3">No videos found. Try other words, or paste the link.</p>
+          <p className="fine mt-3">No videos found. Try other words or paste a link.</p>
         ) : (
           <ul className="mt-3 max-h-[300px] space-y-1 overflow-y-auto">
             {results.map((v) => (
@@ -278,7 +278,7 @@ export function PlaylistsView({
     <div className="space-y-8">
       <PageHeader
         title="Playlists"
-        subtitle="Build your song lists once, like English pop, Retro Hindi or Tamil hits, in any language, each song with its karaoke video. Then load a playlist into any show you're playing."
+        subtitle="Build song lists once, then load them into any show."
       />
 
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -293,7 +293,7 @@ export function PlaylistsView({
         <section className="admin-panel p-5 sm:p-6">
           <h2 className="micro mb-4 text-[#F4EFE6]">Your playlists</h2>
           {!playlists.length ? (
-            <p className="fine">None yet. Name your first one below.</p>
+            <p className="fine">None yet.</p>
           ) : (
             <ul className="space-y-1.5">
               {playlists.map((p) => (
@@ -363,7 +363,7 @@ export function PlaylistsView({
                     <Button variant="secondary" size="sm"
                       type="button"
                       onClick={async () => {
-                        if (!window.confirm(`Delete the playlist "${open.name}"? Shows it was loaded into keep their songs.`)) return
+                        if (!window.confirm(`Delete "${open.name}"? Shows keep their songs.`)) return
                         if (await change({ action: "delete", playlist_id: open.id })) setOpenId("")
                       }}
 >
@@ -376,7 +376,7 @@ export function PlaylistsView({
               {/* Use it for a show */}
               <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-white/10 p-4">
                 {!gigs.length ? (
-                  <p className="fine">Add a show on the Shows page, then load this playlist into it.</p>
+                  <p className="fine">Add a show first, on the Shows page.</p>
                 ) : (
                   <>
                     <Field label="Use this playlist for" className="block min-w-[220px] flex-1">
@@ -410,7 +410,7 @@ export function PlaylistsView({
                   </Field>
                 </div>
                 <div>
-                  <span className="micro block text-[#F4EFE6]/75">Karaoke video (optional, you can add it later)</span>
+                  <span className="micro block text-[#F4EFE6]/75">Karaoke video (optional)</span>
                   {video ? (
                     <div className="mt-2 flex items-center gap-3 rounded-2xl border border-white/10 p-2.5">
                       <img src={video.thumbnail || thumbOf(video.videoId)} alt="" className="h-12 w-20 shrink-0 rounded-md object-cover" />
@@ -456,7 +456,7 @@ export function PlaylistsView({
                 </span>
               </div>
               {!open.songs.length ? (
-                <p className="fine px-2 sm:px-0">No songs yet. Add the first one above.</p>
+                <p className="fine px-2 sm:px-0">No songs yet.</p>
               ) : (
                 <ul className="space-y-0.5">
                   {open.songs.map((s, i) => (
