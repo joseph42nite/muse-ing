@@ -88,7 +88,7 @@ export default function Experience() {
           minDurationMs={2200}
           label="Sculpting the studio"
           onPick={(t) => {
-            if (t !== "gigs") openFormTab(t === "join" ? "artist" : "reserve")
+            if (t !== "gigs") openFormTab(t === "join" ? "artist" : "host")
             jump(t === "gigs" ? 0.68 : 1)
           }}
         />

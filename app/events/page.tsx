@@ -24,8 +24,8 @@ export default function EventsPage() {
         />
 
         <header className="relative z-10 flex items-center justify-between px-5 pt-7 sm:px-8 sm:pt-10">
-          <Link href="/" aria-label="Muse-ing home" className="logo-mark text-4xl leading-none text-[#F4EFE6] sm:text-5xl">
-            m<span className="text-[#F4EFE6]/45">-</span>
+          <Link href="/" aria-label="Muse-ing home" className="title-x text-[28px] leading-none text-[#F4EFE6] sm:text-[34px]">
+            M-
           </Link>
           <p className="micro absolute left-1/2 -translate-x-1/2 text-[#F4EFE6]/55 max-md:hidden">Live music · Real-time setlists</p>
           <nav aria-label="Primary" className="flex items-center gap-2">

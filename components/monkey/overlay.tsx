@@ -109,7 +109,7 @@ const TITLES = {
   s3: ["Your night,", "your call"],
   s4: ["Upcoming", "gigs"],
   s4Past: ["Recent", "gigs"],
-  form: ["Book or", "host with us"],
+  form: ["Host or", "join us"],
 }
 
 export default function Overlay({ jump }: { jump: (p: number) => void }) {
@@ -118,8 +118,8 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
   const [artists, setArtists] = useState<OverlayArtist[]>([])
   // Nothing upcoming, so the row shows past gigs instead: the title must not call them "upcoming".
   const [showingPast, setShowingPast] = useState(false)
-  const [inquiry, setInquiry] = useState<Inquiry>("reserve")
-  const [form, setForm] = useState({ name: "", email: "", phone: "", eventId: "", message: "" })
+  const [inquiry, setInquiry] = useState<Inquiry>("host")
+  const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" })
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<string | null>(null)
@@ -156,7 +156,6 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       .then((e) => {
         if (off) return
         setEvents(e)
-        if (e[0]) setForm((f) => ({ ...f, eventId: f.eventId || e[0].id }))
       })
       .catch(() => {})
     return () => {
@@ -239,13 +238,22 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
   }
 
   const field = "field-noir"
-  // One form, one dropdown. Artists don't enquire: they sign up for free.
-  const CHOICES: { id: Inquiry; label: string; placeholder: string }[] = [
-    { id: "reserve", label: "Book a table at a gig", placeholder: "Table for 4, a song dedication, anything else" },
-    { id: "host", label: "Have us curate nights at my venue", placeholder: "Venue name, city and preferred nights" },
-    { id: "artist", label: "I'm an artist", placeholder: "" },
-  ]
-  const choice = CHOICES.find((c) => c.id === inquiry) ?? CHOICES[0]
+  // Two choices on top. Venues send an enquiry; artists don't enquire, they sign up for free.
+  const tab = (k: Inquiry, label: string) => (
+    <button
+      type="button"
+      onClick={() => {
+        setInquiry(k)
+        setError(null)
+      }}
+      aria-pressed={inquiry === k}
+      className={`micro rounded-full px-4 py-2 transition ${
+        inquiry === k ? "bg-[#F4EFE6] text-[#0b0a0e]" : "text-[#F4EFE6]/60 hover:text-[#F4EFE6]"
+      }`}
+    >
+      {label}
+    </button>
+  )
 
   return (
     <div className="pointer-events-none absolute inset-0 text-[#F4EFE6]">
@@ -255,7 +263,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       <header className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-end px-7 pt-7 sm:px-12 sm:pt-10">
         <p className="micro absolute left-1/2 -translate-x-1/2 text-[#F4EFE6]/55 max-md:hidden">Live music · Real-time setlists</p>
         <SiteMenu
-          onPick={(t) => (t === "gigs" ? go(0.68) : go(1, () => setInquiry(t === "join" ? "artist" : "reserve")))}
+          onPick={(t) => (t === "gigs" ? go(0.68) : go(1, () => setInquiry(t === "join" ? "artist" : "host")))}
         />
       </header>
 
@@ -309,7 +317,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       <section
         ref={reg("s3")}
         aria-label="At your table"
-        className="absolute left-5 top-1/2 max-w-[400px] -translate-y-1/2 max-sm:bottom-32 max-sm:top-auto max-sm:translate-y-0 sm:left-[7vw]"
+        className="absolute left-5 top-1/2 max-w-[400px] -translate-y-1/2 max-sm:bottom-24 max-sm:right-5 max-sm:top-auto max-sm:max-w-none max-sm:translate-y-0 sm:left-[7vw]"
         style={{ opacity: 0 }}
       >
         <div className="rise">
@@ -413,23 +421,11 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
           <h2 className="title-x mt-4 text-center text-[32px] sm:text-[44px]">
             <Decode lines={TITLES.form} section="form" />
           </h2>
-          <p className="fine mx-auto mt-3 max-w-sm text-center">Send us an enquiry.</p>
-          <select
-            aria-label="What do you need?"
-            value={inquiry}
-            onChange={(e) => {
-              setInquiry(e.target.value as Inquiry)
-              setSent(null)
-              setError(null)
-            }}
-            className="field-noir mx-auto mt-7 block max-w-md bg-transparent"
-          >
-            {CHOICES.map((c) => (
-              <option key={c.id} value={c.id} className="bg-[#14131a] text-white">
-                {c.label}
-              </option>
-            ))}
-          </select>
+          <p className="fine mx-auto mt-3 max-w-sm text-center">Venues: we curate your nights. Artists: join free.</p>
+          <div className="mx-auto mt-7 flex w-fit items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1">
+            {tab("host", "Host")}
+            {tab("artist", "Join as artist")}
+          </div>
 
           {inquiry === "artist" ? (
             <div className="py-8 text-center">
@@ -454,18 +450,9 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
                 <input type="email" aria-label="Email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={field} required />
                 <input type="tel" aria-label="Phone" placeholder="Phone (optional)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={field} />
               </div>
-              {inquiry === "reserve" && events.length > 0 && (
-                <select aria-label="Event" value={form.eventId} onChange={(e) => setForm({ ...form, eventId: e.target.value })} className={`${field} bg-transparent`}>
-                  {events.map((ev) => (
-                    <option key={ev.id} value={ev.id} className="bg-[#14131a] text-white">
-                      {ev.title} ({ev.ticket_price > 0 ? `₹${ev.ticket_price}` : "Free"})
-                    </option>
-                  ))}
-                </select>
-              )}
               <input
                 aria-label="Message"
-                placeholder={choice.placeholder}
+                placeholder="Venue name, city and preferred nights"
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 className={field}
@@ -475,11 +462,6 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
                 <Button type="submit" disabled={sending} className="px-10">
                   {sending ? "Sending…" : "Send"}
                 </Button>
-                {inquiry === "reserve" && (events.find((e) => e.id === form.eventId)?.ticket_price ?? 0) > 0 && (
-                  <Link href={`/book/${form.eventId}`} className={buttonClass({ variant: "secondary" })}>
-                    Buy tickets now <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                )}
               </div>
             </form>
           )}
