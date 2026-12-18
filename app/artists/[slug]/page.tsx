@@ -18,7 +18,7 @@ type Props = { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = artistBySlug((await params).slug)
-  if (!a) return { title: "Artist not found | Muse-ing" }
+  if (!a) return { title: { absolute: "MUSE-ING | Artist not found" } }
   const what = a.category || "Live musician"
   // "Muse-ing | Lydia Susan · Live musician": the brand first, then the artist, as on gig links (gig-share.ts).
   const shareTitle = `Muse-ing | ${a.name} · ${what}${a.city ? `, ${a.city}` : ""}`
@@ -33,8 +33,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) | 0
   const image = { url: `${url}/opengraph-image?v=${(h >>> 0).toString(36)}`, width: 1200, height: 630, alt: `${a.name}, ${what}`, type: "image/jpeg" }
   return {
+    // The browser tab reads "MUSE-ING | Akash Rajwanshi Live"; share previews keep the longer shareTitle.
     // absolute: the layout's "| Muse-ing" suffix isn't added again on the end.
-    title: { absolute: shareTitle },
+    title: { absolute: `MUSE-ING | ${a.name}` },
     description,
     alternates: { canonical: url },
     openGraph: { type: "profile", siteName: "Muse-ing", locale: "en_IN", url, title: shareTitle, description, images: [image] },
