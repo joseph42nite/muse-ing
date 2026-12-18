@@ -1,6 +1,27 @@
 // Shared scroll state for the 3D landing. `target` is written from the DOM scroll
-// position; `value` is the damped copy that the 3D scene and overlays read.
-export const scroll = { target: 0, value: 0 }
+// position; `value` is the damped copy that the 3D scene and overlays read. While a snap glide
+// runs, `gliding` is set and `target` is the glide's own eased progress, which `value` follows
+// exactly: the glide is already smooth, and damping it again left the scene trailing the page.
+export const scroll = { target: 0, value: 0, gliding: false }
+
+/** How quickly `value` catches up with free scrolling (the scrollbar, a settle), per second. */
+const SCROLL_DAMP = 6
+let lastTick = 0
+
+/**
+ * Moves `scroll.value` on by one frame. Called once a frame by the overlay's loop, which runs
+ * whether or not the 3D scene exists, so the copy and the camera always read the same value.
+ */
+export function tickScroll(now: number) {
+  // A long frame (a tab switch, a hitch) catches up in one step instead of falling behind
+  const dt = lastTick ? Math.min((now - lastTick) / 1000, 0.25) : 0
+  lastTick = now
+  if (scroll.gliding) scroll.value = scroll.target
+  else {
+    scroll.value += (scroll.target - scroll.value) * (1 - Math.exp(-SCROLL_DAMP * dt))
+    if (Math.abs(scroll.target - scroll.value) < 1e-5) scroll.value = scroll.target
+  }
+}
 
 /** Uniform scale mapping face.js units (head at y=0, shoe soles at y=-7.65) to world units (head at y=1.5, floor at y=-3.0). */
 export const MONKEY_SCALE = 4.5 / 7.65

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import { FORM_TAB_EVENT, type Inquiry } from "./form-tab"
 import { ArrowRight, ArrowUpRight, MapPin } from "lucide-react"
 import SiteMenu from "@/components/site-menu"
-import { COPY, GLITCH_GLYPHS, LOGO_FLY, logoMark, scroll, smooth, SMASH, win } from "./store"
+import { COPY, GLITCH_GLYPHS, LOGO_FLY, logoMark, scroll, smooth, SMASH, tickScroll, win } from "./store"
 
 interface OverlayEvent {
   id: string
@@ -175,7 +175,8 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       el.style.visibility = v < 0.01 ? "hidden" : "visible"
       el.style.pointerEvents = v > 0.5 ? "auto" : "none"
     }
-    const loop = () => {
+    const loop = (now: number) => {
+      tickScroll(now)
       const t = scroll.value
       set("hero", 1 - smooth(0.04, 0.1, t))
       // The M- that the hero title folds into lands here and stays

@@ -30,8 +30,12 @@ export default function Experience() {
   const [hasWebGL, setHasWebGL] = useState(false)
   const [ready, setReady] = useState(false)
   const runway = useRef<HTMLDivElement>(null)
-  // The scroll story runs over the runway only; the footer scrolls in after it ends
-  const runwayMax = () => (runway.current?.offsetHeight ?? document.documentElement.scrollHeight) - window.innerHeight
+  const pinned = useRef<HTMLDivElement>(null)
+  // The scroll story runs over the runway only; the footer scrolls in after it ends. Both
+  // heights are in svh, so a phone's address bar showing or hiding doesn't move every scene's
+  // position; they're measured on resize, not read from layout on every scroll event.
+  const max = useRef(0)
+  const runwayMax = () => max.current
 
   useEffect(() => {
     const ok = canWebGL()
@@ -46,15 +50,32 @@ export default function Experience() {
   const glide = useRef<(p: number) => void>(() => {})
 
   useEffect(() => {
-    const onScroll = () => {
-      const max = runwayMax()
-      scroll.target = max > 0 ? clamp01(window.scrollY / max) : 0
-      setOnStage(window.scrollY < max + window.innerHeight)
+    const measure = () => {
+      const h = runway.current?.offsetHeight ?? document.documentElement.scrollHeight
+      const v = pinned.current?.clientHeight ?? window.innerHeight
+      max.current = Math.max(0, h - v)
     }
+    const onScroll = () => {
+      const m = max.current
+      // A snap glide writes its own exact progress; reading it back from scrollY would round it
+      if (!scroll.gliding) scroll.target = m > 0 ? clamp01(window.scrollY / m) : 0
+      setOnStage(window.scrollY < m + window.innerHeight)
+    }
+    const onResize = () => {
+      // Keep the same scene in view when the page changes length
+      const p = scroll.target
+      const before = max.current
+      measure()
+      if (max.current !== before && !scroll.gliding && max.current > 0 && window.scrollY <= max.current + 1) window.scrollTo(0, Math.round(p * max.current))
+      onScroll()
+    }
+    measure()
     onScroll()
     scroll.value = scroll.target
     window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", onScroll)
+    window.addEventListener("resize", onResize)
+    const ro = new ResizeObserver(onResize)
+    if (runway.current) ro.observe(runway.current)
     const snap = startSnap(runwayMax)
     glide.current = snap.glideTo
     // Arriving from another page's menu or footer link: glide on to the gigs or the form
@@ -68,7 +89,8 @@ export default function Experience() {
     }
     return () => {
       window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", onScroll)
+      window.removeEventListener("resize", onResize)
+      ro.disconnect()
       snap.stop()
     }
   }, [])
@@ -78,8 +100,8 @@ export default function Experience() {
 
   return (
     <>
-    <div ref={runway} className="relative bg-[#070709]" style={{ height: `${SCROLL_LENGTH_VH}vh` }}>
-      <div className="sticky top-0 h-svh w-full overflow-hidden">
+    <div ref={runway} className="relative bg-[#070709]" style={{ height: `${SCROLL_LENGTH_VH}svh` }}>
+      <div ref={pinned} className="sticky top-0 h-svh w-full overflow-hidden">
         {hasWebGL && <Stage onReady={onReady} active={onStage} />}
         <Overlay jump={jump} />
         {/* The site loading screen, held until the studio and his head are built */}

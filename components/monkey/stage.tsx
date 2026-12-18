@@ -13,8 +13,8 @@ const GLASS_Z = 1.8
 
 function Rig() {
   const { camera, size } = useThree()
-  useFrame((_, dt) => {
-    scroll.value = THREE.MathUtils.damp(scroll.value, scroll.target, 4.5, Math.min(dt, 0.05))
+  // scroll.value is moved on by the overlay's loop (tickScroll), which runs first each frame
+  useFrame(() => {
     const { p, l } = sampleCamera(scroll.value)
     // Landing on a scene, the camera dips past it and floats back up, settling over a second
     const k = (performance.now() - landing.at) / 1000

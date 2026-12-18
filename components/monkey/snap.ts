@@ -3,7 +3,7 @@
 // and further scrolling is held off until the scene has had a moment on screen, so a hard flick
 // can't fly past everything. Anything that still leaves the scroll resting between scenes (the
 // scrollbar, Home/End) glides on to the next scene in the direction it was going.
-import { COPY, landing, STOPS } from "./store"
+import { COPY, landing, scroll, STOPS } from "./store"
 
 /** Where one gesture takes you: every scene's stop, plus the far end of the gig row, which slides along as that scene scrolls. */
 export const PAGES = [...STOPS.map((s) => s.at), COPY.gigs[2] - 0.005].sort((a, b) => a - b)
@@ -61,9 +61,15 @@ export function startSnap(runwayMax: () => number) {
   let lastAbs = 0
   let touch: { x: number; y: number; paging: boolean } | null = null
 
+  // A fresh gesture that arrives mid-glide or while a scene is held isn't thrown away: it is
+  // kept and run as soon as the scene may move, so the page never seems to ignore a scroll
+  let queued = 0
+  let queueTimer = 0
+
   const stopGlide = () => {
     if (!gliding) return
     gliding = false
+    scroll.gliding = false
     cancelAnimationFrame(raf)
   }
 
@@ -71,25 +77,41 @@ export function startSnap(runwayMax: () => number) {
     stopGlide()
     clearTimeout(timer)
     const max = runwayMax()
-    const from = window.scrollY
-    const to = Math.round(Math.min(1, Math.max(0, p)) * max)
-    const dist = to - from
-    if (Math.abs(dist) < 2) return
-    const ms = reduced ? 250 : Math.min(1500, Math.max(650, 380 + Math.abs(dist) * 0.45))
+    if (max <= 0) return
+    // Glide in progress units, from where the scene is drawn now (which can still be easing in
+    // after a scrollbar drag), so the scene and the page arrive at the stop together
+    const target = Math.min(1, Math.max(0, p))
+    const from = window.scrollY <= max + 1 ? scroll.value : window.scrollY / max
+    const dist = target - from
+    if (Math.abs(dist * max) < 2) {
+      scroll.target = target
+      return
+    }
+    const px = Math.abs(dist * max)
+    const ms = reduced ? 250 : Math.min(1300, Math.max(600, 360 + px * 0.4))
     const start = performance.now()
     gliding = true
+    scroll.gliding = true
     const step = (now: number) => {
       if (!gliding) return
       const u = Math.min(1, (now - start) / ms)
-      window.scrollTo(0, from + dist * easeInOutCubic(u))
+      const at = from + dist * easeInOutCubic(u)
+      scroll.target = at
+      window.scrollTo(0, Math.round(at * max))
       if (u < 1) raf = requestAnimationFrame(step)
       else {
         gliding = false
+        scroll.gliding = false
+        scroll.target = target
         lastY = window.scrollY
         lockUntil = performance.now() + DWELL_MS
         if (!reduced) {
           landing.at = performance.now()
           landing.dir = Math.sign(dist)
+        }
+        if (queued) {
+          clearTimeout(queueTimer)
+          queueTimer = window.setTimeout(runQueued, DWELL_MS)
         }
       }
     }
@@ -126,11 +148,24 @@ export function startSnap(runwayMax: () => number) {
   }
   /** Glide one page in `dir`, unless a glide is under way or the scene has only just landed. */
   const page = (d: number) => {
-    if (gliding || performance.now() < lockUntil) return
-    const to = nextPage(window.scrollY / runwayMax(), d)
+    const wait = lockUntil - performance.now()
+    if (gliding || wait > 0) {
+      queued = Math.sign(d)
+      clearTimeout(queueTimer)
+      if (!gliding) queueTimer = window.setTimeout(runQueued, wait)
+      return
+    }
+    queued = 0
+    // Page from the stop being glided to or held, not a rounded scroll position
+    const to = nextPage(scroll.target, d)
     if (to === null) return
     dir = Math.sign(d)
     glideTo(to)
+  }
+  function runQueued() {
+    const d = queued
+    queued = 0
+    if (d && !touching) page(d)
   }
 
   const onWheel = (e: WheelEvent) => {
@@ -166,7 +201,10 @@ export function startSnap(runwayMax: () => number) {
           : 0
     if (d === 0) {
       // Home, End and the rest scroll as normal; hand control back if a glide is under way
-      if (e.key === "Home" || e.key === "End") stopGlide()
+      if (e.key === "Home" || e.key === "End") {
+        queued = 0
+        stopGlide()
+      }
       return
     }
     if (!pages(d, e.target)) return
@@ -176,7 +214,9 @@ export function startSnap(runwayMax: () => number) {
 
   // Dragging the scrollbar during a glide is the visitor taking over
   const takeOver = (e: PointerEvent) => {
-    if (e.pointerType === "mouse") stopGlide()
+    if (e.pointerType !== "mouse") return
+    queued = 0
+    stopGlide()
   }
   const onTouchStart = (e: TouchEvent) => {
     touching = true
@@ -222,6 +262,7 @@ export function startSnap(runwayMax: () => number) {
     stopGlide()
     clearTimeout(timer)
     clearTimeout(wheelTimer)
+    clearTimeout(queueTimer)
     window.removeEventListener("scroll", onScroll)
     window.removeEventListener("wheel", onWheel)
     window.removeEventListener("keydown", onKey)
