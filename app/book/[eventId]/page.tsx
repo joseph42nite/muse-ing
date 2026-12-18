@@ -3,12 +3,12 @@
 import Link from "next/link"
 import { use, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowLeft, ArrowRight, ArrowUpRight, Lock, MapPin, Minus, Plus } from "lucide-react"
+import { ArrowLeft, ArrowRight, Lock, MapPin, Minus, Plus } from "lucide-react"
 import { Button, buttonClass } from "@/components/button"
 import { gatewayFeeFor } from "@/lib/ticket-fee"
 import { gigHeadline } from "@/lib/gig-headline"
 import { suggestEmail } from "@/lib/email-typo"
-import { PhotoCarousel, YouTubeCarousel } from "@/components/media-carousel"
+import GigMedia from "@/components/gig-media"
 
 interface TicketType {
   id: string
@@ -37,7 +37,7 @@ interface EventSummary {
   location_name: string | null
   artist_name: string | null
   /** The artist's past shows on YouTube (null when the artist has no public page). */
-  artist_media: { slug: string | null; videos: { id: string; url: string }[] } | null
+  artist_media: { slug: string | null; videos: { id: string; url: string }[]; reels: string[] } | null
   venue_media: { photos: string[]; videos: { id: string; url: string }[] }
 }
 
@@ -493,45 +493,8 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
       </div>
 
       {/* Under the form: what sells the night. The artist's past shows, then the venue. */}
-      <div className="relative z-10 space-y-14 px-5 pb-24 sm:px-8">
-        {event.artist_media && event.artist_media.videos.length > 0 && (
-          <section aria-labelledby="past-shows">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="micro text-[#F4EFE6]/55">Watch before you book</p>
-                <h2 id="past-shows" className="title-x mt-2 text-[28px] sm:text-[36px]">
-                  {event.artist_name} live
-                </h2>
-              </div>
-              {event.artist_media.slug && (
-                <Link href={`/artists/${event.artist_media.slug}`} className="pill-dark micro shrink-0">
-                  Artist page <ArrowUpRight className="h-3 w-3" />
-                </Link>
-              )}
-            </div>
-            <div className="mt-6">
-              <YouTubeCarousel videos={event.artist_media.videos} label={`${event.artist_name} past shows`} />
-            </div>
-          </section>
-        )}
-        {(event.venue_media.photos.length > 0 || event.venue_media.videos.length > 0) && (
-          <section aria-labelledby="the-venue">
-            <p className="micro text-[#F4EFE6]/55">The venue</p>
-            <h2 id="the-venue" className="title-x mt-2 text-[28px] sm:text-[36px]">
-              {venue}
-            </h2>
-            {event.venue_media.photos.length > 0 && (
-              <div className="mt-6">
-                <PhotoCarousel photos={event.venue_media.photos} label={`${venue} photo`} />
-              </div>
-            )}
-            {event.venue_media.videos.length > 0 && (
-              <div className="mt-6">
-                <YouTubeCarousel videos={event.venue_media.videos} label={`${venue} videos`} />
-              </div>
-            )}
-          </section>
-        )}
+      <div className="relative z-10 px-5 pb-24 sm:px-8">
+        <GigMedia artistName={event.artist_name} venueName={venue} artist={event.artist_media} venue={event.venue_media} />
       </div>
     </Shell>
   )

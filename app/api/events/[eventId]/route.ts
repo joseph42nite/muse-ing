@@ -5,13 +5,7 @@ import { get } from "@/lib/server/db"
 import { deleteEvent } from "@/lib/server/admin"
 import { requireRole, forbidden } from "@/lib/server/auth"
 import { gatewayFeePercent, ticketTypesWithAvailability } from "@/lib/server/tickets"
-import { photoList, urlList, youtubeId } from "@/lib/server/artists"
-
-const youtube = (list: string | null) =>
-  urlList(list)
-    .map((url) => ({ url, id: youtubeId(url) }))
-    .filter((v): v is { url: string; id: string } => !!v.id)
-    .slice(0, 12)
+import { gigMedia } from "@/lib/server/gig-media"
 
 // Public, read-only event summary used by the clean booking page: the gig, its ticket types, Cashfree's fee,
 // and what sells it under the form (the artist's past shows on YouTube, the venue's photos and videos).
@@ -19,16 +13,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
   const { eventId } = await params
   const e = get<any>(
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.ticket_types, e.location_name, e.poster_url,
-            v.name AS venue_name, v.address AS venue_address, v.map_link AS venue_map,
-            v.portfolio_photos AS venue_photos, v.portfolio_videos AS venue_videos,
-            a.name AS artist_name, a.slug AS artist_slug, COALESCE(a.site_listed, 1) AS artist_listed,
-            a.portfolio_videos AS artist_videos
+            v.name AS venue_name, v.address AS venue_address, v.map_link AS venue_map, a.name AS artist_name
        FROM events e LEFT JOIN users v ON v.id = e.venue_id LEFT JOIN users a ON a.id = e.artist_id
       WHERE e.id = ?`,
     eventId,
   )
   if (!e) return NextResponse.json({ error: "Event not found." }, { status: 404 })
-  const listed = !!e.artist_name && e.artist_listed !== 0
+  const media = gigMedia(e.id)
   return NextResponse.json({
     id: e.id,
     title: e.title,
@@ -45,8 +36,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
     gateway_fee_percent: gatewayFeePercent(),
     // The cancellation rules this booking would be sold under, shown before paying.
     cancel_policy_text: policyText(cancelPolicy()),
-    artist_media: listed ? { slug: e.artist_slug, videos: youtube(e.artist_videos) } : null,
-    venue_media: { photos: photoList(e.venue_photos).slice(0, 12), videos: youtube(e.venue_videos) },
+    // The artist's YouTube videos and Instagram reels, and the venue's photos and videos (lib/server/gig-media.ts)
+    artist_media: media.artist,
+    venue_media: media.venue,
   })
 }
 

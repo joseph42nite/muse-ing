@@ -7,6 +7,7 @@ import Footer from "@/components/monkey/footer"
 import SiteHeader from "@/components/site-header"
 import BookingForm from "@/app/booking/booking-form"
 import { artistBySlug, instagramUser } from "@/lib/server/artists"
+import InstagramReel from "@/components/instagram-reel"
 import { buttonClass } from "@/components/button"
 import { META_PIXEL_ID } from "@/lib/meta-pixel-id"
 
@@ -105,8 +106,16 @@ export default async function ArtistPage({ params }: Props) {
             <h1 className="title-x mt-6 text-[clamp(40px,9vw,84px)] leading-[0.9] [overflow-wrap:anywhere]">{a.name}</h1>
             {/* Up here, above the form, so phones see it before scrolling past the form */}
             {ig && (
-              <a href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer" className="pill-dark micro mt-6">
-                <Instagram className="h-3 w-3" /> Follow @{ig}
+              <a
+                href={`https://instagram.com/${ig}`}
+                target="_blank"
+                rel="noreferrer"
+                className="pill-dark micro mt-6 h-10 max-w-full whitespace-nowrap px-4"
+              >
+                <Instagram className="h-3.5 w-3.5 shrink-0" />
+                <span className="shrink-0">Follow</span>
+                {/* Handles are lower case on Instagram, and a long one in the wide capitals wrapped out of the pill on phones */}
+                <span className="min-w-0 truncate text-[13px] font-semibold normal-case tracking-[0.01em] [font-stretch:100%] [font-variation-settings:'wdth'_100]">@{ig}</span>
               </a>
             )}
           </section>
@@ -172,20 +181,10 @@ export default async function ArtistPage({ params }: Props) {
                 </div>
               )}
               {instagram.length > 0 && (
-                <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-6 grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {instagram.map((v) => (
                     // Instagram's own embed player: the reel plays here, with a link back to the post.
-                    <div key={v.url} className="overflow-hidden rounded-[20px] border border-white/10 bg-white">
-                      <iframe
-                        src={`https://www.instagram.com/${v.instagram}/embed/`}
-                        title={`${a.name} on Instagram`}
-                        loading="lazy"
-                        allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
-                        allowFullScreen
-                        scrolling="no"
-                        className="block h-[620px] w-full"
-                      />
-                    </div>
+                    <InstagramReel key={v.url} path={v.instagram!} title={`${a.name} on Instagram`} />
                   ))}
                 </div>
               )}

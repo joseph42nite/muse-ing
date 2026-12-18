@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Play } from "lucide-react"
+import InstagramReel from "./instagram-reel"
 
 /** A row that scrolls sideways (swipe on a phone, arrows on a computer), one card snapped at a time. */
 function Rail({ label, children, count }: { label: string; children: React.ReactNode; count: number }) {
@@ -89,6 +90,19 @@ export function PhotoCarousel({ photos, label }: { photos: string[]; label: stri
       {photos.map((src, i) => (
         <div key={src} role="listitem" className="relative aspect-[4/3] w-[82%] shrink-0 snap-start overflow-hidden rounded-[18px] border border-white/10 bg-black sm:w-[360px]">
           <img src={src} alt={`${label} ${i + 1}`} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+        </div>
+      ))}
+    </Rail>
+  )
+}
+
+/** Instagram reels side by side, each Instagram's own player at its own height (cards line up at the top). */
+export function ReelCarousel({ reels, label }: { reels: string[]; label: string }) {
+  return (
+    <Rail label={label} count={reels.length}>
+      {reels.map((path, i) => (
+        <div key={path} role="listitem" className="w-[82%] shrink-0 snap-start self-start sm:w-[340px]">
+          <InstagramReel path={path} title={`${label}, reel ${i + 1}`} />
         </div>
       ))}
     </Rail>

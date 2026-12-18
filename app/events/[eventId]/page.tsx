@@ -8,6 +8,8 @@ import Footer from "@/components/monkey/footer"
 import { buttonClass } from "@/components/button"
 import { gigHeadline } from "@/lib/gig-headline"
 import { gigShareMetadata } from "@/lib/server/gig-share"
+import { gigMedia } from "@/lib/server/gig-media"
+import GigMedia from "@/components/gig-media"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -89,6 +91,8 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
   const status = ev.cancelled ? "Cancelled" : past ? "Played" : null
   // Through our own route, so each tap is counted before it opens the map.
   const directionsHref = directionsUrl(ev.id) ? `/events/${encodeURIComponent(ev.id)}/directions` : null
+  // The artist's videos and reels, then the venue's photos, under the details
+  const media = gigMedia(ev.id)
 
   // The artist's name is the headline (else the title, without a "Live at <venue>" the line below says);
   // the gig's own title shows above it only when it says more.
@@ -330,6 +334,10 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
               <p className="mt-6 max-w-2xl text-[15px] leading-relaxed text-[#F4EFE6]/75 sm:text-[16px]">{ev.artist_bio}</p>
             </section>
           )}
+
+          <div className="px-5 pt-16 empty:hidden sm:px-8 sm:pt-24">
+            <GigMedia artistName={ev.artist_name} venueName={venue.split(",")[0].trim()} artist={media.artist} venue={media.venue} />
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 px-5 pb-20 pt-16 sm:px-8 sm:pb-24 sm:pt-24">
             <Link href="/events" className="micro inline-flex items-center gap-1.5 text-[#F4EFE6]/70 transition hover:text-white">
