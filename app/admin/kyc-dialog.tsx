@@ -152,7 +152,7 @@ export function KycDialog({ artistId, onClose, onChanged }: { artistId: string |
             <i />
           </div>
           <DialogTitle className="title-x mt-3 text-[24px] sm:text-[28px]">{d ? d.name : "Verification"}</DialogTitle>
-          <DialogDescription className="fine text-[12.5px]!">
+          <DialogDescription className="fine text-[14px]!">
             {d
               ? `${KYC_LABEL[d.status]}${d.submitted_at ? ` · sent ${dateTime(d.submitted_at)}` : ""}. Check the PAN and bank name match before approving.`
               : "Loading…"}
@@ -160,16 +160,16 @@ export function KycDialog({ artistId, onClose, onChanged }: { artistId: string |
         </DialogHeader>
         {d && (
           <div className="mt-2 space-y-5">
-            <dl className="divide-y divide-white/[0.07] text-[13px]">
+            <dl className="divide-y divide-white/[0.07] text-[15px]">
               {rows.map(([k, v]) => (
                 <div key={k} className="grid grid-cols-[120px_1fr] gap-3 py-2">
-                  <dt className="micro pt-0.5 text-[#F4EFE6]/50">{k}</dt>
+                  <dt className="micro pt-0.5 text-[#F4EFE6]/78">{k}</dt>
                   <dd className="min-w-0 break-words">{v || "—"}</dd>
                 </div>
               ))}
             </dl>
             {nameMismatch && (
-              <p className="rounded-xl border border-[#ffc46b]/30 bg-[#ffc46b]/10 p-2.5 text-xs text-[#ffc46b]">
+              <p className="rounded-xl border border-[#ffc46b]/30 bg-[#ffc46b]/10 p-2.5 text-[14px] text-[#ffc46b]">
                 The bank account name ({d.payee_name}) doesn&apos;t match the legal name. Cashfree&apos;s account check may fail.
               </p>
             )}
@@ -183,28 +183,28 @@ export function KycDialog({ artistId, onClose, onChanged }: { artistId: string |
                     (cf.tone === "bad" ? "border-[#ff7a7a]/50 bg-[#D92323]/10" : cf.tone === "ok" ? "border-[#F4EFE6]/40 bg-[#F4EFE6]/[0.06]" : "border-white/10")
                   }
                 >
-                  <p className="micro text-[#F4EFE6]/60">Cashfree registration</p>
+                  <p className="micro text-[#F4EFE6]/85">Cashfree registration</p>
                   <p className="mt-1.5 flex items-center gap-2 text-[15px] font-semibold">
                     {cf.tone === "wait" && <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#F4EFE6]" />}
                     {cf.label}
                   </p>
                   {d.cashfree_vendor_note && <p className="mt-1.5 text-[14px] text-[#ffb3b3]">Cashfree says: {d.cashfree_vendor_note}</p>}
                   {cf.tone === "bad" && d.cashfree_vendor_status && !d.cashfree_vendor_status.startsWith("ERROR") && (
-                    <p className="mt-1.5 text-[13px] text-[#F4EFE6]/75">
+                    <p className="mt-1.5 text-[15px] text-[#F4EFE6]/75">
                       Send it back so the artist can correct their details, then approve again. Their corrected details go to Cashfree
                       automatically.
                     </p>
                   )}
                   {!d.cashfree_configured && (
-                    <p className="mt-1.5 text-[13px] text-[#F4EFE6]/75">This server has no Cashfree keys, so nothing can be registered from here.</p>
+                    <p className="mt-1.5 text-[15px] text-[#F4EFE6]/75">This server has no Cashfree keys, so nothing can be registered from here.</p>
                   )}
                   {d.cashfree_configured && d.status !== "approved" && cf.tone === "none" && (
-                    <p className="mt-1.5 text-[13px] text-[#F4EFE6]/75">Approving sends the bank account and PAN to Cashfree for you.</p>
+                    <p className="mt-1.5 text-[15px] text-[#F4EFE6]/75">Approving sends the bank account and PAN to Cashfree for you.</p>
                   )}
-                  {cf.tone === "wait" && <p className="mt-1.5 text-[13px] text-[#F4EFE6]/75">This usually takes a few minutes. It updates here by itself.</p>}
-                  {cfMessage && <p className="mt-1.5 text-[13px] text-[#F4EFE6]/85">{cfMessage}</p>}
+                  {cf.tone === "wait" && <p className="mt-1.5 text-[15px] text-[#F4EFE6]/75">This usually takes a few minutes. It updates here by itself.</p>}
+                  {cfMessage && <p className="mt-1.5 text-[15px] text-[#F4EFE6]/85">{cfMessage}</p>}
                   {(d.cashfree_vendor_id || d.cashfree_vendor_checked_at) && (
-                    <p className="mt-2 text-[12px] text-[#F4EFE6]/50">
+                    <p className="mt-2 text-[14px] text-[#F4EFE6]/78">
                       {d.cashfree_vendor_id}
                       {d.cashfree_vendor_checked_at ? ` · checked ${dateTime(d.cashfree_vendor_checked_at)}` : ""}
                     </p>
@@ -226,7 +226,7 @@ export function KycDialog({ artistId, onClose, onChanged }: { artistId: string |
                 </section>
               )
             })()}
-            {d.status === "rejected" && d.note && <p className="text-[12px] text-[#F4EFE6]/60">Last note: {d.note}</p>}
+            {d.status === "rejected" && d.note && <p className="text-[14px] text-[#F4EFE6]/85">Last note: {d.note}</p>}
             {rejecting && (
               <Field label="What should the artist fix?">
                 <textarea className="admin-field min-h-[70px] resize-y" value={note} onChange={(e) => setNote(e.target.value)} />

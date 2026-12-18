@@ -68,7 +68,8 @@ export default async function ArtistPage({ params }: Props) {
 
   return (
     <>
-      <main className="relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6] selection:bg-[#F4EFE6] selection:text-[#070709]">
+      {/* artist-clear: the portals' larger, brighter reading size, in the full Figtree */}
+      <main className="artist-clear relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6] selection:bg-[#F4EFE6] selection:text-[#070709]">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-[80vh] bg-[radial-gradient(90%_70%_at_50%_0%,rgba(90,9,16,0.6)_0%,rgba(26,5,7,0.3)_45%,transparent_100%)]"
@@ -93,9 +94,9 @@ export default async function ArtistPage({ params }: Props) {
                 )}
               </div>
               <div className="min-w-0 space-y-2">
-                <p className="micro text-[#F4EFE6]/60">{a.category || "Live music"}</p>
+                <p className="micro text-[#F4EFE6]/82">{a.category || "Live music"}</p>
                 {a.city && (
-                  <p className="micro flex items-center gap-1.5 text-[#F4EFE6]/45">
+                  <p className="micro flex items-center gap-1.5 text-[#F4EFE6]/75">
                     <MapPin className="h-3 w-3" /> {a.city}
                   </p>
                 )}
@@ -118,18 +119,18 @@ export default async function ArtistPage({ params }: Props) {
           </section>
 
           <section className="lg:col-start-1 lg:row-start-2">
-            {a.bio && <p className="max-w-lg whitespace-pre-line lg:mt-8 text-[15px] leading-relaxed text-[#F4EFE6]/75">{a.bio}</p>}
+            {a.bio && <p className="max-w-lg whitespace-pre-line lg:mt-8 text-[17px] leading-relaxed text-[#F4EFE6]/90">{a.bio}</p>}
             {numbers.length > 0 && (
               <dl className="mt-7 flex flex-wrap gap-x-9 gap-y-5" aria-label="Track record">
                 {numbers.map((n) => (
                   <div key={n.label}>
                     <dd className="title-x text-[30px] sm:text-[36px]">{n.value}</dd>
-                    <dt className="micro mt-2 text-[#F4EFE6]/60">{n.label}</dt>
+                    <dt className="micro mt-2 text-[#F4EFE6]/82">{n.label}</dt>
                   </div>
                 ))}
               </dl>
             )}
-            <p className="mt-8 max-w-md first:mt-0 lg:first:mt-8 text-sm text-[#F4EFE6]/55">
+            <p className="mt-8 max-w-md first:mt-0 lg:first:mt-8 text-[16px] text-[#F4EFE6]/82">
               Available for private parties, weddings, corporate evenings and venue residencies. Send the form and
               we&rsquo;ll confirm availability and a quote within one working day.
             </p>
@@ -143,8 +144,8 @@ export default async function ArtistPage({ params }: Props) {
               <dl className="grid gap-px overflow-hidden rounded-[20px] border border-white/10 bg-white/10 sm:grid-cols-3">
                 {facts.map((f) => (
                   <div key={f.label} className="bg-[#0b0a0e] p-6">
-                    <dt className="micro text-[#F4EFE6]/45">{f.label}</dt>
-                    <dd className="mt-3 text-[15px] leading-snug">{f.value}</dd>
+                    <dt className="micro text-[#F4EFE6]/75">{f.label}</dt>
+                    <dd className="mt-3 text-[17px] leading-snug">{f.value}</dd>
                   </div>
                 ))}
               </dl>
@@ -220,13 +221,13 @@ export default async function ArtistPage({ params }: Props) {
           {a.songs.length > 0 && (
             <section aria-labelledby="songs">
               <h2 id="songs" className="title-x text-3xl sm:text-4xl">Songs they play</h2>
-              <p className="mt-3 text-sm text-[#F4EFE6]/55">From their setlists and what rooms have asked them for. Requests welcome.</p>
+              <p className="mt-3 text-[16px] text-[#F4EFE6]/82">From their setlists and what rooms have asked them for. Requests welcome.</p>
               <ul className="mt-8 flex flex-wrap gap-2">
                 {a.songs.map((s) => (
-                  <li key={s.title} className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-sm">
-                    <Music className="mr-2 inline h-3.5 w-3.5 text-[#F4EFE6]/45" />
+                  <li key={s.title} className="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-[16px]">
+                    <Music className="mr-2 inline h-3.5 w-3.5 text-[#F4EFE6]/75" />
                     {s.title}
-                    {s.artist && <span className="text-[#F4EFE6]/45"> · {s.artist}</span>}
+                    {s.artist && <span className="text-[#F4EFE6]/75"> · {s.artist}</span>}
                   </li>
                 ))}
               </ul>
@@ -241,9 +242,9 @@ export default async function ArtistPage({ params }: Props) {
                   <li key={g.id}>
                     <Link href={`/events/${g.id}`} className="flex items-center justify-between gap-4 py-5 transition hover:text-white">
                       <div className="min-w-0">
-                        <p className="micro text-[#F4EFE6]/55">{gigDate(g.date)}</p>
-                        <p className="mt-1 truncate text-[15px]">{g.title}</p>
-                        {g.location_name && <p className="truncate text-xs text-[#F4EFE6]/50">{g.location_name}</p>}
+                        <p className="micro text-[#F4EFE6]/82">{gigDate(g.date)}</p>
+                        <p className="mt-1 truncate text-[17px]">{g.title}</p>
+                        {g.location_name && <p className="truncate text-[14px] text-[#F4EFE6]/75">{g.location_name}</p>}
                       </div>
                       <span className="pill-dark micro shrink-0">
                         {g.ticket_price > 0 ? `₹${g.ticket_price}` : "Free"} <ArrowUpRight className="h-3 w-3" />
@@ -256,10 +257,10 @@ export default async function ArtistPage({ params }: Props) {
           )}
 
           <section className="rounded-[28px] border border-white/10 bg-[radial-gradient(120%_120%_at_50%_0%,rgba(90,9,16,0.5)_0%,transparent_70%)] p-8 text-center sm:p-12">
-            <Mic2 className="mx-auto h-6 w-6 text-[#F4EFE6]/60" />
+            <Mic2 className="mx-auto h-6 w-6 text-[#F4EFE6]/82" />
             <p className="title-x mt-4 text-3xl sm:text-4xl">Want {a.name} at your event?</p>
             <a href="#book" className={buttonClass({}, "mt-7")}>Check availability</a>
-            <p className="mt-6 text-xs text-[#F4EFE6]/45">
+            <p className="mt-6 text-[14px] text-[#F4EFE6]/75">
               <Link href="/artists" className="underline underline-offset-4 hover:text-white">See all our artists</Link>
             </p>
           </section>

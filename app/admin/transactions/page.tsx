@@ -27,14 +27,14 @@ const KIND_COLORS: Record<TxRow["kind"], string> = {
 }
 
 const columns: Column<TxRow>[] = [
-  { header: "Date", cell: (t) => <span className="text-sm text-muted-foreground">{dateTime(t.created_at)}</span> },
+  { header: "Date", cell: (t) => <span className="text-[15px] text-muted-foreground">{dateTime(t.created_at)}</span> },
   { header: "Type", cell: (t) => <Badge className={KIND_COLORS[t.kind]}>{t.kind}</Badge> },
   {
     header: "Payer",
     cell: (t) => (
       <div>
         <div className="font-medium">{t.payer_name}</div>
-        <div className="text-xs text-muted-foreground">{t.payer_email ?? t.payer_phone ?? ""}</div>
+        <div className="text-[14px] text-muted-foreground">{t.payer_email ?? t.payer_phone ?? ""}</div>
       </div>
     ),
   },
@@ -43,8 +43,8 @@ const columns: Column<TxRow>[] = [
     cell: (t) => (
       <div>
         <div>{t.event_title ?? "—"}</div>
-        {t.num_people ? <div className="text-xs text-muted-foreground">{t.num_people} tickets</div> : null}
-        {t.note ? <div className="text-xs text-muted-foreground">{t.note}</div> : null}
+        {t.num_people ? <div className="text-[14px] text-muted-foreground">{t.num_people} tickets</div> : null}
+        {t.note ? <div className="text-[14px] text-muted-foreground">{t.note}</div> : null}
       </div>
     ),
   },
@@ -53,7 +53,7 @@ const columns: Column<TxRow>[] = [
   {
     header: "Reference",
     cell: (t) => (
-      <div className="text-xs">
+      <div className="text-[14px]">
         <div className="font-mono">{t.reference ?? "—"}</div>
         <div className="text-muted-foreground">{t.provider}</div>
       </div>

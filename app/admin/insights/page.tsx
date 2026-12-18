@@ -31,9 +31,9 @@ const PAGE_NAMES: Record<string, string> = { "/": "Landing page", "/events": "Al
 function Card({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="admin-panel p-4">
-      <p className="micro text-[#F4EFE6]/55">{label}</p>
+      <p className="micro text-[#F4EFE6]/78">{label}</p>
       <p className="title-x mt-3 text-[24px]">{value}</p>
-      {note && <p className="mt-1.5 text-[11.5px] text-[#F4EFE6]/55">{note}</p>}
+      {note && <p className="mt-1.5 text-[14px] text-[#F4EFE6]/78">{note}</p>}
     </div>
   )
 }
@@ -41,7 +41,7 @@ function Card({ label, value, note }: { label: string; value: string; note?: str
 export default function AdminInsights() {
   const { data, error, loading } = useAdminData<Insights>("/api/admin/insights")
   if (error) return <p className="text-[#ff7a7a]">Couldn&apos;t load insights: {error}</p>
-  if (loading && !data) return <p className="micro text-[#F4EFE6]/50">Loading…</p>
+  if (loading && !data) return <p className="micro text-[#F4EFE6]/78">Loading…</p>
   if (!data) return null
 
   const { last30: m, allTime: all, artists, venues } = data.engagement
@@ -55,7 +55,7 @@ export default function AdminInsights() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="micro text-[#F4EFE6]">Engagement · last 30 days</h2>
-          <p className="text-[11.5px] text-[#F4EFE6]/55">
+          <p className="text-[14px] text-[#F4EFE6]/78">
             All time: {all.interactions.toLocaleString("en-IN")} interactions over {all.gigs} gigs
           </p>
         </div>
@@ -76,7 +76,7 @@ export default function AdminInsights() {
         <div className="admin-panel p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h3 className="micro text-[#F4EFE6]">By artist · all time</h3>
-            <Link href="/admin/artists" className="micro text-[#F4EFE6]/55 hover:text-white">
+            <Link href="/admin/artists" className="micro text-[#F4EFE6]/78 hover:text-white">
               All artists
             </Link>
           </div>
@@ -85,13 +85,13 @@ export default function AdminInsights() {
         <div className="admin-panel p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h3 className="micro text-[#F4EFE6]">By venue · all time</h3>
-            <Link href="/admin/venues" className="micro text-[#F4EFE6]/55 hover:text-white">
+            <Link href="/admin/venues" className="micro text-[#F4EFE6]/78 hover:text-white">
               All venues
             </Link>
           </div>
           <EngagementTable rows={venues} first="Venue" tips empty="No gigs at a venue with a portal yet." />
         </div>
-        <p className="text-[11.5px] text-[#F4EFE6]/50">{ENGAGEMENT_KEY}</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">{ENGAGEMENT_KEY}</p>
       </section>
 
       <section className="space-y-4">
@@ -111,7 +111,7 @@ export default function AdminInsights() {
           <div className="admin-panel p-5 sm:p-6">
             <h3 className="micro text-[#F4EFE6]">Each day</h3>
             <p className="fine mt-1">
-              <span className="text-[#F4EFE6]">━</span> visitors · <span className="text-[#F4EFE6]/45">━</span> page views
+              <span className="text-[#F4EFE6]">━</span> visitors · <span className="text-[#F4EFE6]/78">━</span> page views
             </p>
             <div className="mt-5 h-[260px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -130,14 +130,14 @@ export default function AdminInsights() {
           <div className="admin-panel p-5 sm:p-6">
             <h3 className="micro text-[#F4EFE6]">Most visited pages</h3>
             {!t.pages.length ? (
-              <p className="fine mt-3 text-[13px]!">No visits counted yet. Counting starts once this version is live.</p>
+              <p className="fine mt-3 text-[15px]!">No visits counted yet. Counting starts once this version is live.</p>
             ) : (
               <ul className="mt-3 divide-y divide-white/[0.07]">
                 {t.pages.map((p) => (
-                  <li key={p.path} className="flex items-baseline gap-3 py-2.5 text-[13px]">
+                  <li key={p.path} className="flex items-baseline gap-3 py-2.5 text-[15px]">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{p.name ?? PAGE_NAMES[p.path] ?? p.path}</span>
-                      <span className="block truncate text-[11.5px] text-[#F4EFE6]/50">{p.path}</span>
+                      <span className="block truncate text-[14px] text-[#F4EFE6]/78">{p.path}</span>
                     </span>
                     <span className="tabular-nums">{p.views.toLocaleString("en-IN")}</span>
                   </li>
@@ -146,7 +146,7 @@ export default function AdminInsights() {
             )}
           </div>
         </div>
-        <p className="text-[11.5px] text-[#F4EFE6]/50">
+        <p className="text-[14px] text-[#F4EFE6]/78">
           Counts only: a visitor is a browser&apos;s first page of the day. No names, IP addresses or cookies are stored, and the portals aren&apos;t counted.
         </p>
       </section>

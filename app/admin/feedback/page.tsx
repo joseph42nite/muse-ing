@@ -53,17 +53,17 @@ export default function FeedbackPage() {
   }
 
   const columns: Column<FeedbackRow>[] = [
-    { header: "Received", cell: (f) => <span className="whitespace-nowrap text-sm text-muted-foreground">{dateTime(f.created_at)}</span> },
+    { header: "Received", cell: (f) => <span className="whitespace-nowrap text-[15px] text-muted-foreground">{dateTime(f.created_at)}</span> },
     {
       header: "From",
       cell: (f) => (
         <div>
           <div className="font-medium">{f.name}</div>
-          <div className="micro mt-0.5 text-[9px]! text-[#F4EFE6]/55">{f.role}</div>
-          <a className="text-xs text-primary underline" href={`mailto:${f.email}`}>
+          <div className="micro mt-0.5 text-[9px]! text-[#F4EFE6]/78">{f.role}</div>
+          <a className="text-[14px] text-primary underline" href={`mailto:${f.email}`}>
             {f.email}
           </a>
-          {f.phone && <div className="text-xs text-muted-foreground">{f.phone}</div>}
+          {f.phone && <div className="text-[14px] text-muted-foreground">{f.phone}</div>}
         </div>
       ),
     },
@@ -85,8 +85,8 @@ export default function FeedbackPage() {
       header: "Message",
       cell: (f) => (
         <div className="min-w-64 max-w-lg">
-          <p className="whitespace-pre-wrap break-words text-sm">{f.message}</p>
-          {f.page && <p className="mt-1 text-xs text-muted-foreground">Sent from {f.page}</p>}
+          <p className="whitespace-pre-wrap break-words text-[15px]">{f.message}</p>
+          {f.page && <p className="mt-1 text-[14px] text-muted-foreground">Sent from {f.page}</p>}
         </div>
       ),
     },
@@ -124,7 +124,7 @@ export default function FeedbackPage() {
         subtitle="Sent by artists, venues and promoters from the bottom of their menu. Reply by email or phone, then mark it resolved."
       />
       {actionError && (
-        <p role="alert" className="text-sm text-[#ff7a7a]">
+        <p role="alert" className="text-[15px] text-[#ff7a7a]">
           Couldn&apos;t save: {actionError}
         </p>
       )}

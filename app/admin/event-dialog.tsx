@@ -161,11 +161,11 @@ export function EventDialog({
             onClick={() => setStep(i)}
             aria-current={i === step ? "step" : undefined}
             className={
-              "w-full border-t-2 pt-2 text-left text-[12px] transition-colors disabled:cursor-not-allowed " +
-              (i === step ? "border-[#F4EFE6] text-white" : i < step ? "border-white/40 text-[#F4EFE6]/70 hover:text-white" : "border-white/10 text-[#F4EFE6]/45 hover:text-white/80")
+              "w-full border-t-2 pt-2 text-left text-[14px] transition-colors disabled:cursor-not-allowed " +
+              (i === step ? "border-[#F4EFE6] text-white" : i < step ? "border-white/40 text-[#F4EFE6]/70 hover:text-white" : "border-white/10 text-[#F4EFE6]/78 hover:text-white/80")
             }
           >
-            <span className="tabular-nums text-[#F4EFE6]/45">{i + 1}</span> {s.label}
+            <span className="tabular-nums text-[#F4EFE6]/78">{i + 1}</span> {s.label}
           </button>
         </li>
       ))}
@@ -182,7 +182,7 @@ export function EventDialog({
   const del =
     event &&
     (confirmDelete ? (
-      <button type="button" onClick={() => setConfirmDelete(false)} className="micro text-[#F4EFE6]/60 hover:text-white">
+      <button type="button" onClick={() => setConfirmDelete(false)} className="micro text-[#F4EFE6]/85 hover:text-white">
         Keep it
       </button>
     ) : (
@@ -258,7 +258,7 @@ export function EventDialog({
           <Field label="Description">
             <textarea className="admin-field min-h-[120px] resize-y" value={f.description} onChange={set("description")} />
           </Field>
-          <label className="flex cursor-pointer items-center gap-3 text-[13px]">
+          <label className="flex cursor-pointer items-center gap-3 text-[15px]">
             <input
               type="checkbox"
               className="h-4 w-4 accent-[#F4EFE6]"
@@ -267,7 +267,7 @@ export function EventDialog({
             />
             <span>
               Show on website
-              <span className="block text-[11px] text-[#F4EFE6]/45">Lists it on the public gig list and search. Untick to keep it off.</span>
+              <span className="block text-[14px] text-[#F4EFE6]/78">Lists it on the public gig list and search. Untick to keep it off.</span>
             </span>
           </label>
         </>
@@ -278,7 +278,7 @@ export function EventDialog({
               <input type="number" min="0" step="1" className="admin-field" value={f.ticket_price} onChange={set("ticket_price")} />
             </Field>
           ) : (
-            <p className="text-[13px] text-[#F4EFE6]/70">
+            <p className="text-[15px] text-[#F4EFE6]/70">
               Ticket price: {lowestTypePrice(types) == null ? "set below" : `from ${inr(lowestTypePrice(types)!)}`}, the cheapest type.
             </p>
           )}
@@ -347,7 +347,7 @@ export function EventDialog({
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-4 border-t border-white/10 pt-5">
-      {title && <p className="micro text-[#F4EFE6]/55">{title}</p>}
+      {title && <p className="micro text-[#F4EFE6]/78">{title}</p>}
       {children}
     </div>
   )
@@ -405,8 +405,8 @@ function TicketTypes({ types, onChange, singlePrice }: { types: TypeRow[]; onCha
     <div className="space-y-3">
       {types.length > 0 && (
         <>
-          <p className="micro text-[#F4EFE6]/55">Ticket types</p>
-          <div className={`${cols} text-[11px] text-[#F4EFE6]/45`}>
+          <p className="micro text-[#F4EFE6]/78">Ticket types</p>
+          <div className={`${cols} text-[14px] text-[#F4EFE6]/78`}>
             <span>Name</span>
             <span>Price (₹)</span>
             <span>People</span>
@@ -422,14 +422,14 @@ function TicketTypes({ types, onChange, singlePrice }: { types: TypeRow[]; onCha
               <button
                 type="button"
                 onClick={() => onChange(types.filter((_, j) => j !== i))}
-                className="flex h-7 w-7 items-center justify-center text-[#F4EFE6]/50 hover:text-[#ff9a9a]"
+                className="flex h-7 w-7 items-center justify-center text-[#F4EFE6]/78 hover:text-[#ff9a9a]"
                 aria-label={`Remove ${t.name || "this ticket type"}`}
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           ))}
-          <p className="text-[11px] text-[#F4EFE6]/40">
+          <p className="text-[14px] text-[#F4EFE6]/70">
             People: how many one ticket lets in (2 for a couple). Leave “On sale” empty for no limit. Buyers pick how many of each, and
             Cashfree&apos;s processing fee is added on top at checkout (Settings). Remove them all to go back to one price.
           </p>
@@ -498,13 +498,13 @@ export function PaymentFields({
   return (
     <div className="space-y-4" data-testid="gig-payment">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="micro text-[#F4EFE6]/55">Artist payment</p>
+        <p className="micro text-[#F4EFE6]/78">Artist payment</p>
         {feeN > 0 && (
-          <p className="text-[13px] tabular-nums" data-testid="gig-balance">
-            <span className="text-[#F4EFE6]/60">Paid {inr(paidN)}</span>
+          <p className="text-[15px] tabular-nums" data-testid="gig-balance">
+            <span className="text-[#F4EFE6]/85">Paid {inr(paidN)}</span>
             {" · "}
             {status === "Cancelled" ? (
-              <span className="text-[#F4EFE6]/45">Cancelled</span>
+              <span className="text-[#F4EFE6]/78">Cancelled</span>
             ) : balance > 0 ? (
               <span className="text-[#ff7a7a]">{inr(balance)} due</span>
             ) : (
@@ -514,7 +514,7 @@ export function PaymentFields({
         )}
       </div>
       {openInvoice && (
-        <p className="rounded-xl border border-[#D92323]/40 bg-[#D92323]/10 px-3 py-2 text-[12px] text-[#F4EFE6]/85">
+        <p className="rounded-xl border border-[#D92323]/40 bg-[#D92323]/10 px-3 py-2 text-[14px] text-[#F4EFE6]/85">
           This gig has an open invoice. Pay the artist from Invoices, which records the bank reference and marks it paid.
         </p>
       )}
@@ -626,7 +626,7 @@ function PosterField({ value, onChange }: { value: string; onChange: (url: strin
             onChange={(e) => onChange(e.target.value)}
             placeholder={value.startsWith("/photos/") ? "Uploaded" : "…or paste a picture link"}
           />
-          {error && <p role="alert" className="text-[13px] text-[#ff9a8a]">{error}</p>}
+          {error && <p role="alert" className="text-[15px] text-[#ff9a8a]">{error}</p>}
         </div>
       </div>
       <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />

@@ -18,7 +18,7 @@ interface PromoterRow extends EditableAccount {
 
 const columns: Column<PromoterRow>[] = [
   { header: "Name", cell: (v) => <span className="font-medium">{v.name}</span> },
-  { header: "Code", cell: (v) => (v.promoter_code ? <code className="text-[12px]">{v.promoter_code}</code> : <Muted />) },
+  { header: "Code", cell: (v) => (v.promoter_code ? <code className="text-[14px]">{v.promoter_code}</code> : <Muted />) },
   { header: "Email", cell: (v) => v.email },
   { header: "Phone", cell: (v) => <Muted>{v.phone}</Muted> },
   { header: "Events", cell: (v) => v.events_created, className: "text-right" },

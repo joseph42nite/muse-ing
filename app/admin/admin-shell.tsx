@@ -82,6 +82,7 @@ export default function AdminShell({
         label="Muse-ing admin"
         nav={access === "enquiries" ? [{ href: "/admin/inquiries", label: "Enquiries", icon: Inbox }] : nav}
         user={user}
+        clear
       >
         {children}
       </PortalShell>

@@ -15,12 +15,12 @@ const STATUS_STYLES: Record<string, string> = {
   pending: "border-[#F4EFE6]/30 text-[#F4EFE6]/80",
   approved: "border-[#F4EFE6]/60 text-[#F4EFE6]",
   paid: "border-transparent bg-[#F4EFE6] text-[#14100a]",
-  refunded: "border-[#F4EFE6]/20 text-[#F4EFE6]/55",
-  cancelled: "border-[#F4EFE6]/15 text-[#F4EFE6]/45",
+  refunded: "border-[#F4EFE6]/20 text-[#F4EFE6]/78",
+  cancelled: "border-[#F4EFE6]/15 text-[#F4EFE6]/78",
   rejected: "border-[#D92323]/50 text-[#ff7a7a]",
   failed: "border-[#D92323]/50 text-[#ff7a7a]",
   open: "border-[#F4EFE6]/30 text-[#F4EFE6]/80",
-  resolved: "border-[#F4EFE6]/20 text-[#F4EFE6]/55",
+  resolved: "border-[#F4EFE6]/20 text-[#F4EFE6]/78",
 }
 
 export function StatusBadge({ status }: { status: string }) {
@@ -44,7 +44,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
           <i />
         </div>
         <h1 className="title-x mt-4 text-[30px] sm:text-[38px]">{title}</h1>
-        <p className="fine mt-3 max-w-xl text-[13px]!">{subtitle}</p>
+        <p className="fine mt-3 max-w-xl text-[15px]!">{subtitle}</p>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -52,7 +52,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 }
 
 export const Muted = ({ children }: { children?: React.ReactNode }) =>
-  children ? <>{children}</> : <span className="text-[#F4EFE6]/35">—</span>
+  children ? <>{children}</> : <span className="text-[#F4EFE6]/70">—</span>
 
 /** Glass panel table with loading, error and empty states. */
 export function AdminTable<T extends { id: string }>({
@@ -75,9 +75,9 @@ export function AdminTable<T extends { id: string }>({
   onRowClick?: (row: T) => void
 }) {
   let body: React.ReactNode
-  if (error) body = <p className="text-sm text-[#ff7a7a]">Couldn&apos;t load: {error}</p>
-  else if (loading && !rows) body = <p className="micro text-[#F4EFE6]/50">Loading…</p>
-  else if (!rows?.length) body = <p className="fine text-[13px]!">{empty}</p>
+  if (error) body = <p className="text-[15px] text-[#ff7a7a]">Couldn&apos;t load: {error}</p>
+  else if (loading && !rows) body = <p className="micro text-[#F4EFE6]/78">Loading…</p>
+  else if (!rows?.length) body = <p className="fine text-[15px]!">{empty}</p>
   else
     body = (
       <div className="-mx-2 overflow-x-auto">
@@ -99,7 +99,7 @@ export function AdminTable<T extends { id: string }>({
                 className={cn("border-white/[0.07] hover:bg-white/[0.04]", onRowClick && "cursor-pointer")}
               >
                 {columns.map((c) => (
-                  <TableCell key={c.header} className={cn("text-[13px] text-[#F4EFE6]", c.className)}>
+                  <TableCell key={c.header} className={cn("text-[15px] text-[#F4EFE6]", c.className)}>
                     {c.cell(row)}
                   </TableCell>
                 ))}
@@ -114,7 +114,7 @@ export function AdminTable<T extends { id: string }>({
     <section className="admin-panel p-5 sm:p-6">
       <div className="mb-4 flex items-baseline justify-between gap-4">
         <h2 className="micro text-[#F4EFE6]">{title}</h2>
-        {description && <p className="micro text-[#F4EFE6]/45">{description}</p>}
+        {description && <p className="micro text-[#F4EFE6]/78">{description}</p>}
       </div>
       {body}
     </section>

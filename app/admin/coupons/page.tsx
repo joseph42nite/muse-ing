@@ -64,7 +64,7 @@ export default function CouponsPage() {
       cell: (c) => (
         <div>
           <p className="font-mono text-[14px] tracking-wider">{c.code}</p>
-          {!c.active && <p className="text-[11px] text-[#F4EFE6]/45">Switched off</p>}
+          {!c.active && <p className="text-[14px] text-[#F4EFE6]/78">Switched off</p>}
         </div>
       ),
     },
@@ -73,7 +73,7 @@ export default function CouponsPage() {
       cell: (c) => (
         <div>
           <p>{c.owner_name ?? "—"}</p>
-          <p className="text-[11px] capitalize text-[#F4EFE6]/45">{c.owner_type}</p>
+          <p className="text-[14px] capitalize text-[#F4EFE6]/78">{c.owner_type}</p>
         </div>
       ),
     },
@@ -83,7 +83,7 @@ export default function CouponsPage() {
         c.event_title ? (
           <div>
             <p className="max-w-[220px] truncate">{c.event_title}</p>
-            {c.event_date && <p className="text-[11px] text-[#F4EFE6]/45">{dateTime(c.event_date)}</p>}
+            {c.event_date && <p className="text-[14px] text-[#F4EFE6]/78">{dateTime(c.event_date)}</p>}
           </div>
         ) : (
           <Muted>{c.owner_type === "artist" ? "Any of their gigs" : "Any gig"}</Muted>
@@ -100,7 +100,7 @@ export default function CouponsPage() {
             <p className="tabular-nums">
               {c.seats_sold} / {c.seat_limit}
             </p>
-            <p className={`text-[11px] ${left ? "text-[#F4EFE6]/45" : "text-[#ff7a7a]"}`}>{left ? `${left} left` : "Used up"}</p>
+            <p className={`text-[14px] ${left ? "text-[#F4EFE6]/78" : "text-[#ff7a7a]"}`}>{left ? `${left} left` : "Used up"}</p>
           </div>
         )
       },
@@ -111,7 +111,7 @@ export default function CouponsPage() {
       cell: (c) => (
         <div>
           <p>{inr(c.revenue)}</p>
-          {c.discount_given > 0 && <p className="text-[11px] text-[#F4EFE6]/45">{inr(c.discount_given)} off</p>}
+          {c.discount_given > 0 && <p className="text-[14px] text-[#F4EFE6]/78">{inr(c.discount_given)} off</p>}
         </div>
       ),
     },
@@ -295,7 +295,7 @@ function NewCouponDialog({
       </Field>
       {ideas.length > 0 && (
         <div className="space-y-2">
-          <p className="micro flex items-center gap-1.5 text-[#F4EFE6]/55">
+          <p className="micro flex items-center gap-1.5 text-[#F4EFE6]/78">
             <Sparkles className="h-3 w-3" /> Ideas
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -304,7 +304,7 @@ function NewCouponDialog({
                 key={c}
                 type="button"
                 onClick={() => setCode(c)}
-                className={`rounded-full border px-3 py-1 font-mono text-[12px] tracking-wider transition ${
+                className={`rounded-full border px-3 py-1 font-mono text-[14px] tracking-wider transition ${
                   code === c ? "border-[#F4EFE6] bg-[#F4EFE6] text-[#0b0a0e]" : "border-white/20 hover:border-[#F4EFE6]/60"
                 }`}
               >

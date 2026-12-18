@@ -63,13 +63,13 @@ export default function InvoicesPage() {
   const total = (i: Invoice) => i.gross_amount + (i.artist_gst || 0)
 
   const columns: Column<Invoice>[] = [
-    { header: "Invoice", cell: (i) => <span className="font-mono text-[12px]">{i.number}</span> },
+    { header: "Invoice", cell: (i) => <span className="font-mono text-[14px]">{i.number}</span> },
     {
       header: "Gig",
       cell: (i) => (
         <span>
           <span className="block">{i.artist_name}</span>
-          <span className="block text-[12px] text-[#F4EFE6]/50">
+          <span className="block text-[14px] text-[#F4EFE6]/78">
             {i.venue_name} · {shortDate(i.gig_date)}
           </span>
         </span>
@@ -82,14 +82,14 @@ export default function InvoicesPage() {
         i.kind === "ticketed" ? (
           <span>
             {inr(i.gross_amount)}
-            <span className="block text-[11px] text-[#F4EFE6]/45">ticket sales · {i.tickets_sold ?? 0} sold</span>
+            <span className="block text-[14px] text-[#F4EFE6]/78">ticket sales · {i.tickets_sold ?? 0} sold</span>
           </span>
         ) : (
           <span>
             {inr(total(i))}
-            {i.artist_gst > 0 && <span className="block text-[11px] text-[#F4EFE6]/45">incl. artist GST {inr(i.artist_gst)}</span>}
+            {i.artist_gst > 0 && <span className="block text-[14px] text-[#F4EFE6]/78">incl. artist GST {inr(i.artist_gst)}</span>}
             {i.tds_amount > 0 && (
-              <span className="block text-[11px] text-[#ffc46b]" title={i.tds_note ?? undefined}>
+              <span className="block text-[14px] text-[#ffc46b]" title={i.tds_note ?? undefined}>
                 TDS {inr(i.tds_amount)}
                 {i.tds_section ? ` (${i.tds_section})` : ""} · received {inr(i.amount_received ?? total(i) - i.tds_amount)}
               </span>
@@ -102,7 +102,7 @@ export default function InvoicesPage() {
       cell: (i) => (
         <span title={i.commission_invoice_number ?? undefined}>
           {inr(i.commission + i.commission_gst)}
-          <span className="block text-[11px] text-[#F4EFE6]/45">
+          <span className="block text-[14px] text-[#F4EFE6]/78">
             {i.commission_percent}%{i.commission_gst ? " + GST" : ""}
           </span>
         </span>
@@ -116,15 +116,15 @@ export default function InvoicesPage() {
         <span>
           <StatusBadge status={LABEL[i.status]} />
           {i.status === "raised" && i.venue_reported_at && (
-            <span className="block pt-1 text-[11px] text-[#F4EFE6]/55">Venue says paid · {i.venue_payment_ref}</span>
+            <span className="block pt-1 text-[14px] text-[#F4EFE6]/78">Venue says paid · {i.venue_payment_ref}</span>
           )}
           {i.online && (
-            <span className="block pt-1 text-[11px] text-[#F4EFE6]/55">
+            <span className="block pt-1 text-[14px] text-[#F4EFE6]/78">
               Paid online {inr(i.online.total)}
               {i.online.fee > 0 ? ` · our fee ${inr(i.online.fee)}` : ""}
             </span>
           )}
-          {i.commission_invoice_number && <span className="block pt-1 font-mono text-[11px] text-[#F4EFE6]/45">{i.commission_invoice_number}</span>}
+          {i.commission_invoice_number && <span className="block pt-1 font-mono text-[14px] text-[#F4EFE6]/78">{i.commission_invoice_number}</span>}
         </span>
       ),
     },
@@ -151,7 +151,7 @@ export default function InvoicesPage() {
             Pay artist
           </Button>
         ) : i.payout_ref ? (
-          <span className="font-mono text-[11px] text-[#F4EFE6]/45">{i.payout_ref}</span>
+          <span className="font-mono text-[14px] text-[#F4EFE6]/78">{i.payout_ref}</span>
         ) : null,
     },
   ]
@@ -164,7 +164,7 @@ export default function InvoicesPage() {
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
       {data && !data.has_collection_account && (
-        <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-3 text-[13px] text-[#ff9a9a]">
+        <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-3 text-[15px] text-[#ff9a9a]">
           Venues can&apos;t see where to pay yet. Add the collection account in{" "}
           <Link href="/admin/settings" className="underline">
             Settings
@@ -182,7 +182,7 @@ export default function InvoicesPage() {
             { label: "TDS by venues (artists' credit)", value: sum("venue_paid", "tds_amount") + sum("settled", "tds_amount") },
           ].map((s) => (
             <div key={s.label} className="admin-panel p-4">
-              <p className="micro text-[#F4EFE6]/50">{s.label}</p>
+              <p className="micro text-[#F4EFE6]/78">{s.label}</p>
               <p className="title-x mt-3 text-[24px]">{inr(s.value)}</p>
             </div>
           ))}
@@ -222,7 +222,7 @@ export default function InvoicesPage() {
         </Field>
         {step?.action === "confirm_received" && (
           <div className="space-y-4 border-t border-white/10 pt-4">
-            <label className="flex cursor-pointer items-center gap-3 text-[13px]">
+            <label className="flex cursor-pointer items-center gap-3 text-[15px]">
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-[#F4EFE6]"
@@ -233,7 +233,7 @@ export default function InvoicesPage() {
               />
               <span>
                 The venue deducted TDS
-                <span className="block text-[11px] text-[#F4EFE6]/45">
+                <span className="block text-[14px] text-[#F4EFE6]/78">
                   It&apos;s credited to the artist&apos;s PAN, so it comes off what we pay them. Ask the venue for Form 16A.
                 </span>
               </span>
@@ -263,7 +263,7 @@ export default function InvoicesPage() {
                 <Field label="Note" hint="e.g. Form 16A received, certificate number">
                   <input className="admin-field" value={tds.note} onChange={(e) => setTds((t) => ({ ...t, note: e.target.value }))} />
                 </Field>
-                <p className="text-[12px] text-[#F4EFE6]/60">
+                <p className="text-[14px] text-[#F4EFE6]/85">
                   Received {inr(total(step.invoice) - (Number(tds.amount) || 0))} · artist gets {inr(step.invoice.net_payout - (Number(tds.amount) || 0))}
                 </p>
               </>

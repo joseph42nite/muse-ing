@@ -95,7 +95,7 @@ export default function RefundsPage() {
       cell: (r) => (
         <div>
           <div className="font-medium">{r.booker_name}</div>
-          <div className="text-xs text-muted-foreground">{r.user_email}</div>
+          <div className="text-[14px] text-muted-foreground">{r.user_email}</div>
         </div>
       ),
     },
@@ -105,7 +105,7 @@ export default function RefundsPage() {
       cell: (r) => (
         <div>
           <div className="font-semibold">{inr(r.refund_amount ?? r.amount)}</div>
-          {r.cancel_fee > 0 && <div className="text-xs text-muted-foreground">{inr(r.amount)} less {inr(r.cancel_fee)} late fee</div>}
+          {r.cancel_fee > 0 && <div className="text-[14px] text-muted-foreground">{inr(r.amount)} less {inr(r.cancel_fee)} late fee</div>}
         </div>
       ),
     },
@@ -113,13 +113,13 @@ export default function RefundsPage() {
     {
       header: "Reason",
       cell: (r) => (
-        <div className="max-w-xs text-sm">
+        <div className="max-w-xs text-[15px]">
           <div className="text-muted-foreground">{r.reason || "—"}</div>
-          {r.admin_notes && <div className="text-xs mt-1">Note: {r.admin_notes}</div>}
+          {r.admin_notes && <div className="text-[14px] mt-1">Note: {r.admin_notes}</div>}
         </div>
       ),
     },
-    { header: "Date", cell: (r) => <span className="text-sm text-muted-foreground">{shortDate(r.created_at)}</span> },
+    { header: "Date", cell: (r) => <span className="text-[15px] text-muted-foreground">{shortDate(r.created_at)}</span> },
     {
       header: "Actions",
       className: "text-right",
@@ -173,26 +173,26 @@ export default function RefundsPage() {
             <div className="space-y-4 py-2">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-sm text-muted-foreground">Booked by</p>
+                  <p className="text-[15px] text-muted-foreground">Booked by</p>
                   <p className="font-semibold text-foreground">{selected.booker_name}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Refund</p>
+                  <p className="text-[15px] text-muted-foreground">Refund</p>
                   <p className="font-semibold text-foreground">{inr(selected.refund_amount ?? selected.amount)}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[14px] text-muted-foreground">
                     Ticket price {inr(selected.amount)}
                     {selected.cancel_fee > 0 && <>, late fee {inr(selected.cancel_fee)} kept</>}
                     {selected.gateway_fee > 0 && <>. Processing fee {inr(selected.gateway_fee)} not refunded</>}
                   </p>
                 </div>
                 <div className="col-span-2">
-                  <p className="text-sm text-muted-foreground">Event</p>
+                  <p className="text-[15px] text-muted-foreground">Event</p>
                   <p className="font-semibold text-foreground">{selected.event_title ?? "—"}</p>
                 </div>
                 {selected.payment_link_id && (
                   <div className="col-span-2">
-                    <p className="text-sm text-muted-foreground">Cashfree link</p>
-                    <p className="font-mono text-sm text-foreground">{selected.payment_link_id}</p>
+                    <p className="text-[15px] text-muted-foreground">Cashfree link</p>
+                    <p className="font-mono text-[15px] text-foreground">{selected.payment_link_id}</p>
                   </div>
                 )}
               </div>
@@ -209,7 +209,7 @@ export default function RefundsPage() {
                   placeholder="Optional"
                 />
               </div>
-              {actionError && <p className="text-sm text-[#ff7a7a]">{actionError}</p>}
+              {actionError && <p className="text-[15px] text-[#ff7a7a]">{actionError}</p>}
             </div>
           )}
           <div className="flex gap-3 justify-end">

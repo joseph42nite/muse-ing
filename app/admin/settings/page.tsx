@@ -135,7 +135,7 @@ export default function SettingsPage() {
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
       {error && <p className="text-[#ff7a7a]">Couldn&apos;t load settings: {error}</p>}
       {loading && !data ? (
-        <p className="micro text-[#F4EFE6]/50">Loading…</p>
+        <p className="micro text-[#F4EFE6]/78">Loading…</p>
       ) : (
         <form onSubmit={save} className="admin-panel max-w-lg space-y-5 p-6">
           <PercentField
@@ -145,7 +145,7 @@ export default function SettingsPage() {
             onChange={setFee}
           />
           {example !== null && (
-            <p className="text-[12px] text-[#F4EFE6]/60">
+            <p className="text-[14px] text-[#F4EFE6]/85">
               On a ₹500 sale, Muse-ing keeps ₹{example.toLocaleString("en-IN")} and the promoter or artist gets ₹
               {(500 - example).toLocaleString("en-IN")}.
             </p>
@@ -159,7 +159,7 @@ export default function SettingsPage() {
             max={10}
           />
           {gatewayFee.trim() !== "" && Number(gatewayFee) > 0 && (
-            <p className="text-[12px] text-[#F4EFE6]/60">
+            <p className="text-[14px] text-[#F4EFE6]/85">
               On ₹500 of tickets the buyer pays ₹{(500 + gatewayFeeFor(500, Number(gatewayFee))).toLocaleString("en-IN")} (fee ₹
               {gatewayFeeFor(500, Number(gatewayFee)).toLocaleString("en-IN")}, {gatewayFeeLabel(Number(gatewayFee))} on top).
             </p>
@@ -177,15 +177,15 @@ export default function SettingsPage() {
             onChange={setCommission}
           />
           {Number.isFinite(c) && commission.trim() !== "" && (
-            <p className="text-[12px] text-[#F4EFE6]/60">
+            <p className="text-[14px] text-[#F4EFE6]/85">
               On a ₹10,000 gig, the venue pays ₹10,000, we keep ₹{(100 * c).toLocaleString("en-IN")}
               {gstin ? " plus GST" : ""} and the artist gets the rest.
             </p>
           )}
 
           <fieldset className="space-y-4 rounded-2xl border border-white/10 p-4">
-            <legend className="micro px-1 text-[#F4EFE6]/55">Ticket cancellations</legend>
-            <p className="text-[12px] text-[#F4EFE6]/60">
+            <legend className="micro px-1 text-[#F4EFE6]/78">Ticket cancellations</legend>
+            <p className="text-[14px] text-[#F4EFE6]/85">
               Guests cancel from My tickets. Only tickets bought after you save use new rules. Cashfree&apos;s processing fee is never
               refunded. Get these numbers checked by your lawyer or CA before going live.
             </p>
@@ -203,7 +203,7 @@ export default function SettingsPage() {
             {(() => {
               const r = cleanCancelPolicy(policy)
               return (
-                <p className="text-[12px] text-[#F4EFE6]/60">
+                <p className="text-[14px] text-[#F4EFE6]/85">
                   {r.ok ? `Guests see: "${policyText(r.policy)}"` : r.error}
                 </p>
               )
@@ -215,7 +215,7 @@ export default function SettingsPage() {
           </Field>
 
           <fieldset className="space-y-4 rounded-2xl border border-white/10 p-4">
-            <legend className="micro px-1 text-[#F4EFE6]/55">Account venues pay into</legend>
+            <legend className="micro px-1 text-[#F4EFE6]/78">Account venues pay into</legend>
             <Field label="Account name">
               <input className="admin-field" value={account.account_name} onChange={setA("account_name")} />
             </Field>

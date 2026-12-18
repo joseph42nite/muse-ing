@@ -103,10 +103,10 @@ function Toast({ item, onClose }: { item: ActivityItem; onClose: () => void }) {
       </span>
       <Link href={item.href} onClick={onClose} className="min-w-0 flex-1">
         <p className="text-[14px] font-medium leading-snug">{item.title}</p>
-        {item.detail && <p className="mt-1 text-[12.5px] leading-snug text-[#F4EFE6]/60">{item.detail}</p>}
-        <p className="micro mt-2 text-[#F4EFE6]/40">Open ›</p>
+        {item.detail && <p className="mt-1 text-[14px] leading-snug text-[#F4EFE6]/85">{item.detail}</p>}
+        <p className="micro mt-2 text-[#F4EFE6]/70">Open ›</p>
       </Link>
-      <button type="button" onClick={onClose} aria-label="Dismiss" className="-m-1 rounded-full p-1 text-[#F4EFE6]/45 transition hover:bg-white/10 hover:text-[#F4EFE6]">
+      <button type="button" onClick={onClose} aria-label="Dismiss" className="-m-1 rounded-full p-1 text-[#F4EFE6]/78 transition hover:bg-white/10 hover:text-[#F4EFE6]">
         <X className="h-4 w-4" />
       </button>
     </div>

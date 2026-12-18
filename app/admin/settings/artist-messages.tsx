@@ -32,7 +32,7 @@ export function ArtistMessages() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-lg text-[#F4EFE6]">Artist messages</h2>
-          <p className="text-[12px] text-[#F4EFE6]/55">Copy, then paste into WhatsApp. Pick a venue to give it its own version.</p>
+          <p className="text-[14px] text-[#F4EFE6]/78">Copy, then paste into WhatsApp. Pick a venue to give it its own version.</p>
         </div>
         <Field label="Venue">
           <select className="admin-field" value={venueId} onChange={(e) => setVenueId(e.target.value)} aria-label="Venue for artist messages">
@@ -47,7 +47,7 @@ export function ArtistMessages() {
       </div>
       {error && <p className="text-[#ff7a7a]">Couldn&apos;t load the messages: {error}</p>}
       {loading && !data ? (
-        <p className="micro text-[#F4EFE6]/50">Loading…</p>
+        <p className="micro text-[#F4EFE6]/78">Loading…</p>
       ) : (
         data && (
           <div className="space-y-4">
@@ -114,24 +114,24 @@ function MessageCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[14px] text-[#F4EFE6]">{card.title}</p>
-          <p className="text-[11px] text-[#F4EFE6]/45">{card.hint}</p>
+          <p className="text-[14px] text-[#F4EFE6]/78">{card.hint}</p>
         </div>
-        {status && <span className="micro text-[#F4EFE6]/55">{status}</span>}
+        {status && <span className="micro text-[#F4EFE6]/78">{status}</span>}
       </div>
 
       {venueOnly ? (
-        <p className="text-[12px] text-[#F4EFE6]/50">Each venue has its own. Pick a venue above.</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">Each venue has its own. Pick a venue above.</p>
       ) : editing ? (
         <>
           <textarea
-            className="admin-field min-h-40 w-full font-mono text-[12px]"
+            className="admin-field min-h-40 w-full font-mono text-[14px]"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={5000}
             aria-label={card.title}
           />
           {venueId && card.type !== "venue" && own === undefined && (
-            <p className="text-[11px] text-[#F4EFE6]/45">This starts from the default. Saving keeps a version just for this venue.</p>
+            <p className="text-[14px] text-[#F4EFE6]/78">This starts from the default. Saving keeps a version just for this venue.</p>
           )}
           {err && <ErrorNote>{err}</ErrorNote>}
           <div className="flex flex-wrap gap-2">
@@ -145,7 +145,7 @@ function MessageCard({
         </>
       ) : (
         <>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-black/30 p-3 font-sans text-[12px] text-[#F4EFE6]/80">
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-black/30 p-3 font-sans text-[14px] text-[#F4EFE6]/80">
             {shown || "Nothing here yet. Edit to write one."}
           </pre>
           {err && <ErrorNote>{err}</ErrorNote>}

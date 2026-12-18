@@ -93,7 +93,7 @@ const tooltip = {
 /** Swatches naming each series, above a chart with more than one. */
 function Legend({ items }: { items: { label: string; color: string }[] }) {
   return (
-    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[#F4EFE6]/65">
+    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-[#F4EFE6]/85">
       {items.map((i) => (
         <span key={i.label} className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: i.color }} />
@@ -110,7 +110,7 @@ export default function AdminOverview() {
   const { data: schedule } = useAdminData<Gig[]>("/api/admin/schedule")
 
   if (error) return <p className="text-[#ff7a7a]">Couldn&apos;t load the overview: {error}</p>
-  if (loading && !data) return <p className="micro text-[#F4EFE6]/50">Loading…</p>
+  if (loading && !data) return <p className="micro text-[#F4EFE6]/78">Loading…</p>
   if (!data) return null
 
   const t = data.totals
@@ -134,10 +134,10 @@ export default function AdminOverview() {
     <div className="space-y-8">
       <PageHeader title="Overview" subtitle="Gigs, money and requests across Muse-ing, live from the production database." />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(215px,1fr))]">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className="admin-panel group block p-4 transition hover:border-[#F4EFE6]/45!">
-            <p className="micro flex items-center justify-between text-[#F4EFE6]/50">
+            <p className="micro flex items-center justify-between text-[#F4EFE6]/78">
               {s.label}
               <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />
             </p>
@@ -160,23 +160,23 @@ export default function AdminOverview() {
                 <AlertTriangle className="h-3.5 w-3.5" /> {issues} to check
               </Link>
             )}
-            <Link href="/admin/schedule" className="micro text-[#F4EFE6]/55 hover:text-white">
+            <Link href="/admin/schedule" className="micro text-[#F4EFE6]/78 hover:text-white">
               Full schedule
             </Link>
           </div>
         </div>
         {!schedule ? (
-          <p className="micro text-[#F4EFE6]/50">Loading…</p>
+          <p className="micro text-[#F4EFE6]/78">Loading…</p>
         ) : !soon.length ? (
-          <p className="fine text-[13px]!">No gigs in the next week.</p>
+          <p className="fine text-[15px]!">No gigs in the next week.</p>
         ) : (
           <ul className="divide-y divide-white/[0.07]">
             {soon.map((g) => (
-              <li key={g.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[13px]">
-                <span className="micro w-36 shrink-0 text-[#F4EFE6]/55">{dateTime(g.date)}</span>
+              <li key={g.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-[15px]">
+                <span className="micro w-36 shrink-0 text-[#F4EFE6]/78">{dateTime(g.date)}</span>
                 <span className="min-w-0 flex-1 font-medium">{g.title}</span>
                 <span className={g.artist_name ? "text-[#F4EFE6]/75" : "text-[#ff7a7a]"}>{g.artist_name ?? "No artist"}</span>
-                <span className="text-[#F4EFE6]/45">{g.location_name ?? g.venue_name}</span>
+                <span className="text-[#F4EFE6]/78">{g.location_name ?? g.venue_name}</span>
               </li>
             ))}
           </ul>
@@ -224,7 +224,7 @@ export default function AdminOverview() {
 
 /** Busiest venues, companies or artists as a horizontal bar chart of gigs. */
 function RankChart({ rows, label }: { rows: { name: string; gigs: number }[]; label: string }) {
-  if (!rows.length) return <p className="fine mt-4 text-[13px]!">No gigs yet.</p>
+  if (!rows.length) return <p className="fine mt-4 text-[15px]!">No gigs yet.</p>
   return (
     <div className="mt-4" style={{ height: rows.length * 34 + 30 }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -292,7 +292,7 @@ function AtAGlance({ c }: { c: Charts }) {
         <div className="admin-panel p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="micro text-[#F4EFE6]">Busiest venues</h3>
-            <Link href="/admin/venues" className="micro text-[#F4EFE6]/55 hover:text-white">
+            <Link href="/admin/venues" className="micro text-[#F4EFE6]/78 hover:text-white">
               Venues
             </Link>
           </div>
@@ -309,7 +309,7 @@ function AtAGlance({ c }: { c: Charts }) {
         <div className="admin-panel p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="micro text-[#F4EFE6]">Busiest artists</h3>
-            <Link href="/admin/artists" className="micro text-[#F4EFE6]/55 hover:text-white">
+            <Link href="/admin/artists" className="micro text-[#F4EFE6]/78 hover:text-white">
               Artists
             </Link>
           </div>
@@ -340,20 +340,20 @@ function ArtistPaymentsSection({ p, onOpen }: { p: Payments; onOpen: (a: { id: s
     <section className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="micro text-[#F4EFE6]">Artist payments</h2>
-        <Link href="/admin/artists" className="micro text-[#F4EFE6]/55 hover:text-white">
+        <Link href="/admin/artists" className="micro text-[#F4EFE6]/78 hover:text-white">
           All artists
         </Link>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="admin-panel p-4">
-            <p className="micro text-[#F4EFE6]/50">{c.label}</p>
+            <p className="micro text-[#F4EFE6]/78">{c.label}</p>
             <p className={`title-x mt-3 text-[22px] sm:text-[24px] ${c.alert ? "text-[#ff7a7a]!" : ""}`}>{c.value}</p>
-            <p className="mt-1 text-[11.5px] text-[#F4EFE6]/50">{c.sub}</p>
+            <p className="mt-1 text-[14px] text-[#F4EFE6]/78">{c.sub}</p>
           </div>
         ))}
       </div>
-      <p className="text-[11.5px] text-[#F4EFE6]/45">
+      <p className="text-[14px] text-[#F4EFE6]/78">
         {t.gigs ? (
           <>
             Fees on {t.gigs} gigs {inr(t.total_fees)} = paid {inr(t.paid_fees)} + advances {inr(t.advances_open)} + due{" "}
@@ -374,7 +374,7 @@ function ArtistPaymentsSection({ p, onOpen }: { p: Payments; onOpen: (a: { id: s
           <h3 className="micro text-[#F4EFE6]">Who we owe</h3>
           <p className="fine mt-1">Click an artist to change a gig to paid, advance paid, due or cancelled.</p>
           {!owed.length ? (
-            <p className="fine mt-4 text-[13px]!">Everyone&apos;s paid up.</p>
+            <p className="fine mt-4 text-[15px]!">Everyone&apos;s paid up.</p>
           ) : (
             <ul className="mt-3 divide-y divide-white/[0.07]">
               {owed.map((a) => (
@@ -382,10 +382,10 @@ function ArtistPaymentsSection({ p, onOpen }: { p: Payments; onOpen: (a: { id: s
                   <button
                     type="button"
                     onClick={() => onOpen({ id: a.artist_id, name: a.artist_name ?? "Artist" })}
-                    className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-0.5 py-3 text-left text-[13px] transition hover:bg-white/[0.03]"
+                    className="flex w-full flex-wrap items-baseline gap-x-4 gap-y-0.5 py-3 text-left text-[15px] transition hover:bg-white/[0.03]"
                   >
                     <span className="min-w-0 flex-1 font-medium">{a.artist_name}</span>
-                    <span className="text-[#F4EFE6]/50">
+                    <span className="text-[#F4EFE6]/78">
                       {a.due_now.count ? `${a.due_now.count} played since ${istDate(a.oldest_due!)}` : "Upcoming only"}
                       {a.due.count > a.due_now.count && a.due_now.count ? ` · ${a.due.count - a.due_now.count} upcoming` : ""}
                     </span>
@@ -401,9 +401,9 @@ function ArtistPaymentsSection({ p, onOpen }: { p: Payments; onOpen: (a: { id: s
 
         <div className="admin-panel p-5 sm:p-6">
           <h3 className="micro text-[#F4EFE6]">By venue</h3>
-          <table className="mt-3 w-full text-[13px]">
+          <table className="mt-3 w-full text-[15px]">
             <thead>
-              <tr className="micro text-left text-[#F4EFE6]/45">
+              <tr className="micro text-left text-[#F4EFE6]/78">
                 <th className="py-2 font-normal">Venue</th>
                 <th className="py-2 text-right font-normal">Gigs</th>
                 <th className="py-2 text-right font-normal">Fees</th>
@@ -416,7 +416,7 @@ function ArtistPaymentsSection({ p, onOpen }: { p: Payments; onOpen: (a: { id: s
                   <td className="py-2.5 pr-3">{v.venue_name}</td>
                   <td className="py-2.5 text-right tabular-nums">{v.gigs}</td>
                   <td className="py-2.5 text-right tabular-nums">{inr(v.total_fees)}</td>
-                  <td className={`py-2.5 text-right tabular-nums ${v.due ? "text-[#ff7a7a]" : "text-[#F4EFE6]/45"}`}>{inr(v.due)}</td>
+                  <td className={`py-2.5 text-right tabular-nums ${v.due ? "text-[#ff7a7a]" : "text-[#F4EFE6]/78"}`}>{inr(v.due)}</td>
                 </tr>
               ))}
             </tbody>

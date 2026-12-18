@@ -83,6 +83,12 @@
   text-transform: uppercase;
   color: rgba(244, 239, 230, 0.5);
 }
+/* The portals' larger, brighter reading size (.artist-clear: admin, venue and artist) */
+.artist-clear [data-slot="table-head"] {
+  font-size: 11px;
+  font-weight: 800;
+  color: rgba(244, 239, 230, 0.75);
+}
 
 /* Form fields inside admin dialogs: the landing's underline field */
 .admin-field {

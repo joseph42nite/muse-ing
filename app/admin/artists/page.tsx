@@ -63,7 +63,7 @@ function BookingLink({ artist }: { artist: ArtistRow }) {
   if (!artist.slug) return null
   if (artist.site_listed === 0)
     return (
-      <span className="micro text-[8.5px]! text-[#F4EFE6]/35" title="Their page is hidden. Set “On the website” to “Shown” in Edit to share it.">
+      <span className="micro text-[8.5px]! text-[#F4EFE6]/70" title="Their page is hidden. Set “On the website” to “Shown” in Edit to share it.">
         Page hidden
       </span>
     )
@@ -78,7 +78,7 @@ function BookingLink({ artist }: { artist: ArtistRow }) {
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
   }
-  const btn = "inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-[#F4EFE6]/70 transition hover:border-white/25 hover:text-[#F4EFE6]"
+  const btn = "inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[14px] text-[#F4EFE6]/70 transition hover:border-white/25 hover:text-[#F4EFE6]"
   return (
     <span className="inline-flex items-center gap-1.5">
       <button type="button" onClick={copy} className={btn} title={`Copy ${bookingLink(slug)}`} aria-label={`Copy ${artist.name}'s booking link`}>
@@ -95,7 +95,7 @@ function BookingLink({ artist }: { artist: ArtistRow }) {
 // useSearchParams (?q= from an activity toast) needs a Suspense boundary.
 export default function ArtistsPage() {
   return (
-    <Suspense fallback={<p className="micro text-[#F4EFE6]/50">Loading…</p>}>
+    <Suspense fallback={<p className="micro text-[#F4EFE6]/78">Loading…</p>}>
       <Artists />
     </Suspense>
   )
@@ -147,9 +147,10 @@ function Artists() {
       cell: (a) => (
         <div>
           <p className="font-medium">{a.name}</p>
-          <p className="max-w-[220px] truncate text-[11px] text-[#F4EFE6]/45">
+          <p className="max-w-[240px] truncate text-[14px] text-[#F4EFE6]/78">
             {[a.category, a.city].filter(Boolean).join(" · ") || a.instagram_handle || a.email}
           </p>
+          {a.phone && <p className="text-[14px] text-[#F4EFE6]/78">{a.phone}</p>}
           <div className="mt-1.5">
             <BookingLink artist={a} />
           </div>
@@ -160,18 +161,17 @@ function Artists() {
       header: "Setup",
       cell: (a) => {
         const { done, total, missing } = a.setup
-        if (!missing.length) return <span className="text-[12px] text-[#F4EFE6]/75">Complete</span>
+        if (!missing.length) return <span className="text-[14px] text-[#F4EFE6]/75">Complete</span>
         return (
           <div title={`Still to do: ${missing.join(", ")}`} className="max-w-[200px]">
-            <span className={"block text-[13px] " + (done < total / 2 ? "text-[#ff7a7a]" : "text-[#ffc46b]")}>
+            <span className={"block text-[15px] " + (done < total / 2 ? "text-[#ff7a7a]" : "text-[#ffc46b]")}>
               {done}/{total} done
             </span>
-            <span className="block truncate text-[11px] text-[#F4EFE6]/50">Needs {missing.map((m) => (/^(KYC|Cashfree)/.test(m) ? m : m.toLowerCase())).join(", ")}</span>
+            <span className="block truncate text-[14px] text-[#F4EFE6]/78">Needs {missing.map((m) => (/^(KYC|Cashfree)/.test(m) ? m : m.toLowerCase())).join(", ")}</span>
           </div>
         )
       },
     },
-    { header: "Phone", cell: (a) => <Muted>{a.phone}</Muted> },
     {
       header: "Fee",
       // Average of paid gigs, like Hyphening; the roster's usual fee until there are any.
@@ -193,22 +193,22 @@ function Artists() {
             title="Change payment status"
           >
             {!p || !p.gigs ? (
-              <span className="text-[12px] text-[#F4EFE6]/45">No paid gigs · open</span>
+              <span className="text-[14px] text-[#F4EFE6]/78">No paid gigs · open</span>
             ) : p.due.count ? (
               <>
-                <span className="block text-[13px] text-[#ff7a7a]">{inr(p.due.amount)} due</span>
-                <span className="block text-[11px] text-[#F4EFE6]/50">
+                <span className="block text-[15px] text-[#ff7a7a]">{inr(p.due.amount)} due</span>
+                <span className="block text-[14px] text-[#F4EFE6]/78">
                   {p.due_now.count ? `${inr(p.due_now.amount)} for ${p.due_now.count} played` : `${p.due.count} upcoming`} ·{" "}
                   {inr(p.paid.amount)} paid
                 </span>
               </>
             ) : (
               <>
-                <span className="block text-[13px]">All paid</span>
-                <span className="block text-[11px] text-[#F4EFE6]/50">{inr(p.paid.amount)} over {p.paid.count} gigs</span>
+                <span className="block text-[15px]">All paid</span>
+                <span className="block text-[14px] text-[#F4EFE6]/78">{inr(p.paid.amount)} over {p.paid.count} gigs</span>
               </>
             )}
-            <span className="micro mt-0.5 block text-[#F4EFE6]/35 group-hover:text-[#F4EFE6]/70">Change status ▾</span>
+            <span className="micro mt-0.5 block text-[#F4EFE6]/70 group-hover:text-[#F4EFE6]/70">Change status ▾</span>
           </button>
         )
       },
@@ -217,11 +217,11 @@ function Artists() {
       header: "Bank",
       cell: (a) =>
         a.payout_complete ? (
-          <span className="text-[12px] text-[#F4EFE6]/75">On file</span>
+          <span className="text-[14px] text-[#F4EFE6]/75">On file</span>
         ) : a.account_number || a.upi_id || a.bank_details ? (
-          <span className="text-[12px] text-[#ffc46b]">Incomplete</span>
+          <span className="text-[14px] text-[#ffc46b]">Incomplete</span>
         ) : (
-          <span className="text-[12px] text-[#ff7a7a]">Missing</span>
+          <span className="text-[14px] text-[#ff7a7a]">Missing</span>
         ),
     },
     {
@@ -239,7 +239,7 @@ function Artists() {
                 : "border border-[#F4EFE6]/25 text-[#F4EFE6]/75"
               : a.kyc_status === "submitted"
                 ? "bg-[#D92323] text-white"
-                : "border border-white/10 text-[#F4EFE6]/45")
+                : "border border-white/10 text-[#F4EFE6]/78")
           }
           title={a.kyc_status === "approved" ? `Cashfree: ${cashfreeState(a.cashfree_vendor_status, a.cashfree_vendor_note).label}` : undefined}
         >
@@ -254,11 +254,17 @@ function Artists() {
         a.next_gig ? (
           <span className="whitespace-nowrap">{dateTime(a.next_gig)}</span>
         ) : (
-          <span className="text-[#F4EFE6]/40">Nothing booked</span>
+          <span className="text-[#F4EFE6]/70">Nothing booked</span>
         ),
     },
-    { header: "Upcoming", cell: (a) => a.gigs_upcoming, className: "text-right" },
-    { header: "All gigs", cell: (a) => a.gigs_total, className: "text-right" },
+    {
+      header: "Gigs",
+      cell: (a) => (
+        <span className="whitespace-nowrap">
+          {a.gigs_upcoming} <span className="text-[#F4EFE6]/78">coming · {a.gigs_total} in all</span>
+        </span>
+      ),
+    },
     {
       header: "Tips & dedications",
       className: "text-right",
@@ -269,7 +275,7 @@ function Artists() {
             <button
               type="button"
               onClick={() => payOutTips(a)}
-              className="mt-0.5 text-[11px] text-[#ff7a7a] underline-offset-2 hover:underline"
+              className="mt-0.5 text-[14px] text-[#ff7a7a] underline-offset-2 hover:underline"
               title="Mark their share of Cashfree-collected tips and dedications as paid"
             >
               {inr(a.tips_owed)} to pay out · Mark paid
@@ -310,7 +316,7 @@ function Artists() {
       />
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
       {toReview > 0 && (
-        <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-3 text-[13px] text-[#ff9a9a]">
+        <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-3 text-[15px] text-[#ff9a9a]">
           {toReview} artist{toReview === 1 ? " is" : "s are"} waiting for verification. Open “To review” to check their PAN and bank details.
         </p>
       )}
@@ -323,7 +329,7 @@ function Artists() {
           aria-label="Search artists"
           className="admin-field w-full max-w-sm"
         />
-        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[#F4EFE6]/75">
+        <label className="flex cursor-pointer items-center gap-2 text-[15px] text-[#F4EFE6]/75">
           <input type="checkbox" checked={onlyIncomplete} onChange={(e) => setOnlyIncomplete(e.target.checked)} className="h-4 w-4 accent-[#D92323]" />
           Only incomplete setups{data ? ` (${incomplete})` : ""}
         </label>

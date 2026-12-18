@@ -58,22 +58,22 @@ export function EnquiryLogins() {
     <section className="admin-panel max-w-3xl space-y-5 p-6">
       <div>
         <h2 className="text-lg text-[#F4EFE6]">Enquiries-only logins</h2>
-        <p className="text-[12px] text-[#F4EFE6]/55">
+        <p className="text-[14px] text-[#F4EFE6]/78">
           For someone who follows up booking enquiries. They sign in at the admin sign-in and see only the Enquiries page: no money,
           artists, venues or settings, and they can&apos;t create events.
         </p>
       </div>
-      {notice && <p className="rounded-xl border border-white/10 px-3 py-2 text-[13px]">{notice}</p>}
+      {notice && <p className="rounded-xl border border-white/10 px-3 py-2 text-[15px]">{notice}</p>}
       {error && <ErrorNote>Couldn&apos;t load the logins: {error}</ErrorNote>}
       {loading && !data ? (
-        <p className="micro text-[#F4EFE6]/50">Loading…</p>
+        <p className="micro text-[#F4EFE6]/78">Loading…</p>
       ) : data && data.length > 0 ? (
         <ul className="divide-y divide-white/10 rounded-2xl border border-white/10">
           {data.map((l) => (
             <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div>
                 <div className="font-medium">{l.name}</div>
-                <div className="text-[12px] text-[#F4EFE6]/60">
+                <div className="text-[14px] text-[#F4EFE6]/85">
                   {l.email} · added {shortDate(l.created_at)}
                 </div>
               </div>
@@ -84,10 +84,10 @@ export function EnquiryLogins() {
           ))}
         </ul>
       ) : (
-        <p className="text-[13px] text-[#F4EFE6]/55">No Enquiries-only logins yet.</p>
+        <p className="text-[15px] text-[#F4EFE6]/78">No Enquiries-only logins yet.</p>
       )}
       <form onSubmit={add} className="space-y-4 rounded-2xl border border-white/10 p-4">
-        <p className="micro text-[#F4EFE6]/55">Add a login</p>
+        <p className="micro text-[#F4EFE6]/78">Add a login</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name">
             <input className="admin-field" value={f.name} onChange={set("name")} required />

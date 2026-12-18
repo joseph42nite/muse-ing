@@ -343,7 +343,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
           </h2>
         </div>
         <div className="rise-late">
-          <p className="fine mt-3 max-w-[260px]">
+          <p className="fine mt-3 max-w-[300px]">
             Upvote what plays next, dedicate a song, and follow the artist in one tap.
           </p>
           {artists.length > 0 && (

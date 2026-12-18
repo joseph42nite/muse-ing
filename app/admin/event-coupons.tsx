@@ -72,23 +72,23 @@ export function EventCoupons({ eventId, artistId, ticketed }: { eventId: string 
 
   return (
     <div className="space-y-4 border-t border-white/10 pt-4">
-      <p className="micro text-[#F4EFE6]/55">Coupons</p>
+      <p className="micro text-[#F4EFE6]/78">Coupons</p>
       {!eventId ? (
-        <p className="text-[12px] text-[#F4EFE6]/55">Save the gig first, then open it again to add discount codes.</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">Save the gig first, then open it again to add discount codes.</p>
       ) : !artistId ? (
-        <p className="text-[12px] text-[#F4EFE6]/55">Pick the artist and save first: a coupon belongs to the gig&apos;s artist.</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">Pick the artist and save first: a coupon belongs to the gig&apos;s artist.</p>
       ) : (
         <>
-          {!ticketed && <p className="text-[12px] text-[#ffc46b]">This gig is free, so a discount code has nothing to take off. Set a ticket price first.</p>}
+          {!ticketed && <p className="text-[14px] text-[#ffc46b]">This gig is free, so a discount code has nothing to take off. Set a ticket price first.</p>}
           {coupons && coupons.length > 0 && (
             <ul className="divide-y divide-white/[0.07] rounded-xl border border-white/10" data-testid="event-coupons">
               {coupons.map((c) => {
                 const left = Math.max(0, c.seat_limit - c.seats_used)
                 return (
-                  <li key={c.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+                  <li key={c.id} className="flex items-center gap-3 px-3 py-2 text-[15px]">
                     <span className="font-mono tracking-wider">{c.code}</span>
                     <span className="text-[#F4EFE6]/70">{c.discount_percent}% off</span>
-                    <span className="flex-1 text-right text-[12px] text-[#F4EFE6]/55">
+                    <span className="flex-1 text-right text-[14px] text-[#F4EFE6]/78">
                       {c.seats_sold} / {c.seat_limit} used{left ? "" : " · used up"}
                       {!c.active && " · off"}
                     </span>
@@ -120,7 +120,7 @@ export function EventCoupons({ eventId, artistId, ticketed }: { eventId: string 
               Add coupon
             </Button>
           </div>
-          {msg && <p className="text-[12px] text-[#F4EFE6]/75">{msg}</p>}
+          {msg && <p className="text-[14px] text-[#F4EFE6]/75">{msg}</p>}
         </>
       )}
     </div>

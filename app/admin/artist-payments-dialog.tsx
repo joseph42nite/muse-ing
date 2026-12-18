@@ -71,7 +71,7 @@ function BreakdownLines({ b, paid }: { b: Breakdown; paid: boolean }) {
   if (b.artist_gst) rows.push(["Artist's GST, from the venue", `+ ${rs(b.artist_gst)}`])
   if (b.tds_amount) rows.push(["TDS the venue deducted", `− ${rs(b.tds_amount)}`])
   return (
-    <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[12px]" data-testid="payout-breakdown">
+    <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[14px]" data-testid="payout-breakdown">
       {rows.map(([k, v]) => (
         <p key={k} className="flex justify-between gap-4 text-[#F4EFE6]/70">
           <span>{k}</span>
@@ -82,7 +82,7 @@ function BreakdownLines({ b, paid }: { b: Breakdown; paid: boolean }) {
         <span>Artist gets</span>
         <span className="tabular-nums">{rs(b.net_payout)}</span>
       </p>
-      <p className="mt-0.5 text-[11px] text-[#F4EFE6]/45">
+      <p className="mt-0.5 text-[14px] text-[#F4EFE6]/78">
         {b.invoice_number && b.invoice_status
           ? `Invoice ${b.invoice_number}, ${INVOICE_STATUS[b.invoice_status]}. Figures fixed.`
           : paid
@@ -112,7 +112,7 @@ export function ArtistPaymentsDialog({
             <i />
           </div>
           <DialogTitle className="title-x mt-3 text-[24px] sm:text-[28px]">{artist?.name ?? "Payments"}</DialogTitle>
-          <DialogDescription className="fine text-[12.5px]!">
+          <DialogDescription className="fine text-[14px]!">
             Change a gig&apos;s status and it saves straight away. Due is the fee minus anything already paid. Amount due
             and GST are what the artist sees on their gig as what we&apos;ll pay them.
           </DialogDescription>
@@ -166,7 +166,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
   }
 
   if (error) return <ErrorNote>{error}</ErrorNote>
-  if (!data) return <p className="micro text-[#F4EFE6]/50">Loading…</p>
+  if (!data) return <p className="micro text-[#F4EFE6]/78">Loading…</p>
   const s = data.summary
   const gigs = [...data.gigs].reverse() // newest first
 
@@ -180,9 +180,9 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
           { k: "Total due", v: inr(s?.due.amount), sub: `${s?.due.count ?? 0} gigs incl. upcoming` },
         ].map((t) => (
           <div key={t.k} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-            <p className="micro text-[#F4EFE6]/50">{t.k}</p>
+            <p className="micro text-[#F4EFE6]/78">{t.k}</p>
             <p className={`title-x mt-1.5 text-[18px] ${t.alert ? "text-[#ff7a7a]!" : ""}`}>{t.v}</p>
-            <p className="mt-0.5 text-[11px] text-[#F4EFE6]/45">{t.sub}</p>
+            <p className="mt-0.5 text-[14px] text-[#F4EFE6]/78">{t.sub}</p>
           </div>
         ))}
       </div>
@@ -196,7 +196,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
       {fail && <ErrorNote>{fail}</ErrorNote>}
 
       {!gigs.length ? (
-        <p className="fine text-[13px]!">No gigs with a fee yet. Add the fee on the event to track it here.</p>
+        <p className="fine text-[15px]!">No gigs with a fee yet. Add the fee on the event to track it here.</p>
       ) : (
         <ul className="divide-y divide-white/[0.07] rounded-2xl border border-white/10">
           {gigs.map((g) => {
@@ -204,12 +204,12 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
             return (
               <li key={g.id} className={`grid gap-3 px-4 py-3 sm:grid-cols-[1fr_auto] ${busy === g.id ? "opacity-60" : ""}`}>
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium">
+                  <p className="text-[15px] font-medium">
                     {day(g.date)}
-                    {!played(g.date) && <span className="micro ml-2 text-[#F4EFE6]/45">Upcoming</span>}
+                    {!played(g.date) && <span className="micro ml-2 text-[#F4EFE6]/78">Upcoming</span>}
                   </p>
-                  <p className="truncate text-[12px] text-[#F4EFE6]/55">{g.venue_name ?? g.location_name ?? g.title}</p>
-                  <p className="mt-1 text-[12px] text-[#F4EFE6]/70">
+                  <p className="truncate text-[14px] text-[#F4EFE6]/78">{g.venue_name ?? g.location_name ?? g.title}</p>
+                  <p className="mt-1 text-[14px] text-[#F4EFE6]/70">
                     {g.gig_type === "ticketed"
                       ? g.breakdowns.some((b) => b.kind === "ticketed")
                         ? "Ticketed"
@@ -230,7 +230,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                       step="1"
                       aria-label={`Amount due to the artist for ${day(g.date)}`}
                       placeholder="Amount due ₹"
-                      className="admin-field w-32! py-1.5! text-[13px]"
+                      className="admin-field w-32! py-1.5! text-[15px]"
                       value={amountDue[g.id] ?? ""}
                       disabled={!!busy}
                       onChange={(e) => setAmountDue((a) => ({ ...a, [g.id]: e.target.value }))}
@@ -239,7 +239,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                         if (v !== (g.amount_due == null ? "" : String(g.amount_due))) void save(g.id, { amount_due: v })
                       }}
                     />
-                    <label className="flex items-center gap-1.5 text-[12px] text-[#F4EFE6]/75">
+                    <label className="flex items-center gap-1.5 text-[14px] text-[#F4EFE6]/75">
                       <input
                         type="checkbox"
                         checked={g.amount_due_gst === 1}
@@ -249,7 +249,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                       + {GST_PERCENT}% GST
                     </label>
                     {g.amount_due != null && (
-                      <span className="text-[12px] text-[#F4EFE6]/70">
+                      <span className="text-[14px] text-[#F4EFE6]/70">
                         {g.amount_due_gst === 1
                           ? `GST ${inr(gstOf(g.amount_due))} · Total ${inr(g.amount_due + gstOf(g.amount_due))}`
                           : `Total ${inr(g.amount_due)}`}
@@ -265,7 +265,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                       step="1"
                       aria-label="Paid so far"
                       placeholder="Paid so far ₹"
-                      className="admin-field w-28! py-1.5! text-[13px]"
+                      className="admin-field w-28! py-1.5! text-[15px]"
                       value={advance[g.id] ?? ""}
                       onChange={(e) => setAdvance((a) => ({ ...a, [g.id]: e.target.value }))}
                       onBlur={() => {
@@ -276,7 +276,7 @@ function Body({ url, artistId, onChanged }: { url: string; artistId: string; onC
                   )}
                   <select
                     aria-label={`Payment status for ${day(g.date)}`}
-                    className="admin-field w-40! py-1.5! text-[13px]"
+                    className="admin-field w-40! py-1.5! text-[15px]"
                     value={g.fee_status ?? "Pending"}
                     disabled={!!busy}
                     onChange={(e) => void save(g.id, { fee_status: e.target.value })}

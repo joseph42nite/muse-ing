@@ -86,11 +86,11 @@ function Schedule() {
         </button>
       </div>
 
-      {error && <p className="text-sm text-[#ff7a7a]">Couldn&apos;t load: {error}</p>}
-      {loading && !data && <p className="micro text-[#F4EFE6]/50">Loading…</p>}
+      {error && <p className="text-[15px] text-[#ff7a7a]">Couldn&apos;t load: {error}</p>}
+      {loading && !data && <p className="micro text-[#F4EFE6]/78">Loading…</p>}
       {data && !days.length && (
         <section className="admin-panel p-6">
-          <p className="fine text-[13px]!">{onlyIssues ? "Nothing to check. Every gig has an artist and no one is double-booked." : "No upcoming gigs."}</p>
+          <p className="fine text-[15px]!">{onlyIssues ? "Nothing to check. Every gig has an artist and no one is double-booked." : "No upcoming gigs."}</p>
         </section>
       )}
 
@@ -100,7 +100,7 @@ function Schedule() {
             <div className="mb-3 flex items-baseline gap-3">
               <h2 className="micro text-[#F4EFE6]">{dayLabel(day)}</h2>
               {day === today && <span className="micro rounded-full bg-[#D92323] px-2 py-0.5 text-[9px]! text-white">Tonight</span>}
-              <span className="micro text-[#F4EFE6]/40">
+              <span className="micro text-[#F4EFE6]/70">
                 {rows.length} gig{rows.length === 1 ? "" : "s"}
               </span>
             </div>
@@ -117,14 +117,14 @@ function Schedule() {
                 >
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="title-x text-[20px]">{time(r.date)}</span>
-                    <span className="micro text-[#F4EFE6]/50">{r.ticket_price ? inr(r.ticket_price) : "Free"}</span>
+                    <span className="micro text-[#F4EFE6]/78">{r.ticket_price ? inr(r.ticket_price) : "Free"}</span>
                   </div>
                   <p className="mt-3 text-[14px] font-medium leading-snug">{r.title}</p>
-                  <p className={cn("mt-1 text-[12.5px]", r.artist_name ? "text-[#F4EFE6]/80" : "text-[#ff7a7a]")}>
+                  <p className={cn("mt-1 text-[14px]", r.artist_name ? "text-[#F4EFE6]/80" : "text-[#ff7a7a]")}>
                     {r.artist_name ?? "No artist booked"}
                   </p>
-                  <p className="mt-0.5 text-[12px] text-[#F4EFE6]/50">{r.location_name ?? r.venue_name ?? "No location"}</p>
-                  <p className="micro mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[#F4EFE6]/45">
+                  <p className="mt-0.5 text-[14px] text-[#F4EFE6]/78">{r.location_name ?? r.venue_name ?? "No location"}</p>
+                  <p className="micro mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[#F4EFE6]/78">
                     <span>{r.tickets_sold} tickets sold</span>
                     {r.artist_fee != null && (
                       <span className={r.fee_status === "Paid" || !r.fee_status ? undefined : "text-[#ff7a7a]"}>
@@ -141,7 +141,7 @@ function Schedule() {
                   {r.clashes
                     .filter((c) => c !== "No artist booked")
                     .map((c) => (
-                      <p key={c} className="mt-2 flex items-center gap-1.5 text-[11.5px] text-[#ff7a7a]">
+                      <p key={c} className="mt-2 flex items-center gap-1.5 text-[14px] text-[#ff7a7a]">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {c}
                       </p>
                     ))}
@@ -168,7 +168,7 @@ function Schedule() {
 
 export default function SchedulePage() {
   return (
-    <Suspense fallback={<p className="micro text-[#F4EFE6]/50">Loading…</p>}>
+    <Suspense fallback={<p className="micro text-[#F4EFE6]/78">Loading…</p>}>
       <Schedule />
     </Suspense>
   )

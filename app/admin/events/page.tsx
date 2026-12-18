@@ -27,7 +27,7 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
     cell: (e) => (
       <div>
         <p className="font-medium">{e.title}</p>
-        {e.is_listed === 0 && <p className="text-[11px] text-[#F4EFE6]/45">Not on website</p>}
+        {e.is_listed === 0 && <p className="text-[14px] text-[#F4EFE6]/78">Not on website</p>}
       </div>
     ),
   },
@@ -38,7 +38,7 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
     cell: (e) => (
       <div className="flex items-center gap-3 whitespace-nowrap">
         <span className="min-w-[3.5rem]">
-          {e.tickets_sold + (e.outside_tickets_sold ?? 0)} <span className="text-[#F4EFE6]/50">sold</span>
+          {e.tickets_sold + (e.outside_tickets_sold ?? 0)} <span className="text-[#F4EFE6]/78">sold</span>
         </span>
         <Button
           variant="secondary"
@@ -74,8 +74,8 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
         <div>
           <p>{inr(e.artist_fee)}</p>
           {e.fee_status === "Advance Paid" ? (
-            <p className="text-[11px] whitespace-nowrap">
-              <span className="text-[#F4EFE6]/60">{inr(gigBalance(e).paid)} paid</span>
+            <p className="text-[14px] whitespace-nowrap">
+              <span className="text-[#F4EFE6]/85">{inr(gigBalance(e).paid)} paid</span>
               {gigBalance(e).due > 0 && <span className="text-[#ff7a7a]"> · {inr(gigBalance(e).due)} due</span>}
             </p>
           ) : (
@@ -101,7 +101,7 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
     cell: (e) => (
       <div>
         <p className="font-semibold">{inr(e.ticket_revenue + (e.outside_ticket_amount ?? 0))}</p>
-        {!!e.outside_ticket_amount && <p className="text-[11px] whitespace-nowrap text-[#F4EFE6]/45">incl. {inr(e.outside_ticket_amount)} elsewhere</p>}
+        {!!e.outside_ticket_amount && <p className="text-[14px] whitespace-nowrap text-[#F4EFE6]/78">incl. {inr(e.outside_ticket_amount)} elsewhere</p>}
       </div>
     ),
     className: "text-right",
@@ -171,7 +171,7 @@ export default function EventsPage() {
         <DialogContent className="max-h-[90dvh] overflow-y-auto p-6 sm:max-w-2xl sm:p-8">
           <DialogHeader>
             <DialogTitle className="title-x text-[24px] sm:text-[28px]">Guests</DialogTitle>
-            <DialogDescription className="fine text-[12.5px]!">
+            <DialogDescription className="fine text-[14px]!">
               {guestsFor ? `${guestsFor.title} · ${dateTime(guestsFor.date)}` : ""}. Mark who has arrived, and who paid at the door.
             </DialogDescription>
           </DialogHeader>

@@ -34,15 +34,15 @@ export function Field({
 }) {
   return (
     <label className={className ?? "block"}>
-      <span className="micro block text-[#F4EFE6]/55">{label}</span>
+      <span className="micro block text-[#F4EFE6]/78">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-[#F4EFE6]/40">{hint}</span>}
+      {hint && <span className="mt-1 block text-[14px] text-[#F4EFE6]/70">{hint}</span>}
     </label>
   )
 }
 
 export function ErrorNote({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-2.5 text-xs text-[#ff9a9a]">{children}</p>
+  return <p className="rounded-xl border border-[#D92323]/30 bg-[#D92323]/10 p-2.5 text-[14px] text-[#ff9a9a]">{children}</p>
 }
 
 /** A dialog holding a form: title in the landing type, a submit button and inline errors. */
@@ -104,7 +104,7 @@ export function FormDialog({
             <i />
           </div>
           <DialogTitle className="title-x mt-3 text-[24px] sm:text-[28px]">{title}</DialogTitle>
-          {description && <DialogDescription className="fine text-[12.5px]!">{description}</DialogDescription>}
+          {description && <DialogDescription className="fine text-[14px]!">{description}</DialogDescription>}
         </DialogHeader>
         {top}
         <form onSubmit={submit} className="mt-2 space-y-5">
@@ -139,9 +139,9 @@ export function toLocalInput(iso: string | null | undefined) {
 
 export function Notice({ children, onDismiss }: { children: React.ReactNode; onDismiss: () => void }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-[13px] text-[#F4EFE6]">
+    <div className="flex items-start justify-between gap-4 rounded-2xl border border-[#F4EFE6]/15 bg-[#F4EFE6]/[0.06] px-4 py-3 text-[15px] text-[#F4EFE6]">
       <span>{children}</span>
-      <button onClick={onDismiss} className="micro shrink-0 text-[#F4EFE6]/55 hover:text-white">
+      <button onClick={onDismiss} className="micro shrink-0 text-[#F4EFE6]/78 hover:text-white">
         Dismiss
       </button>
     </div>

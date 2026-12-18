@@ -11,10 +11,10 @@ export const feeStatusLabel = (s: string | null | undefined) =>
 
 /** Red for anything still owed, dim for cancelled, cream for paid. */
 export const feeStatusTone = (s: string | null | undefined) =>
-  s === "Paid" ? "text-[#F4EFE6]/70" : s === "Cancelled" ? "text-[#F4EFE6]/35 line-through" : "text-[#ff7a7a]"
+  s === "Paid" ? "text-[#F4EFE6]/70" : s === "Cancelled" ? "text-[#F4EFE6]/70 line-through" : "text-[#ff7a7a]"
 
 export function FeeStatusPill({ status }: { status: string | null | undefined }) {
-  return <span className={`text-[11px] ${feeStatusTone(status)}`}>{feeStatusLabel(status)}</span>
+  return <span className={`text-[14px] ${feeStatusTone(status)}`}>{feeStatusLabel(status)}</span>
 }
 
 /** Paid so far and still due on one gig, the same rules as lib/server/payments.ts. */

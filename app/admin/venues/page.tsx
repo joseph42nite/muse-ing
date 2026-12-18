@@ -34,7 +34,7 @@ const day = (d: string | null) =>
   d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—"
 
 function Plan({ s }: { s: VenueRow["subscription"] }) {
-  if (s.state === "free") return <span className="text-[#F4EFE6]/60">Free</span>
+  if (s.state === "free") return <span className="text-[#F4EFE6]/85">Free</span>
   const tone =
     s.state === "locked" ? "text-[#ff9a9a]" : s.state === "grace" || s.state === "due_soon" ? "text-[#F4EFE6]" : "text-[#F4EFE6]/80"
   const line =
@@ -48,7 +48,7 @@ function Plan({ s }: { s: VenueRow["subscription"] }) {
       <p>
         ₹{s.amount.toLocaleString("en-IN")}/{per[s.period]}
       </p>
-      <p className={`text-[11px] ${tone}`}>{line}</p>
+      <p className={`text-[14px] ${tone}`}>{line}</p>
     </div>
   )
 }
@@ -59,7 +59,7 @@ const columns: Column<VenueRow>[] = [
     cell: (v) => (
       <div>
         <p className="font-medium">{v.name}</p>
-        <p className="text-[11px] text-[#F4EFE6]/45">
+        <p className="text-[14px] text-[#F4EFE6]/78">
           {v.city ?? "—"}
           {v.company_name ? ` · ${v.company_name}` : ""}
         </p>
@@ -72,7 +72,7 @@ const columns: Column<VenueRow>[] = [
       v.poc_name || v.poc_phone || v.phone ? (
         <div>
           <p>{v.poc_name ?? "—"}</p>
-          <p className="text-[11px] text-[#F4EFE6]/45">{v.poc_phone ?? v.phone}</p>
+          <p className="text-[14px] text-[#F4EFE6]/78">{v.poc_phone ?? v.phone}</p>
         </div>
       ) : (
         <Muted>{null}</Muted>
@@ -83,13 +83,13 @@ const columns: Column<VenueRow>[] = [
     cell: (v) =>
       v.has_pin ? (
         <div>
-          <p className="text-[13px]">{v.phone}</p>
-          <p className="text-[11px] text-[#F4EFE6]/45">Phone + PIN</p>
+          <p className="text-[15px]">{v.phone}</p>
+          <p className="text-[14px] text-[#F4EFE6]/78">Phone + PIN</p>
         </div>
       ) : (
         <div>
-          <p className="text-[13px]">{v.no_email ? "—" : v.email}</p>
-          <p className="text-[11px] text-[#ff9a9a]">No PIN yet</p>
+          <p className="text-[15px]">{v.no_email ? "—" : v.email}</p>
+          <p className="text-[14px] text-[#ff9a9a]">No PIN yet</p>
         </div>
       ),
   },
@@ -119,7 +119,7 @@ const companyColumns: Column<CompanyRow>[] = [
     cell: (c) => (
       <div>
         <p className="font-medium">{c.name}</p>
-        <p className="text-[11px] text-[#F4EFE6]/45">{c.poc_name ?? "—"}</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">{c.poc_name ?? "—"}</p>
       </div>
     ),
   },
@@ -127,14 +127,14 @@ const companyColumns: Column<CompanyRow>[] = [
     header: "Login",
     cell: (c) => (
       <div>
-        <p className="text-[13px]">{c.phone ?? "—"}</p>
-        <p className={`text-[11px] ${c.has_pin ? "text-[#F4EFE6]/45" : "text-[#ff9a9a]"}`}>{c.has_pin ? "Phone + PIN" : "No PIN yet"}</p>
+        <p className="text-[15px]">{c.phone ?? "—"}</p>
+        <p className={`text-[14px] ${c.has_pin ? "text-[#F4EFE6]/78" : "text-[#ff9a9a]"}`}>{c.has_pin ? "Phone + PIN" : "No PIN yet"}</p>
       </div>
     ),
   },
   {
     header: "Venues",
-    cell: (c) => (c.venues ? <span className="text-[13px]">{c.venue_names}</span> : <Muted>None yet</Muted>),
+    cell: (c) => (c.venues ? <span className="text-[15px]">{c.venue_names}</span> : <Muted>None yet</Muted>),
   },
   { header: "Upcoming", cell: (c) => c.gigs_upcoming, className: "text-right" },
   { header: "All gigs", cell: (c) => c.gigs, className: "text-right" },
@@ -291,7 +291,7 @@ function CompanyDialog({
         <textarea className="admin-field min-h-[70px] resize-y" value={f.notes} onChange={set("notes")} />
       </Field>
       {editing && (
-        <p className="text-[12px] text-[#F4EFE6]/55">
+        <p className="text-[14px] text-[#F4EFE6]/78">
           Venues: {editing.venues ? editing.venue_names : "none yet. Open a venue above and pick this company."}
         </p>
       )}

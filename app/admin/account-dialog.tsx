@@ -312,7 +312,7 @@ export function AccountDialog({
       )}
       {SECTIONS[kind].map((section) => (
         <div key={section.title} className="space-y-4 border-t border-white/10 pt-4">
-          <p className="micro text-[#F4EFE6]/55">{section.title}</p>
+          <p className="micro text-[#F4EFE6]/78">{section.title}</p>
           <div className="grid gap-5 sm:grid-cols-2">
             {section.fields.map((x) => (
               <div key={x.key} className={x.wide ? "sm:col-span-2" : undefined}>
@@ -350,7 +350,7 @@ export function AccountDialog({
       ))}
       {venue ? (
         <div className="space-y-4 border-t border-white/10 pt-4">
-          <p className="micro text-[#F4EFE6]/55">Email login (optional)</p>
+          <p className="micro text-[#F4EFE6]/78">Email login (optional)</p>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Email" hint={noEmail ? "None yet" : undefined}>
               <input type="email" className="admin-field" value={f.email ?? ""} onChange={set("email")} />

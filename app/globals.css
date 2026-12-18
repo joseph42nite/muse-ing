@@ -188,9 +188,9 @@
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5);
 }
 .fine {
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.55;
-  color: rgba(244, 239, 230, 0.62);
+  color: rgba(244, 239, 230, 0.74);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7);
 }
 .micro {
@@ -631,6 +631,11 @@ a.card-noir:hover {
    stage (design.md §9). Labels are larger and heavier, body text is bigger and brighter. Buttons are
    the same everywhere (see Buttons above). :has() also reaches dialogs, which render
    outside the page. */
+/* The full Figtree (Regular and up): the local file is Light-only. Dialogs render outside the page, hence :has(). */
+.artist-clear,
+:root:has(.artist-clear) [data-slot="dialog-content"] {
+  font-family: var(--font-figtree-full), system-ui, sans-serif;
+}
 :root:has(.artist-clear) .micro {
   font-size: 12.5px;
   font-weight: 800;

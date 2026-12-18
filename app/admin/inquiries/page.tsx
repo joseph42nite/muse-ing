@@ -53,11 +53,11 @@ const STATUSES: { value: EnquiryStatus; label: string; tone: string }[] = [
   { value: "contacted", label: "Contacted", tone: "border-white/25 text-[#F4EFE6]/85" },
   { value: "quoted", label: "Quote sent", tone: "border-[#e8c46a]/50 text-[#e8c46a]" },
   { value: "confirmed", label: "Confirmed", tone: "border-transparent bg-[#F4EFE6] text-[#14100a]" },
-  { value: "lost", label: "Not going ahead", tone: "border-white/10 text-[#F4EFE6]/45" },
+  { value: "lost", label: "Not going ahead", tone: "border-white/10 text-[#F4EFE6]/78" },
 ]
 const statusOf = (v: string) => STATUSES.find((s) => s.value === v) ?? STATUSES[0]
 const StatusPill = ({ status }: { status: string }) => (
-  <span className={`inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[12px] ${statusOf(status).tone}`}>{statusOf(status).label}</span>
+  <span className={`inline-block whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[14px] ${statusOf(status).tone}`}>{statusOf(status).label}</span>
 )
 
 interface EnquiryArtist {
@@ -239,13 +239,13 @@ function EnquiryDialog({
         <textarea className="admin-field min-h-[90px] resize-y" value={f.admin_notes} onChange={set("admin_notes")} />
       </Field>
       {enquiry?.event_id && (
-        <p className="rounded-xl border border-white/10 px-3 py-2 text-[13px]">
+        <p className="rounded-xl border border-white/10 px-3 py-2 text-[15px]">
           Event created: <span className="font-medium">{enquiry.event_title}</span>
           {enquiry.event_date_at && ` · ${dateTime(enquiry.event_date_at)}`}
         </p>
       )}
       {canCreateEvent && f.status === "confirmed" && !enquiry?.event_id && (
-        <p className="text-[12px] text-[#F4EFE6]/55">Confirmed: use “Save and create event” to add the gig, filled in from this enquiry.</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">Confirmed: use “Save and create event” to add the gig, filled in from this enquiry.</p>
       )}
     </FormDialog>
   )
@@ -258,16 +258,16 @@ const whatsapp = (phone: string) => {
 }
 
 const contactColumns: Column<InquiryRow>[] = [
-  { header: "Received", cell: (i) => <span className="text-sm text-muted-foreground">{dateTime(i.created_at)}</span> },
+  { header: "Received", cell: (i) => <span className="text-[15px] text-muted-foreground">{dateTime(i.created_at)}</span> },
   {
     header: "From",
     cell: (i) => (
       <div>
         <div className="font-medium">{i.name}</div>
-        <a className="text-xs text-primary underline" href={`mailto:${i.email}`}>
+        <a className="text-[14px] text-primary underline" href={`mailto:${i.email}`}>
           {i.email}
         </a>
-        {i.phone && <div className="text-xs text-muted-foreground">{i.phone}</div>}
+        {i.phone && <div className="text-[14px] text-muted-foreground">{i.phone}</div>}
       </div>
     ),
   },
@@ -275,7 +275,7 @@ const contactColumns: Column<InquiryRow>[] = [
   { header: "Event", cell: (i) => i.event_title ?? i.event_id ?? "—" },
   {
     header: "Message",
-    cell: (i) => <p className="max-w-md whitespace-pre-wrap text-sm">{i.message || "—"}</p>,
+    cell: (i) => <p className="max-w-md whitespace-pre-wrap text-[15px]">{i.message || "—"}</p>,
   },
 ]
 
@@ -346,7 +346,7 @@ export default function InquiriesPage() {
             </a>
           </div>
           {e.email && (
-            <a href={`mailto:${e.email}`} className="block text-[#F4EFE6]/60 underline underline-offset-4">
+            <a href={`mailto:${e.email}`} className="block text-[#F4EFE6]/85 underline underline-offset-4">
               {e.email}
             </a>
           )}
@@ -360,12 +360,12 @@ export default function InquiriesPage() {
           <StatusPill status={e.status} />
           {e.quoted_amount != null && <div className="whitespace-nowrap">Quoted {inr(e.quoted_amount)}</div>}
           {e.follow_up_on && e.status !== "confirmed" && e.status !== "lost" && (
-            <div className={`whitespace-nowrap text-[12px] ${followUpDue(e) ? "font-medium text-[#ff9a9a]" : "text-[#F4EFE6]/70"}`}>
+            <div className={`whitespace-nowrap text-[14px] ${followUpDue(e) ? "font-medium text-[#ff9a9a]" : "text-[#F4EFE6]/70"}`}>
               Follow up: {followUpLabel(e.follow_up_on)}
             </div>
           )}
           {e.event_id ? (
-            <div className="text-[12px] text-[#F4EFE6]/60">Event: {e.event_title}</div>
+            <div className="text-[14px] text-[#F4EFE6]/85">Event: {e.event_title}</div>
           ) : (
             canCreateEvent && e.status === "confirmed" && (
               <Button
@@ -380,7 +380,7 @@ export default function InquiriesPage() {
               </Button>
             )
           )}
-          {e.admin_notes && <p className="max-w-[220px] truncate text-[12px] text-[#F4EFE6]/55" title={e.admin_notes}>{e.admin_notes}</p>}
+          {e.admin_notes && <p className="max-w-[220px] truncate text-[14px] text-[#F4EFE6]/78" title={e.admin_notes}>{e.admin_notes}</p>}
         </div>
       ),
     },
@@ -389,11 +389,11 @@ export default function InquiriesPage() {
       cell: (e) => (
         <div className="space-y-0.5">
           <div>{e.booking_type || "—"}</div>
-          <div className="text-[#F4EFE6]/60">
+          <div className="text-[#F4EFE6]/85">
             {[e.event_date && shortDate(e.event_date), e.city, e.guests && `${e.guests} guests`].filter(Boolean).join(" · ") || null}
           </div>
-          {e.venue && <div className="text-[#F4EFE6]/60">{e.venue}</div>}
-          {e.budget && <div className="text-[#F4EFE6]/60">Budget: {e.budget}</div>}
+          {e.venue && <div className="text-[#F4EFE6]/85">{e.venue}</div>}
+          {e.budget && <div className="text-[#F4EFE6]/85">Budget: {e.budget}</div>}
         </div>
       ),
     },
@@ -406,11 +406,11 @@ export default function InquiriesPage() {
         title="Enquiries"
         subtitle={`Booking enquiries from each artist's page, with the client's number so we can call them for the artist. Click one to set the artist, status, quote, follow-up date and notes${canCreateEvent ? "; a confirmed one becomes an event" : ""}. Contact-form messages are below.`}
       />
-      {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[13px]">{notice}</p>}
+      {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[15px]">{notice}</p>}
 
       <div className="flex flex-wrap items-end gap-3" role="search">
         <label className="grid min-w-[240px] flex-1 gap-1.5 sm:max-w-sm">
-          <span className="text-[12px] text-[#F4EFE6]/60">Search</span>
+          <span className="text-[14px] text-[#F4EFE6]/85">Search</span>
           <input
             type="search"
             value={q}
@@ -421,7 +421,7 @@ export default function InquiriesPage() {
           />
         </label>
         <label className="grid gap-1.5">
-          <span className="text-[12px] text-[#F4EFE6]/60">Artist</span>
+          <span className="text-[14px] text-[#F4EFE6]/85">Artist</span>
           <select className="admin-field min-w-[200px]" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Show enquiries for">
             <option value={ALL}>All artists ({data?.enquiries.length ?? 0})</option>
             {general > 0 && <option value={GENERAL}>General enquiries ({general})</option>}
@@ -433,7 +433,7 @@ export default function InquiriesPage() {
           </select>
         </label>
         <label className="grid gap-1.5">
-          <span className="text-[12px] text-[#F4EFE6]/60">Status</span>
+          <span className="text-[14px] text-[#F4EFE6]/85">Status</span>
           <select className="admin-field min-w-[170px]" value={statusPick} onChange={(e) => setStatusPick(e.target.value)} aria-label="Show enquiries that are">
             {[{ value: ANY_STATUS, label: "Any status" }, ...STATUSES].map((st) => (
               <option key={st.value} value={st.value}>
@@ -462,9 +462,9 @@ export default function InquiriesPage() {
       {artist && (
         <section className="admin-panel grid gap-5 p-5 sm:grid-cols-[1fr_1.2fr] sm:p-6">
           <div>
-            <h2 className="micro text-[#F4EFE6]/60">Artist</h2>
+            <h2 className="micro text-[#F4EFE6]/85">Artist</h2>
             <p className="title-x mt-2 text-[24px]">{artist.name}</p>
-            <p className="mt-1 text-[13px] text-[#F4EFE6]/65">{[artist.category, artist.city].filter(Boolean).join(" · ")}</p>
+            <p className="mt-1 text-[15px] text-[#F4EFE6]/85">{[artist.category, artist.city].filter(Boolean).join(" · ")}</p>
             <div className="mt-4 flex flex-wrap gap-2">
               {artist.phone && (
                 <a href={`tel:${artist.phone.replace(/[^\d+]/g, "")}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
@@ -479,11 +479,11 @@ export default function InquiriesPage() {
             </div>
           </div>
           <div>
-            <h2 className="micro text-[#F4EFE6]/60">Their fees</h2>
+            <h2 className="micro text-[#F4EFE6]/85">Their fees</h2>
             {artist.booking_fees ? (
               <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed">{artist.booking_fees}</p>
             ) : (
-              <p className="mt-2 text-[13px] text-[#F4EFE6]/55">
+              <p className="mt-2 text-[15px] text-[#F4EFE6]/78">
                 Not set yet. The artist adds them in their portal under Profile → Your fees.
               </p>
             )}

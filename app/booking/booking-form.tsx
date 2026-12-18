@@ -91,7 +91,7 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
       <div role="status" className="py-14 text-center">
         <div className="dots mx-auto w-fit"><i /></div>
         <p className="title-x mt-5 text-3xl sm:text-4xl">Thanks, {sent}</p>
-        <p className="mx-auto mt-3 max-w-xs text-sm text-[#F4EFE6]/70">
+        <p className="mx-auto mt-3 max-w-xs text-[16px] text-[#F4EFE6]/85">
           We&rsquo;ve got your enquiry{artist ? ` for ${artist.name}` : ""} and will call or WhatsApp you within one
           working day.
         </p>
@@ -104,13 +104,13 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
   }
 
   const field = "field-noir"
-  const label = "micro text-[#F4EFE6]/50"
+  const label = "micro text-[#F4EFE6]/75"
 
   return (
     <form onSubmit={submit} noValidate className="space-y-6">
       <div>
         <h2 className="title-x text-2xl sm:text-3xl">{artist ? `Book ${artist.name}` : "Tell us about it"}</h2>
-        <p className="mt-2 text-xs text-[#F4EFE6]/50">Fields marked * are required.</p>
+        <p className="mt-2 text-[14px] text-[#F4EFE6]/75">Fields marked * are required.</p>
       </div>
 
       <label className="block">
@@ -199,7 +199,7 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
         className="absolute -left-[9999px] h-0 w-0 opacity-0"
       />
 
-      <label className="flex items-start gap-3 text-xs leading-relaxed text-[#F4EFE6]/65">
+      <label className="flex items-start gap-3 text-[14px] leading-relaxed text-[#F4EFE6]/85">
         <input type="checkbox" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#F4EFE6]" />
         <span>
           I agree to the{" "}
@@ -210,7 +210,7 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
         </span>
       </label>
 
-      {error && <p role="alert" className="text-sm font-medium text-[#ff9a8a]">{error}</p>}
+      {error && <p role="alert" className="text-[16px] font-medium text-[#ff9a8a]">{error}</p>}
 
       <Button block type="submit" disabled={sending}>
         {sending ? "Sending…" : "Send enquiry"}
