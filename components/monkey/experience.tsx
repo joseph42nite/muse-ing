@@ -79,7 +79,7 @@ export default function Experience() {
   return (
     <>
     <div ref={runway} className="relative bg-[#070709]" style={{ height: `${SCROLL_LENGTH_VH}vh` }}>
-      <div className="sticky top-0 h-screen w-full overflow-hidden">
+      <div className="sticky top-0 h-svh w-full overflow-hidden">
         {hasWebGL && <Stage onReady={onReady} active={onStage} />}
         <Overlay jump={jump} />
         {/* The site loading screen, held until the studio and his head are built */}

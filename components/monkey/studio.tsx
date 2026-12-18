@@ -4,7 +4,7 @@ import * as THREE from "three"
 import { useEffect, useMemo, useRef } from "react"
 import { useFrame, useThree } from "@react-three/fiber"
 import { MeshReflectorMaterial } from "@react-three/drei"
-import { FLOOR, GLITCH_GLYPHS, scroll, smooth, travel } from "./store"
+import { FLOOR, GLITCH_GLYPHS, lerp, LOGO_FLY, logoMark, scroll, smooth, travel } from "./store"
 
 /*
  * The studio he stands in, after the reference: a seamless deep-red backdrop that glows in the
@@ -262,10 +262,11 @@ const TITLE_TOP_WIDE = 0.03
  * letter flickers through broken block glyphs and snaps into place at its own moment. Then, as
  * you start to scroll, the word folds into its logo: the letters after the dash slide into it
  * and vanish, then the M slides right over the letters up to the dash, swallowing them,
- * leaving "M-" centred in the frame. A smaller line (`sub`) sits under the word and stays put.
+ * leaving "M-" centred in the frame, which then flies up to the top left and becomes the
+ * header's logo. A smaller line (`sub`) sits under the word and fades as it folds.
  */
 export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
-  const { camera } = useThree()
+  const { camera, size } = useThree()
   const mesh = useRef<THREE.Mesh>(null)
   const dash = text.indexOf("-")
   const cv = useMemo(() => {
@@ -280,7 +281,8 @@ export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
     t.anisotropy = 8
     return t
   }, [cv])
-  const anim = useRef({ ready: false, start: 0, last: "", family: "Arial Black" })
+  // mFrac: how much of the plate's width the folded "M-" takes, for sizing its flight to the logo
+  const anim = useRef({ ready: false, start: 0, last: "", family: "Arial Black", mFrac: 0 })
 
   useEffect(() => {
     const display = getComputedStyle(document.body).getPropertyValue("--font-display").trim()
@@ -299,7 +301,8 @@ export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
     const m = mesh.current
     if (!m) return
     const t = scroll.value
-    const vis = 1 - smooth(0.06, 0.11, t)
+    // Stays on through the fold and the flight, then hands over to the header's M- logo
+    const vis = 1 - smooth(LOGO_FLY[1], LOGO_FLY[1] + 0.015, t)
     m.visible = vis > 0.01
     ;(m.material as THREE.MeshBasicMaterial).opacity = vis
 
@@ -310,6 +313,7 @@ export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
     const w = h * cam.aspect
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion)
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)
     // Full width on phones, but capped by the frame height on wide screens: otherwise the
     // word runs out into the near-black vignette at the edges and the line under it drops down
     // behind his head. Keep TITLE_MAX_H in step with the overlay's hairline (overlay.tsx).
@@ -317,9 +321,25 @@ export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
     const plateW = wide ? h * TITLE_MAX_H : w * 0.96
     const plateH = plateW * (cv.height / cv.width)
     const top = wide ? TITLE_TOP_WIDE : TITLE_TOP
-    m.position.copy(cam.position).addScaledVector(fwd, D).addScaledVector(up, h / 2 - plateH / 2 - h * top)
+    // Where "M-" sits on the plate: centred across, at the word's line, above the plate's middle
+    const wordUp = ((cv.height / 2 - WORD_Y) / cv.height) * plateH
+    const mid = cam.position.clone().addScaledVector(fwd, D)
+    const from = mid.clone().addScaledVector(up, h / 2 - plateH / 2 - h * top + wordUp)
+    // Once folded, the M- flies to the header's logo (top left), shrinking to its size
+    const fly = smooth(LOGO_FLY[0], LOGO_FLY[1], t)
+    const r = fly > 0 && anim.current.mFrac > 0 ? logoMark.el?.getBoundingClientRect() : undefined
+    let s = 1
+    const at = from
+    if (r && r.width > 0) {
+      const tx = ((r.left + r.width / 2 - size.left) / size.width - 0.5) * w
+      const ty = (0.5 - (r.top + r.height / 2 - size.top) / size.height) * h
+      const to = mid.clone().addScaledVector(side, tx).addScaledVector(up, ty)
+      at.lerp(to, fly)
+      s = lerp(1, (r.width / size.width) * w / (anim.current.mFrac * plateW), fly)
+    }
+    m.position.copy(at).addScaledVector(up, -wordUp * s)
     m.quaternion.copy(cam.quaternion)
-    m.scale.set(plateW, plateH, 1)
+    m.scale.set(plateW * s, plateH * s, 1)
 
     if (!anim.current.ready) return
 
@@ -362,12 +382,15 @@ export function BackTitle({ text, sub = "" }: { text: string; sub?: string }) {
     const mL = left[0] + b * (mEnd - left[0])
     const dashL = left[dash] + b * (mEnd + wM - left[dash])
     const mR = mL + wM
+    anim.current.mFrac = (wM + wDash) / cv.width
 
     g.clearRect(0, 0, cv.width, cv.height)
     // The smaller line tucked under the word, in cream like the loading screen's "Live music", widely
     // tracked and kept small so it doesn't compete with the word; it stays put while the word folds
     if (sub) {
       g.save()
+      // It goes as the word folds, so only "M-" is left to fly to the corner
+      g.globalAlpha = 1 - a
       g.font = `800 expanded 72px ${anim.current.family}`
       if ("fontStretch" in g) (g as CanvasRenderingContext2D & { fontStretch: string }).fontStretch = "expanded"
       if ("letterSpacing" in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "18px"

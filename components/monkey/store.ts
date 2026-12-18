@@ -148,3 +148,9 @@ export const STOPS: { at: number; hold: readonly [number, number] }[] = [
 
 /** When the scroll last landed on a stop, and which way it was going: the camera bobs as it settles. */
 export const landing = { at: -1, dir: 1 }
+
+/** The header's M- logo, top left: the hero title folds into M- and flies there to become it. */
+export const logoMark = { el: null as HTMLElement | null }
+
+/** Scroll span over which the folded "M-" flies to that logo. The overlay fades the logo in as it lands. */
+export const LOGO_FLY = [0.05, 0.1] as const

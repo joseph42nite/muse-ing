@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import { FORM_TAB_EVENT, type Inquiry } from "./form-tab"
 import { ArrowRight, ArrowUpRight, MapPin } from "lucide-react"
 import SiteMenu from "@/components/site-menu"
-import { COPY, GLITCH_GLYPHS, scroll, smooth, SMASH, win } from "./store"
+import { COPY, GLITCH_GLYPHS, LOGO_FLY, logoMark, scroll, smooth, SMASH, win } from "./store"
 
 interface OverlayEvent {
   id: string
@@ -178,6 +178,8 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
     const loop = () => {
       const t = scroll.value
       set("hero", 1 - smooth(0.04, 0.1, t))
+      // The M- that the hero title folds into lands here and stays
+      set("logo", smooth(LOGO_FLY[1], LOGO_FLY[1] + 0.015, t))
       set("s2", win(t, ...COPY.about))
       set("s3", win(t, ...COPY.strut))
       set("s4", win(t, ...COPY.gigs))
@@ -259,8 +261,22 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
     <div className="pointer-events-none absolute inset-0 text-[#F4EFE6]">
       <h1 className="sr-only">Muse-ing: live music where the crowd picks the songs. Book a gig, book an artist, or join as an artist for free.</h1>
 
-      {/* Header: a quiet tag in the middle and the menu right (artist login lives in the menu) */}
-      <header className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-end px-7 pt-7 sm:px-12 sm:pt-10">
+      {/* Header: the M- logo left (the hero title flies into it), a quiet tag in the middle and the
+          menu right (artist login lives in the menu) */}
+      <header className="pointer-events-auto absolute inset-x-0 top-0 z-20 flex items-center justify-between px-7 pt-7 sm:px-12 sm:pt-10">
+        <button
+          type="button"
+          ref={(el) => {
+            refs.current.logo = el
+            logoMark.el = el
+          }}
+          onClick={() => go(0)}
+          aria-label="Back to the top"
+          style={{ opacity: 0, visibility: "hidden" }}
+          className="title-x text-[26px] sm:text-[30px]"
+        >
+          M-
+        </button>
         <p className="micro absolute left-1/2 -translate-x-1/2 text-[#F4EFE6]/55 max-md:hidden">Live music · Real-time setlists</p>
         <SiteMenu
           onPick={(t) => (t === "gigs" ? go(0.68) : go(1, () => setInquiry(t === "join" ? "artist" : "host")))}
@@ -272,7 +288,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       <section
         ref={reg("hero")}
         aria-label="Muse-ing"
-        className="absolute inset-x-0 top-[calc(9vh+26vw)] [@media(min-aspect-ratio:95/96)]:top-[calc(3vh+25.7vh)] px-5 sm:px-8"
+        className="absolute inset-x-0 top-[calc(9svh+26vw)] [@media(min-aspect-ratio:95/96)]:top-[calc(3svh+25.7svh)] px-5 sm:px-8"
       >
         <div className="mx-auto h-px w-full bg-[#F4EFE6]/70" />
         <div className="mt-3 flex justify-between gap-6 sm:mt-4 sm:justify-start sm:gap-[18vw]">
@@ -416,7 +432,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       {/* Scene 5: impact flash, then the form behind the glass */}
       <div ref={reg("flash")} className="absolute inset-0 bg-white" style={{ opacity: 0 }} />
       <section ref={reg("form")} aria-label="Book or host" className="absolute inset-0 z-10 flex items-center justify-center bg-[#05050a]/55 p-4 pt-16 backdrop-blur-[2px]" style={{ opacity: 0 }}>
-        <div className="max-h-[86vh] w-full max-w-[640px] overflow-y-auto card-noir px-6 py-9 text-[#F4EFE6] sm:px-14 sm:py-12">
+        <div className="max-h-[86svh] w-full max-w-[640px] overflow-y-auto card-noir px-6 py-9 text-[#F4EFE6] sm:px-14 sm:py-12">
           <div className="dots mx-auto w-fit"><i /></div>
           <h2 className="title-x mt-4 text-center text-[32px] sm:text-[44px]">
             <Decode lines={TITLES.form} section="form" />
