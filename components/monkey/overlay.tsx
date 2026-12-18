@@ -333,7 +333,7 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
       <section
         ref={reg("s3")}
         aria-label="At your table"
-        className="absolute left-5 top-1/2 max-w-[400px] -translate-y-1/2 max-sm:bottom-24 max-sm:right-5 max-sm:top-auto max-sm:max-w-none max-sm:translate-y-0 sm:left-[7vw]"
+        className="absolute left-5 top-1/2 max-w-[400px] -translate-y-1/2 sm:w-[400px] max-sm:bottom-24 max-sm:right-5 max-sm:top-auto max-sm:max-w-none max-sm:translate-y-0 sm:left-[7vw]"
         style={{ opacity: 0 }}
       >
         <div className="rise">
@@ -354,9 +354,10 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
                   All artists <ArrowUpRight className="h-3 w-3 text-[#F4EFE6]" />
                 </Link>
               </div>
-              <ul className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
-                {artists.map((a) => (
-                  <li key={a.id} className="w-[84px] shrink-0">
+              {/* Four whole cards, no sideways scroll that slices the fifth in half; the rest live behind All artists. */}
+              <ul className="mt-3 grid grid-cols-4 gap-2.5">
+                {artists.slice(0, 4).map((a) => (
+                  <li key={a.id} className="min-w-0">
                     <Link href={`/artists/${a.slug}`} className="group block">
                       <span className="relative block aspect-square overflow-hidden rounded-md border border-white/10 bg-[radial-gradient(120%_90%_at_50%_10%,#9e0a14_0%,#6b0510_45%,#170306_100%)] transition group-hover:border-white/50">
                         {a.avatar_url ? (
@@ -365,8 +366,8 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
                           <span className="title-x absolute inset-0 flex items-center justify-center text-[32px] text-[#F4EFE6]/80">{a.name.slice(0, 1)}</span>
                         )}
                       </span>
-                      <span className="mt-1.5 block truncate text-[11px] text-[#F4EFE6] group-hover:text-white">{a.name}</span>
-                      <span className="micro block text-[#F4EFE6]/50">Book</span>
+                      <span className="mt-2 line-clamp-2 min-h-[2.5em] break-words text-[12px] leading-[1.25] text-[#F4EFE6] group-hover:text-white" title={a.name}>{a.name}</span>
+                      <span className="micro mt-1 block text-[#F4EFE6]/50 group-hover:text-[#F4EFE6]">Book</span>
                     </Link>
                   </li>
                 ))}
