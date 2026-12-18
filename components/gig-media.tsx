@@ -21,10 +21,11 @@ export default function GigMedia({ artistName, venueName, artist, venue }: GigMe
     <div className="space-y-14">
       {hasArtist && (
         <section aria-labelledby="past-shows">
-          <div className="flex items-end justify-between gap-4">
+          {/* On phones the Artist page button goes under the name, so a long name keeps whole words */}
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
               <p className="micro text-[#F4EFE6]/55">Watch before you go</p>
-              <h2 id="past-shows" className="title-x mt-2 text-[28px] [overflow-wrap:anywhere] sm:text-[36px]">
+              <h2 id="past-shows" className="title-x mt-2 text-[26px] [hyphens:none] [overflow-wrap:break-word] sm:text-[36px]">
                 {artistName} live
               </h2>
             </div>
@@ -49,7 +50,7 @@ export default function GigMedia({ artistName, venueName, artist, venue }: GigMe
       {hasVenue && (
         <section aria-labelledby="the-venue">
           <p className="micro text-[#F4EFE6]/55">The venue</p>
-          <h2 id="the-venue" className="title-x mt-2 text-[28px] [overflow-wrap:anywhere] sm:text-[36px]">
+          <h2 id="the-venue" className="title-x mt-2 text-[26px] [hyphens:none] [overflow-wrap:break-word] sm:text-[36px]">
             {venueName}
           </h2>
           {venue.photos.length > 0 && (

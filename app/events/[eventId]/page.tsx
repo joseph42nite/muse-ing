@@ -202,8 +202,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
               <p className="micro leading-[1.5]">
                 Starts <span className="block text-[#F4EFE6]/60">{time ? `${time} IST` : "To be announced"}</span>
               </p>
-              <p className="micro leading-[1.5]">
-                {venue} <span className="block text-[#F4EFE6]/60">{city || "Venue"}</span>
+              {/* Just the venue's name up here: a location saved as a full street address is shown whole in the details below */}
+              <p className="micro leading-[1.5] [overflow-wrap:anywhere]">
+                {venue.split(",")[0].trim()} <span className="block text-[#F4EFE6]/60">{city || "Venue"}</span>
               </p>
               <p className="micro leading-[1.5]">
                 Entry <span className="block text-[#F4EFE6]/60">{paid ? (manyTypes ? price : `${price} per person`) : "Free"}</span>
