@@ -4,10 +4,11 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { GraduationCap, LogOut, Menu, MessageSquareWarning, X, type LucideIcon } from "lucide-react"
+import { GraduationCap, LogOut, MessageSquareWarning, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import Feedback from "@/components/feedback"
 import { SidebarToggle, useSidebarCollapsed } from "@/components/sidebar-collapse"
+import { GlassBadge, GlassDivider, GlassMenu, glassItem, glassItemActive, glassSubItem } from "@/components/glass-menu"
 import "@/app/admin/admin-noir.css"
 
 export interface PortalNavItem {
@@ -174,6 +175,64 @@ export default function PortalShell({
     </Link>
   )
 
+  // The phone menu. Feedback wraps it from outside, so its dialog stays open after the panel closes.
+  const phoneMenu = (showFeedback?: () => void) => (
+    <GlassMenu open={open} onOpenChange={setOpen} dot={nav.some((i) => i.badge)} buttonProps={{ "data-tour": "menu" }}>
+      {nav.map((item) => {
+        const { href, label, icon: Icon, badge } = item
+        const active = isActive(item)
+        return (
+          <Link
+            key={href}
+            href={href}
+            data-tour={`nav-${href}`}
+            aria-current={active ? "page" : undefined}
+            onClick={() => setOpen(false)}
+            className={cn(glassItem, active && glassItemActive)}
+          >
+            <span className="min-w-0 truncate">{label}</span>
+            <span className="flex shrink-0 items-center gap-2">
+              {badge && <GlassBadge active={active}>{badge}</GlassBadge>}
+              <Icon className="h-4 w-4 opacity-60" />
+            </span>
+          </Link>
+        )
+      })}
+      <GlassDivider />
+      <div className="px-4 pb-1 pt-2">
+        <p className={cn("truncate text-[#F4EFE6]", clear ? "text-[15px] font-semibold" : "text-[13px]")}>{user.name}</p>
+        <p className={cn("truncate", clear ? "text-[13px] text-[#F4EFE6]/75" : "text-[11.5px] text-[#F4EFE6]/50")}>{user.email}</p>
+      </div>
+      {onTour && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false)
+            onTour()
+          }}
+          className={glassSubItem}
+        >
+          Practice tour <GraduationCap className="h-4 w-4 opacity-60" />
+        </button>
+      )}
+      {showFeedback && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false)
+            showFeedback()
+          }}
+          className={glassSubItem}
+        >
+          Complaint or suggestion <MessageSquareWarning className="h-4 w-4 opacity-60" />
+        </button>
+      )}
+      <button type="button" onClick={logout} className={glassSubItem}>
+        Sign out <LogOut className="h-4 w-4 opacity-60" />
+      </button>
+    </GlassMenu>
+  )
+
   return (
     <div className={cn("admin-noir", clear && "artist-clear")}>
       {/* Desktop sidebar */}
@@ -193,24 +252,11 @@ export default function PortalShell({
         {footer(collapsed)}
       </aside>
 
-      {/* Phone / tablet header */}
+      {/* Phone / tablet header, with the landing's glass menu */}
       <header className="sticky top-0 z-30 flex items-center justify-between glass-bar px-5 py-4 sm:px-8 lg:hidden">
         {brand(false)}
-        <button
-          onClick={() => setOpen((o) => !o)}
-          data-tour="menu"
-          aria-label={open ? "Close menu" : "Open menu"}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F4EFE6] text-[#14100a]"
-        >
-          {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-        </button>
+        {feedback ? <Feedback>{(show) => phoneMenu(show)}</Feedback> : phoneMenu()}
       </header>
-      {open && (
-        <div className="fixed inset-x-0 bottom-0 top-[73px] z-20 flex flex-col justify-between gap-6 overflow-y-auto glass-thick rounded-none px-5 py-6 sm:px-8 lg:hidden">
-          {links(false)}
-          {footer(false)}
-        </div>
-      )}
 
       <main className={cn("min-w-0 px-5 py-8 sm:px-8 lg:px-10 lg:py-10", collapsed ? "lg:ml-[76px]" : "lg:ml-60")}>
         {tabs && (

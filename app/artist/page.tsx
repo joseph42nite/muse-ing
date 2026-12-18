@@ -10,7 +10,6 @@ import {
   ExternalLink,
   GripVertical,
   LogOut,
-  Menu,
   MessageSquareWarning,
   Music,
   Play,
@@ -52,6 +51,7 @@ import { Practice, isLeftover, practice, setPractice } from "./practice"
 import { TourEnd, TourGuide, TourWelcome } from "./tour"
 import { Button, buttonClass } from "@/components/button"
 import Feedback from "@/components/feedback"
+import { GlassBadge, GlassDivider, GlassMenu, glassItem, glassItemActive, glassSubItem } from "@/components/glass-menu"
 import PartnerCard from "./partner-card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SidebarToggle, useSidebarCollapsed } from "@/components/sidebar-collapse"
@@ -2100,30 +2100,97 @@ export default function ArtistDashboardPage() {
         {footer(collapsed)}
       </aside>
 
+      {/* Phone / tablet header, with the landing's glass menu. Feedback wraps it from outside, so its
+          dialog stays open after the panel closes. */}
       <header className="sticky top-0 z-30 flex items-center justify-between glass-bar px-5 py-4 sm:px-8 lg:hidden">
         {brand(false)}
-        <button
-          type="button"
-          onClick={() => setMenuOpen((o) => !o)}
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          data-tour="menu"
-          className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#F4EFE6] text-[#14100a]"
-        >
-          {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          {!menuOpen && (waitingRequests.length > 0 || earningsSummary.pendingCount > 0) && (
-            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[#0b0a0e] bg-[#D92323]" />
+        <Feedback>
+          {(showFeedback) => (
+            <GlassMenu
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              dot={waitingRequests.length > 0 || earningsSummary.pendingCount > 0}
+              buttonProps={{ "data-tour": "menu" }}
+            >
+              {nav.map(({ id, label, icon: Icon, badge, alert }) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-tour={`nav-${id}`}
+                  aria-current={view === id ? "page" : undefined}
+                  onClick={() => {
+                    setView(id)
+                    setMenuOpen(false)
+                  }}
+                  className={cn(glassItem, view === id && glassItemActive)}
+                >
+                  <span className="min-w-0 truncate">{label}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {badge && (
+                      <GlassBadge active={view === id && !alert} alert={alert}>
+                        {badge}
+                      </GlassBadge>
+                    )}
+                    <Icon className="h-4 w-4 opacity-60" />
+                  </span>
+                </button>
+              ))}
+              {activeGig && !tour && (
+                <>
+                  <GlassDivider />
+                  <p className="micro px-4 pb-1 pt-2 text-[#F4EFE6]/50">Screens</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      openLedScreen()
+                    }}
+                    className={glassSubItem}
+                  >
+                    {ledOpen ? "LED screen on" : "Open LED screen"} <Tv className="h-4 w-4 opacity-60" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setQrOpen(true)
+                    }}
+                    className={glassSubItem}
+                  >
+                    Table QR <QrCode className="h-4 w-4 opacity-60" />
+                  </button>
+                  <a href={`/live/${activeGig.id}`} target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)} className={glassSubItem}>
+                    Audience view <ExternalLink className="h-4 w-4 opacity-60" />
+                  </a>
+                </>
+              )}
+              <GlassDivider />
+              <div className="px-4 pb-1 pt-2">
+                <p className="truncate text-[15px] font-semibold text-[#F4EFE6]">{artist?.name}</p>
+                <p className="truncate text-[13px] text-[#F4EFE6]/75">{artist?.email}</p>
+              </div>
+              {!tour && (
+                <button type="button" onClick={startTour} className={glassSubItem}>
+                  Practice tour <GraduationCap className="h-4 w-4 opacity-60" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false)
+                  showFeedback()
+                }}
+                className={glassSubItem}
+              >
+                Complaint or suggestion <MessageSquareWarning className="h-4 w-4 opacity-60" />
+              </button>
+              <button type="button" onClick={logout} className={glassSubItem}>
+                Sign out <LogOut className="h-4 w-4 opacity-60" />
+              </button>
+            </GlassMenu>
           )}
-        </button>
+        </Feedback>
       </header>
-      {menuOpen && (
-        <div className="fixed inset-x-0 bottom-0 top-[73px] z-20 flex flex-col justify-between gap-6 overflow-y-auto glass-thick rounded-none px-5 py-6 sm:px-8 lg:hidden">
-          <div className="space-y-8">
-            {navLinks(false)}
-            {stageTools(false)}
-          </div>
-          {footer(false)}
-        </div>
-      )}
 
       <Dialog open={!!callout} onOpenChange={(o) => !o && setCallout(null)}>
         <DialogContent className="bg-card border-border" showCloseButton={false}>
