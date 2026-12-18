@@ -19,8 +19,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = artistBySlug((await params).slug)
   if (!a) return { title: "Artist not found | Muse-ing" }
   const what = a.category || "Live musician"
-  const title = `${a.name} | Book on Muse-ing`
-  const shareTitle = `${a.name} · ${what}${a.city ? `, ${a.city}` : ""}`
+  // "Muse-ing | Lydia Susan · Live musician": the brand first, then the artist, as on gig links (gig-share.ts).
+  const shareTitle = `Muse-ing | ${a.name} · ${what}${a.city ? `, ${a.city}` : ""}`
   const bio = (a.bio ?? "").replace(/\s+/g, " ").trim()
   // What a shared link says under the artist's name: who they are first, then what Muse-ing is.
   const description = `${bio ? `${bio.length > 160 ? `${bio.slice(0, 157).trimEnd()}…` : bio} ` : ""}Book ${a.name} for weddings, private parties, corporate events and venues on Muse-ing, the artist booking platform for live music.`
@@ -32,7 +32,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   for (let i = 0; i < v.length; i++) h = (h * 31 + v.charCodeAt(i)) | 0
   const image = { url: `${url}/opengraph-image?v=${(h >>> 0).toString(36)}`, width: 1200, height: 630, alt: `${a.name}, ${what}`, type: "image/jpeg" }
   return {
-    title,
+    // absolute: the layout's "| Muse-ing" suffix isn't added again on the end.
+    title: { absolute: shareTitle },
     description,
     alternates: { canonical: url },
     openGraph: { type: "profile", siteName: "Muse-ing", locale: "en_IN", url, title: shareTitle, description, images: [image] },
@@ -91,12 +92,22 @@ export default async function ArtistPage({ params }: Props) {
                   <span className="title-x absolute inset-0 flex items-center justify-center text-4xl">{a.name.slice(0, 1)}</span>
                 )}
               </div>
-              <div className="min-w-0">
-                <div className="dots"><i /></div>
-                <p className="micro mt-3 text-[#F4EFE6]/60">{a.category || "Live music"}</p>
+              <div className="min-w-0 space-y-2">
+                <p className="micro text-[#F4EFE6]/60">{a.category || "Live music"}</p>
+                {a.city && (
+                  <p className="micro flex items-center gap-1.5 text-[#F4EFE6]/45">
+                    <MapPin className="h-3 w-3" /> {a.city}
+                  </p>
+                )}
               </div>
             </div>
             <h1 className="title-x mt-6 text-[clamp(40px,9vw,84px)] leading-[0.9] [overflow-wrap:anywhere]">{a.name}</h1>
+            {/* Up here, above the form, so phones see it before scrolling past the form */}
+            {ig && (
+              <a href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer" className="pill-dark micro mt-6">
+                <Instagram className="h-3 w-3" /> Follow @{ig}
+              </a>
+            )}
           </section>
 
           <section id="book" aria-label={`Book ${a.name}`} className="rounded-[28px] border border-white/10 bg-white/[0.03] p-6 sm:p-9 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
@@ -107,7 +118,7 @@ export default async function ArtistPage({ params }: Props) {
           </section>
 
           <section className="lg:col-start-1 lg:row-start-2">
-            {a.bio && <p className="max-w-lg whitespace-pre-line lg:mt-6 text-[15px] leading-relaxed text-[#F4EFE6]/75">{a.bio}</p>}
+            {a.bio && <p className="max-w-lg whitespace-pre-line lg:mt-8 text-[15px] leading-relaxed text-[#F4EFE6]/75">{a.bio}</p>}
             {numbers.length > 0 && (
               <dl className="mt-7 flex flex-wrap gap-x-9 gap-y-5" aria-label="Track record">
                 {numbers.map((n) => (
@@ -118,19 +129,7 @@ export default async function ArtistPage({ params }: Props) {
                 ))}
               </dl>
             )}
-            <div className="mt-6 flex flex-wrap gap-2">
-              {a.city && (
-                <span className="pill-dark micro">
-                  <MapPin className="h-3 w-3" /> {a.city}
-                </span>
-              )}
-              {ig && (
-                <a href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer" className="pill-dark micro">
-                  <Instagram className="h-3 w-3" /> Follow @{ig}
-                </a>
-              )}
-            </div>
-            <p className="mt-8 max-w-md text-sm text-[#F4EFE6]/55">
+            <p className="mt-8 max-w-md first:mt-0 lg:first:mt-8 text-sm text-[#F4EFE6]/55">
               Available for private parties, weddings, corporate evenings and venue residencies. Send the form and
               we&rsquo;ll confirm availability and a quote within one working day.
             </p>

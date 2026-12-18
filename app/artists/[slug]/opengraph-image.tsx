@@ -5,8 +5,8 @@ import { artistBySlug } from "@/lib/server/artists"
 import { photoData, photoIdFrom } from "@/lib/server/photos"
 
 // The picture WhatsApp, Instagram, Facebook and X show when an artist's page link is shared: their photo,
-// their name and what they play, with a small Muse-ing mark. Without a photo, their initial on the
-// studio-red gradient instead.
+// their name and what they play, with the M- mark, in the landing's heavy, extra-wide uppercase type
+// (Archivo Expanded). Without a photo, their initial on the studio-red gradient instead.
 
 export const dynamic = "force-dynamic"
 export const alt = "Book this artist on Muse-ing"
@@ -54,8 +54,10 @@ async function photo(url: string | null, sharp: Sharp | null): Promise<string | 
   }
 }
 
+// Static cuts of the landing's display font: the image renderer can't read a variable font's width axis.
 const fonts = Promise.all([
-  readFile(join(process.cwd(), "public/fonts/InstrumentSerif-Regular.ttf")),
+  readFile(join(process.cwd(), "public/fonts/ArchivoExpanded-ExtraBold.ttf")),
+  readFile(join(process.cwd(), "public/fonts/ArchivoExpanded-Bold.ttf")),
   readFile(join(process.cwd(), "public/fonts/Figtree-Variable.ttf")),
 ])
 
@@ -65,9 +67,11 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const name = a?.name ?? "Muse-ing"
   const what = a?.category || "Live musician"
   const pic = a ? (await photo(a.avatar_url, sharp)) ?? (await photo(a.photos[0] ?? null, sharp)) : null
-  const [serif, sans] = await fonts
-  // Long names step down so they fit in two lines.
-  const nameSize = name.length > 34 ? 58 : name.length > 22 ? 72 : 92
+  const [display, label, sans] = await fonts
+  // The wide capitals run about 0.9em each: the longest word sets the size so none breaks mid-word,
+  // and long names step down so they stay within three lines.
+  const longest = Math.max(...name.split(/\s+/).map((w) => w.length))
+  const nameSize = Math.round(Math.min(name.length > 30 ? 52 : 76, 470 / (longest * 0.9)))
 
   const png = new ImageResponse(
     (
@@ -85,7 +89,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           {pic ? (
             <img src={pic} width={630} height={630} style={{ objectFit: "cover" }} alt="" />
           ) : (
-            <span style={{ fontFamily: "Serif", fontSize: 300, lineHeight: 1 }}>{name.slice(0, 1).toUpperCase()}</span>
+            <span style={{ fontFamily: "Display", fontSize: 280, lineHeight: 1 }}>{name.slice(0, 1).toUpperCase()}</span>
           )}
         </div>
         <div
@@ -99,18 +103,21 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           }}
         >
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <span style={{ fontSize: 22, letterSpacing: 5, textTransform: "uppercase", color: "rgba(244,239,230,0.6)" }}>Book live</span>
-            <span style={{ fontFamily: "Serif", fontSize: nameSize, lineHeight: 1, marginTop: 22 }}>{name}</span>
-            <span style={{ fontSize: 30, marginTop: 26, color: "rgba(244,239,230,0.85)", lineHeight: 1.25 }}>
-              {what.length > 70 ? `${what.slice(0, 68)}…` : what}
+            <span style={{ fontFamily: "Label", fontSize: 18, letterSpacing: 4, textTransform: "uppercase", color: "rgba(244,239,230,0.6)" }}>
+              Book live
             </span>
-            {a?.city && <span style={{ fontSize: 26, marginTop: 12, color: "rgba(244,239,230,0.6)" }}>{a.city}</span>}
+            <span style={{ fontFamily: "Display", fontSize: nameSize, lineHeight: 0.95, letterSpacing: -1, textTransform: "uppercase", marginTop: 24 }}>
+              {name}
+            </span>
+            <span style={{ fontFamily: "Label", fontSize: 20, letterSpacing: 3, textTransform: "uppercase", marginTop: 30, color: "rgba(244,239,230,0.8)", lineHeight: 1.4 }}>
+              {[what.length > 40 ? `${what.slice(0, 38)}…` : what, a?.city].filter(Boolean).join(" · ")}
+            </span>
           </div>
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
-            <span style={{ fontSize: 20, color: "rgba(244,239,230,0.6)", lineHeight: 1.35, maxWidth: 330 }}>
+            <span style={{ fontSize: 20, color: "rgba(244,239,230,0.6)", lineHeight: 1.35, maxWidth: 320 }}>
               Weddings, parties, corporate evenings and venues
             </span>
-            <span style={{ fontFamily: "Serif", fontSize: 40 }}>muse-ing</span>
+            <span style={{ fontFamily: "Display", fontSize: 44, lineHeight: 1 }}>M-</span>
           </div>
         </div>
       </div>
@@ -118,7 +125,8 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     {
       ...size,
       fonts: [
-        { name: "Serif", data: serif, style: "normal", weight: 400 },
+        { name: "Display", data: display, style: "normal", weight: 800 },
+        { name: "Label", data: label, style: "normal", weight: 700 },
         { name: "Figtree", data: sans, style: "normal", weight: 400 },
       ],
     },
