@@ -1,15 +1,19 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { ADMIN_ACTIVITY_EVENT } from "./admin-activity"
 
-/** Fetches an admin API route; sends the browser to /login if the session isn't an admin. */
+/**
+ * Fetches an admin API route; sends the browser to /login if the session isn't an admin. Fetches again,
+ * without the loading state, when the admin shell sees new activity, so open tables stay current.
+ */
 export function useAdminData<T>(url: string) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const reload = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (quiet: boolean) => {
+    if (!quiet) setLoading(true)
     try {
       const res = await fetch(url, { cache: "no-store" })
       if (res.status === 401 || res.status === 403) {
@@ -21,15 +25,21 @@ export function useAdminData<T>(url: string) {
       setData(body as T)
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      if (!quiet) setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }, [url])
+  const reload = useCallback(() => load(false), [load])
 
   useEffect(() => {
     void reload()
   }, [reload])
+  useEffect(() => {
+    const refresh = () => void load(true)
+    window.addEventListener(ADMIN_ACTIVITY_EVENT, refresh)
+    return () => window.removeEventListener(ADMIN_ACTIVITY_EVENT, refresh)
+  }, [load])
 
   return { data, error, loading, reload }
 }

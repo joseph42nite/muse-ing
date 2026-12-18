@@ -1,8 +1,9 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { CalendarPlus, Pencil, Plus } from "lucide-react"
+import { useSearchParams } from "next/navigation"
+import { CalendarPlus, Check, ExternalLink, Link2, Pencil, Plus } from "lucide-react"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
 import { dateTime, inr, useAdminData } from "../use-admin-data"
 import { AccountDialog, type EditableAccount } from "../account-dialog"
@@ -47,9 +48,61 @@ interface ArtistRow extends EditableAccount {
   cashfree_vendor_status: string | null
   cashfree_vendor_note: string | null
   commission_percent: number | null
+  setup: { done: number; total: number; missing: string[] }
+  slug: string | null
+  site_listed: number | null
 }
 
+// The public site, not the admin host this page runs on: links are for venues and clients.
+const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || ""
+const bookingLink = (slug: string) => `${SITE || window.location.origin}/artists/${slug}`
+
+/** Copy and open buttons for the artist's public booking page, to send to a venue or client. */
+function BookingLink({ artist }: { artist: ArtistRow }) {
+  const [copied, setCopied] = useState(false)
+  if (!artist.slug) return null
+  if (artist.site_listed === 0)
+    return (
+      <span className="micro text-[8.5px]! text-[#F4EFE6]/35" title="Their page is hidden. Set “On the website” to “Shown” in Edit to share it.">
+        Page hidden
+      </span>
+    )
+  const slug = artist.slug
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(bookingLink(slug))
+    } catch {
+      window.prompt("Copy this link:", bookingLink(slug))
+      return
+    }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }
+  const btn = "inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-[#F4EFE6]/70 transition hover:border-white/25 hover:text-[#F4EFE6]"
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <button type="button" onClick={copy} className={btn} title={`Copy ${bookingLink(slug)}`} aria-label={`Copy ${artist.name}'s booking link`}>
+        {copied ? <Check className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}
+        {copied ? "Copied" : "Copy link"}
+      </button>
+      <a href={`${SITE}/artists/${slug}`} target="_blank" rel="noreferrer" className={btn} title="Open their page" aria-label={`Open ${artist.name}'s page`}>
+        <ExternalLink className="h-3 w-3" />
+      </a>
+    </span>
+  )
+}
+
+// useSearchParams (?q= from an activity toast) needs a Suspense boundary.
 export default function ArtistsPage() {
+  return (
+    <Suspense fallback={<p className="micro text-[#F4EFE6]/50">Loading…</p>}>
+      <Artists />
+    </Suspense>
+  )
+}
+
+function Artists() {
+  const params = useSearchParams()
   const { data, error, loading, reload } = useAdminData<ArtistRow[]>("/api/admin/artists")
   const [editing, setEditing] = useState<ArtistRow | null>(null)
   const [adding, setAdding] = useState(false)
@@ -57,19 +110,25 @@ export default function ArtistsPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [paying, setPaying] = useState<ArtistRow | null>(null)
   const [reviewing, setReviewing] = useState<string | null>(null)
-  const [q, setQ] = useState("")
+  const linked = params.get("q") ?? ""
+  const [q, setQ] = useState(linked)
+  // A toast clicked while this page is already open changes ?q= without remounting it.
+  useEffect(() => setQ(linked), [linked])
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false)
   const toReview = (data ?? []).filter((a) => a.kyc_status === "submitted").length
+  const incomplete = (data ?? []).filter((a) => a.setup.missing.length).length
   const rows = useMemo(() => {
     if (!data) return null
+    const pool = onlyIncomplete ? data.filter((a) => a.setup.missing.length) : data
     const needle = q.trim().toLowerCase().replace(/^@/, "")
-    if (!needle) return data
+    if (!needle) return pool
     const digits = needle.replace(/\D/g, "")
-    return data.filter(
+    return pool.filter(
       (a) =>
         [a.name, a.email, a.instagram_handle, a.category, a.city].some((s) => s?.toLowerCase().includes(needle)) ||
         (digits.length >= 3 && a.phone?.replace(/\D/g, "").includes(digits)),
     )
-  }, [data, q])
+  }, [data, q, onlyIncomplete])
 
   const payOutTips = async (a: ArtistRow) => {
     if (!window.confirm(`Mark ${inr(a.tips_owed)} of tips and dedications as paid out to ${a.name}?`)) return
@@ -91,8 +150,26 @@ export default function ArtistsPage() {
           <p className="max-w-[220px] truncate text-[11px] text-[#F4EFE6]/45">
             {[a.category, a.city].filter(Boolean).join(" · ") || a.instagram_handle || a.email}
           </p>
+          <div className="mt-1.5">
+            <BookingLink artist={a} />
+          </div>
         </div>
       ),
+    },
+    {
+      header: "Setup",
+      cell: (a) => {
+        const { done, total, missing } = a.setup
+        if (!missing.length) return <span className="text-[12px] text-[#F4EFE6]/75">Complete</span>
+        return (
+          <div title={`Still to do: ${missing.join(", ")}`} className="max-w-[200px]">
+            <span className={"block text-[13px] " + (done < total / 2 ? "text-[#ff7a7a]" : "text-[#ffc46b]")}>
+              {done}/{total} done
+            </span>
+            <span className="block truncate text-[11px] text-[#F4EFE6]/50">Needs {missing.map((m) => (/^(KYC|Cashfree)/.test(m) ? m : m.toLowerCase())).join(", ")}</span>
+          </div>
+        )
+      },
     },
     { header: "Phone", cell: (a) => <Muted>{a.phone}</Muted> },
     {
@@ -237,26 +314,34 @@ export default function ArtistsPage() {
           {toReview} artist{toReview === 1 ? " is" : "s are"} waiting for verification. Open “To review” to check their PAN and bank details.
         </p>
       )}
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Search name, phone, email, Instagram or city"
-        aria-label="Search artists"
-        className="admin-field w-full max-w-sm"
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search name, phone, email, Instagram or city"
+          aria-label="Search artists"
+          className="admin-field w-full max-w-sm"
+        />
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[#F4EFE6]/75">
+          <input type="checkbox" checked={onlyIncomplete} onChange={(e) => setOnlyIncomplete(e.target.checked)} className="h-4 w-4 accent-[#D92323]" />
+          Only incomplete setups{data ? ` (${incomplete})` : ""}
+        </label>
+      </div>
       <AdminTable
         title="All artists"
         description={
-          data && rows ? (q.trim() ? `${rows.length} of ${data.length} artists` : `${data.length} artists`) : undefined
+          data && rows ? (q.trim() || onlyIncomplete ? `${rows.length} of ${data.length} artists` : `${data.length} artists`) : undefined
         }
         columns={columns}
         rows={rows}
         loading={loading}
         error={error}
         empty={
-          q.trim() && data?.length
-            ? `No artists match “${q.trim()}”.`
+          (q.trim() || onlyIncomplete) && data?.length
+            ? q.trim()
+              ? `No artists match “${q.trim()}”${onlyIncomplete ? " with an incomplete setup" : ""}.`
+              : "Every artist's setup is complete."
             : "No artists yet. Add one, or they can sign up at /auth/sign-up."
         }
       />

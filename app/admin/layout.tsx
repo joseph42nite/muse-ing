@@ -24,6 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       user={{ name: user.name, email: user.email }}
       access={user.role === "enquiries" ? "enquiries" : "full"}
       counts={adminMenuCounts()}
+      since={new Date().toISOString()}
     >
       {children}
     </AdminShell>

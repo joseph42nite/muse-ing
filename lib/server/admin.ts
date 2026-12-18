@@ -7,6 +7,7 @@ import { cleanTicketTypes } from "./tickets"
 import { isPeriod, startChargingIfNeeded, statusFrom } from "./subscriptions"
 import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
 import { payoutComplete } from "./payout-details"
+import { artistSetup } from "./artist-setup"
 import { addUrl, splitInstagramInput } from "./artists"
 import { NO_EMAIL_DOMAIN, clearPinLock, hashPin, isPin, normPhone, phoneTakenBy } from "./venue-login"
 
@@ -871,7 +872,7 @@ export function listArtists() {
   const now = new Date().toISOString()
   const pay = new Map(paymentSummary().byArtist.map((a) => [a.artist_id, a]))
   const rows = all(
-    `SELECT u.id, u.name, u.email, u.phone, u.instagram_handle, u.bio, u.created_at,
+    `SELECT u.id, u.name, u.email, u.phone, u.instagram_handle, u.bio, u.created_at, u.booking_fees, u.slug,
             ${Object.keys(PROFILE_FIELDS.artist).map((k) => "u." + k).join(", ")},
             (SELECT COUNT(*) FROM events e WHERE e.artist_id = u.id AND ${NOT_CANCELLED}) AS gigs_total,
             (SELECT COUNT(*) FROM events e WHERE e.artist_id = u.id AND e.date >= ? AND ${NOT_CANCELLED}) AS gigs_upcoming,
@@ -894,6 +895,7 @@ export function listArtists() {
     account_number: unseal(r.account_number),
     bank_details: unseal(r.bank_details),
     payout_complete: payoutComplete(r),
+    setup: artistSetup(r),
     payments: pay.get(r.id) ?? null,
   }))
 }

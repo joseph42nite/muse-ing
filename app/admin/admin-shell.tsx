@@ -4,8 +4,9 @@ import type React from "react"
 import { createContext, useContext } from "react"
 import { Activity, Building2, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
+import { ActivityToasts, useAdminActivity } from "./admin-activity"
 
-/** What is waiting on the admin, counted when the panel loads. */
+/** What is waiting on the admin: counted when the panel loads, then kept current by useAdminActivity. */
 export interface AdminMenuCounts {
   kyc: number
   invoices: number
@@ -23,14 +24,18 @@ export const useAdminAccess = () => useContext(AccessContext)
 export default function AdminShell({
   user,
   access,
-  counts,
+  counts: initialCounts,
+  since,
   children,
 }: {
   user: { name: string; email: string }
   access: AdminAccess
   counts: AdminMenuCounts
+  /** When the counts were taken: new activity is anything after this. */
+  since: string
   children: React.ReactNode
 }) {
+  const { counts, toasts, dismiss } = useAdminActivity(initialCounts, since)
   // Nine places, not thirteen: the two views of the gigs share Events, and everything about money shares Money.
   const nav: PortalNavItem[] = [
     { href: "/admin", label: "Overview", icon: LayoutDashboard },
@@ -80,6 +85,7 @@ export default function AdminShell({
       >
         {children}
       </PortalShell>
+      <ActivityToasts toasts={toasts} dismiss={dismiss} />
     </AccessContext.Provider>
   )
 }
