@@ -3,7 +3,7 @@
 // and further scrolling is held off until the scene has had a moment on screen, so a hard flick
 // can't fly past everything. Anything that still leaves the scroll resting between scenes (the
 // scrollbar, Home/End) glides on to the next scene in the direction it was going.
-import { COPY, landing, scroll, STOPS } from "./store"
+import { COPY, landing, scroll, SMASH, STOPS } from "./store"
 
 /** Where one gesture takes you: every scene's stop, plus the far end of the gig row, which slides along as that scene scrolls. */
 export const PAGES = [...STOPS.map((s) => s.at), COPY.gigs[2] - 0.005].sort((a, b) => a - b)
@@ -32,7 +32,48 @@ function scrollsInside(target: EventTarget | null, dir: number) {
 /** How long the scroll must be still before it settles, in ms. */
 const IDLE_MS = 160
 
-const easeInOutCubic = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2)
+/** Gentle at both ends, and never more than about 1.6× the average speed in the middle. */
+const easeInOutSine = (u: number) => -(Math.cos(Math.PI * u) - 1) / 2
+
+/**
+ * How long a glide spends on each stretch of the story, in ms per whole story (0 → 1). The scenes
+ * get a steady camera move; the smash (he grabs the guitar, winds up, strikes, the glass cracks
+ * and the form forms) is choreographed in a short stretch of scroll, so it is played far slower
+ * there, or it flashes past in a fraction of a second.
+ */
+const PACE = 6000
+const SMASH_PACE = 18000
+const SMASH_SPAN = [SMASH.grab[0], SMASH.form[1]] as const
+const paceAt = (p: number) => (p >= SMASH_SPAN[0] && p <= SMASH_SPAN[1] ? SMASH_PACE : PACE)
+
+/**
+ * A glide's timing from `from` to `to`: its length in ms, and where the scene should be at a given
+ * fraction of it. Time is spread by the pace above, then eased, so a scene slows into the smash
+ * and plays it out instead of rushing through.
+ */
+function glidePlan(from: number, to: number) {
+  const N = 240
+  const cum = new Float64Array(N + 1)
+  for (let i = 1; i <= N; i++) {
+    const a = from + ((to - from) * (i - 1)) / N
+    const b = from + ((to - from) * i) / N
+    cum[i] = cum[i - 1] + (Math.abs(b - a) * (paceAt(a) + paceAt(b))) / 2
+  }
+  const total = cum[N]
+  const at = (u: number) => {
+    const t = easeInOutSine(u) * total
+    let lo = 0
+    let hi = N
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if (cum[mid] < t) lo = mid
+      else hi = mid
+    }
+    const span = cum[hi] - cum[lo] || 1
+    return from + ((to - from) * (lo + (t - cum[lo]) / span)) / N
+  }
+  return { ms: Math.min(3400, Math.max(750, total)), at }
+}
 
 /** The stop to settle on from progress p, going in direction dir, or null if p is already held by one. */
 export function settleTarget(p: number, dir: number) {
@@ -87,15 +128,15 @@ export function startSnap(runwayMax: () => number) {
       scroll.target = target
       return
     }
-    const px = Math.abs(dist * max)
-    const ms = reduced ? 250 : Math.min(1300, Math.max(600, 360 + px * 0.4))
+    const plan = glidePlan(from, target)
+    const ms = reduced ? 250 : plan.ms
     const start = performance.now()
     gliding = true
     scroll.gliding = true
     const step = (now: number) => {
       if (!gliding) return
       const u = Math.min(1, (now - start) / ms)
-      const at = from + dist * easeInOutCubic(u)
+      const at = reduced ? from + dist * easeInOutSine(u) : plan.at(u)
       scroll.target = at
       window.scrollTo(0, Math.round(at * max))
       if (u < 1) raf = requestAnimationFrame(step)
