@@ -201,6 +201,9 @@ const DEFORM_GLSL = [
   "}",
 ].join("\n")
 
+/** The layer the fur shells draw on: the main camera sees it, the floor's mirror does not. */
+export const FUR_LAYER = 1
+
 const FUR_VS = [
   DEFORM_GLSL,
   "uniform float uLevel; uniform float uLen; uniform float uDroop; uniform sampler2D tFur;",
@@ -2352,6 +2355,16 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
     const TH = SKIN_H
     const maps = head
     const headGeo = placeOnRays(new THREE.SphereGeometry(1, SEG_W, SEG_H), HEAD_O, head.T)
+    // The 54 fur shells sit on a half-resolution copy of the head: every other vertex of the
+    // same ray grid. The fur's pattern comes from its texture, not the mesh, so it looks the same,
+    // and the shells no longer draw 5 million triangles a frame (the landing's main cost).
+    const furHeadGeo = (() => {
+      const w = SEG_W / 2
+      const h = SEG_H / 2
+      const T = new Float32Array((w + 1) * (h + 1))
+      for (let iy = 0; iy <= h; iy++) for (let ix = 0; ix <= w; ix++) T[iy * (w + 1) + ix] = head.T[2 * iy * (SEG_W + 1) + 2 * ix]
+      return placeOnRays(new THREE.SphereGeometry(1, w, h), HEAD_O, T)
+    })()
 
     const map = dataTex(maps.albedo, TW, TH, { srgb: true })
     const normalMap = dataTex(maps.normal, TW, TH)
@@ -2423,7 +2436,7 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
       for (let i = 0; i < NS; i++) {
         const u = { ...shared, uLevel: { value: (i + 1) / NS } }
         const m = new THREE.Mesh(
-          headGeo,
+          furHeadGeo,
           new THREE.ShaderMaterial({
             uniforms: u,
             vertexShader: FUR_VS,
@@ -2431,6 +2444,9 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
           })
         )
         m.renderOrder = order + i
+        // Kept out of the floor's blurred reflection, which sees layer 0 only (stage.tsx's
+        // camera sees this layer too)
+        m.layers.set(FUR_LAYER)
         g.add(m)
       }
       return g

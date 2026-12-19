@@ -1,18 +1,22 @@
 "use client"
 
 import * as THREE from "three"
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { EffectComposer, Bloom } from "@react-three/postprocessing"
-import Monkey from "./monkey"
+import { PerformanceMonitor } from "@react-three/drei"
+import Monkey, { FUR_LAYER } from "./monkey"
 import { BackTitle, Backdrop, Dust, LightBars, StudioFloor } from "./studio"
 import { Smoke } from "./smoke"
 import { FLOOR, landing, PROFILE_SHIFT, profileFraming, sampleCamera, scroll, smooth, SMASH, walkFraming } from "./store"
 
 const GLASS_Z = 1.8
+/** The lowest render resolution, in device pixels per CSS pixel, the studio steps down to. */
+const MIN_DPR = 0.6
 
 function Rig() {
   const { camera, size } = useThree()
+  useEffect(() => camera.layers.enable(FUR_LAYER), [camera])
   // scroll.value is moved on by the overlay's loop (tickScroll), which runs first each frame
   useFrame(() => {
     const { p, l } = sampleCamera(scroll.value)
@@ -138,15 +142,95 @@ function Glass() {
   )
 }
 
+/**
+ * Once he is built, gets the GPU ready for him behind the loading screen: compiles every material
+ * in the scene (in parallel, where the browser can) and uploads every texture, then lets a couple
+ * of frames render before saying the stage is ready. Without this, his first visible frame did
+ * all of that at once and froze the page for a second or two as the loading screen faded,
+ * worst on a first visit, before the browser has cached any compiled shaders.
+ */
+function Warmup({ when, onDone }: { when: boolean; onDone?: () => void }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    if (!when) return
+    let live = true
+    let raf = 0
+    const finish = () => {
+      if (!live) return
+      live = false
+      onDone?.()
+    }
+    // Never hold the loading screen up for good if a driver is slow to answer
+    const cap = setTimeout(finish, 6000)
+    const settle = (n: number) => {
+      if (!live) return
+      if (n <= 0) return finish()
+      raf = requestAnimationFrame(() => settle(n - 1))
+    }
+    // Hidden objects are skipped by the compiler: show everything for the moment it is called
+    const hidden: THREE.Object3D[] = []
+    scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o)
+        o.visible = true
+      }
+    })
+    let compiled: Promise<unknown> = Promise.resolve()
+    try {
+      compiled = gl.compileAsync(scene, camera)
+      const seen = new Set<THREE.Texture>()
+      scene.traverse((o) => {
+        const mats = (o as THREE.Mesh).material
+        for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
+          for (const v of Object.values(m)) {
+            if (v instanceof THREE.Texture && !seen.has(v)) {
+              seen.add(v)
+              gl.initTexture(v)
+            }
+          }
+          const uniforms = (m as THREE.ShaderMaterial).uniforms
+          if (uniforms) for (const u of Object.values(uniforms)) {
+            if (u?.value instanceof THREE.Texture && !seen.has(u.value)) {
+              seen.add(u.value)
+              gl.initTexture(u.value)
+            }
+          }
+        }
+      })
+    } catch {
+      // Warming up is only an optimisation: on any error, carry on and let the first frames do it
+    } finally {
+      hidden.forEach((o) => (o.visible = false))
+    }
+    // A few real frames (shadow and bloom passes included) before the loading screen goes
+    compiled.then(() => settle(3), () => settle(3))
+    return () => {
+      live = false
+      clearTimeout(cap)
+      cancelAnimationFrame(raf)
+    }
+  }, [when, gl, scene, camera, onDone])
+  return null
+}
+
 export default function Stage({ onReady, active = true }: { onReady?: () => void; active?: boolean }) {
+  const [built, setBuilt] = useState(false)
+  const onBuilt = useMemo(() => () => setBuilt(true), [])
+  // Sharp on screens that can afford it. The studio is limited by how many pixels it fills (his
+  // fur and the glossy coat at full screen), so while the frame rate holds under 40 fps the
+  // resolution steps down, first to one pixel per CSS pixel and then below it on weak GPUs,
+  // where the bloom and the dark room hide the softness. It never steps back up, so it can't flicker.
+  const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 1.75))
+  const onDecline = useMemo(() => () => setDpr((d) => (d > 1 ? 1 : Math.max(MIN_DPR, +(d * 0.8).toFixed(2)))), [])
   return (
     <Canvas
       shadows
       frameloop={active ? "always" : "never"}
-      dpr={[1, 1.75]}
+      dpr={dpr}
       camera={{ fov: 28, near: 0.1, far: 80, position: [2.09, 1.20, 1.35] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
     >
+      <PerformanceMonitor ms={200} iterations={6} bounds={() => [40, 1000]} onDecline={onDecline} />
       <Rig />
       <Lights />
       {/* A red studio after the reference: backdrop, glossy floor, floating light bars, dust */}
@@ -155,9 +239,10 @@ export default function Stage({ onReady, active = true }: { onReady?: () => void
       <LightBars />
       <Dust />
       <BackTitle text="MUSE-ING" sub="LIVE MUSIC" />
-      <Monkey onReady={onReady} />
+      <Monkey onReady={onBuilt} />
       <Smoke />
       <Glass />
+      <Warmup when={built} onDone={onReady} />
       <EffectComposer multisampling={4}>
         <Bloom intensity={0.85} luminanceThreshold={0.95} luminanceSmoothing={0.2} mipmapBlur />
       </EffectComposer>
