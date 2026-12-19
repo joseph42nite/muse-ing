@@ -38,6 +38,7 @@ import {
   vnoise,
 } from "./head"
 import { loadHead, type HeadData, type SkinMap } from "./head-client"
+import { furShellRays } from "./fur-rays"
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const hdr = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace)
@@ -112,7 +113,6 @@ function placeOnRays(g: THREE.SphereGeometry, o: { x: number; y: number; z: numb
   g.computeVertexNormals()
   return g
 }
-
 
 function poreMap(size: number) {
   const h = new Float32Array(size * size)
@@ -2355,6 +2355,10 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
     const TH = SKIN_H
     const maps = head
     const headGeo = placeOnRays(new THREE.SphereGeometry(1, SEG_W, SEG_H), HEAD_O, head.T)
+    // The 54 fur shells draw over most of the screen in the opening close-up, so they sit on a
+    // half-resolution copy of the head (a quarter of the triangles; the fur's pattern comes from
+    // its texture, not the mesh). The copy is lifted just enough to stay outside the skin.
+    const furHeadGeo = placeOnRays(new THREE.SphereGeometry(1, SEG_W / 2, SEG_H / 2), HEAD_O, furShellRays(head.T))
 
     const map = dataTex(maps.albedo, TW, TH, { srgb: true })
     const normalMap = dataTex(maps.normal, TW, TH)
@@ -2426,7 +2430,7 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
       for (let i = 0; i < NS; i++) {
         const u = { ...shared, uLevel: { value: (i + 1) / NS } }
         const m = new THREE.Mesh(
-          headGeo,
+          furHeadGeo,
           new THREE.ShaderMaterial({
             uniforms: u,
             vertexShader: FUR_VS,

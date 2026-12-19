@@ -4,7 +4,6 @@ import * as THREE from "three"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { EffectComposer, Bloom } from "@react-three/postprocessing"
-import { PerformanceMonitor } from "@react-three/drei"
 import Monkey, { FUR_LAYER } from "./monkey"
 import { BackTitle, Backdrop, Dust, LightBars, StudioFloor } from "./studio"
 import { Smoke } from "./smoke"
@@ -140,14 +139,21 @@ function Glass() {
   )
 }
 
+/** Slower than this per frame (under 40 fps) at full sharpness, and the studio renders at 1x. */
+const SLOW_FRAME_MS = 25
+
 /**
  * Once he is built, gets the GPU ready for him behind the loading screen: compiles every material
  * in the scene (in parallel, where the browser can) and uploads every texture, then lets a couple
  * of frames render before saying the stage is ready. Without this, his first visible frame did
  * all of that at once and froze the page for a second or two as the loading screen faded,
  * worst on a first visit, before the browser has cached any compiled shaders.
+ *
+ * While still hidden it also times a few frames. If a dense screen can't hold 40 fps at full
+ * sharpness, `onSlow` drops it to one pixel per CSS pixel before anyone sees it: the resolution
+ * is chosen once, here, and never changes on screen (each change is a visible jump).
  */
-function Warmup({ when, onDone }: { when: boolean; onDone?: () => void }) {
+function Warmup({ when, onDone, onSlow }: { when: boolean; onDone?: () => void; onSlow?: () => void }) {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     if (!when) return
@@ -160,11 +166,26 @@ function Warmup({ when, onDone }: { when: boolean; onDone?: () => void }) {
     }
     // Never hold the loading screen up for good if a driver is slow to answer
     const cap = setTimeout(finish, 6000)
-    const settle = (n: number) => {
+    const frames = (n: number, then: (ms: number[]) => void, ms: number[] = [], last = 0) => {
       if (!live) return
-      if (n <= 0) return finish()
-      raf = requestAnimationFrame(() => settle(n - 1))
+      raf = requestAnimationFrame((t) => {
+        if (last) ms.push(t - last)
+        if (n <= 1) then(ms)
+        else frames(n - 1, then, ms, t)
+      })
     }
+    // A few real frames (shadow and bloom passes included), then time some at this sharpness
+    const settle = () =>
+      frames(3, () =>
+        frames(9, (ms) => {
+          const median = [...ms].sort((a, b) => a - b)[ms.length >> 1] ?? 0
+          // A hidden tab throttles its frames, so it says nothing about the GPU
+          if (gl.getPixelRatio() > 1 && median > SLOW_FRAME_MS && document.visibilityState === "visible") {
+            onSlow?.()
+            frames(3, finish)
+          } else finish()
+        })
+      )
     // Hidden objects are skipped by the compiler: show everything for the moment it is called
     const hidden: THREE.Object3D[] = []
     scene.traverse((o) => {
@@ -200,26 +221,23 @@ function Warmup({ when, onDone }: { when: boolean; onDone?: () => void }) {
     } finally {
       hidden.forEach((o) => (o.visible = false))
     }
-    // A few real frames (shadow and bloom passes included) before the loading screen goes
-    compiled.then(() => settle(3), () => settle(3))
+    compiled.then(settle, settle)
     return () => {
       live = false
       clearTimeout(cap)
       cancelAnimationFrame(raf)
     }
-  }, [when, gl, scene, camera, onDone])
+  }, [when, gl, scene, camera, onDone, onSlow])
   return null
 }
 
 export default function Stage({ onReady, active = true }: { onReady?: () => void; active?: boolean }) {
   const [built, setBuilt] = useState(false)
   const onBuilt = useMemo(() => () => setBuilt(true), [])
-  // Sharp on screens that can afford it. The studio is limited by how many pixels it fills (his
-  // fur and the glossy coat at full screen), so if the frame rate holds under 40 fps on a dense
-  // screen it drops to one pixel per CSS pixel. Never below that: his fine hairs shimmer when
-  // rendered at less than one pixel each. It never steps back up, so it can't flicker.
+  // Sharp on dense screens that can afford it, otherwise one pixel per CSS pixel (never less: his
+  // fine hairs go soft and shimmer). Warmup decides, once, behind the loading screen.
   const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 1.75))
-  const onDecline = useMemo(() => () => setDpr(1), [])
+  const onSlow = useMemo(() => () => setDpr(1), [])
   return (
     <Canvas
       shadows
@@ -228,7 +246,6 @@ export default function Stage({ onReady, active = true }: { onReady?: () => void
       camera={{ fov: 28, near: 0.1, far: 80, position: [2.09, 1.20, 1.35] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
     >
-      <PerformanceMonitor ms={200} iterations={6} bounds={() => [40, 1000]} onDecline={onDecline} />
       <Rig />
       <Lights />
       {/* A red studio after the reference: backdrop, glossy floor, floating light bars, dust */}
@@ -240,7 +257,7 @@ export default function Stage({ onReady, active = true }: { onReady?: () => void
       <Monkey onReady={onBuilt} />
       <Smoke />
       <Glass />
-      <Warmup when={built} onDone={onReady} />
+      <Warmup when={built} onDone={onReady} onSlow={onSlow} />
       <EffectComposer multisampling={4}>
         <Bloom intensity={0.85} luminanceThreshold={0.95} luminanceSmoothing={0.2} mipmapBlur />
       </EffectComposer>
