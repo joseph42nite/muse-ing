@@ -2355,16 +2355,6 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
     const TH = SKIN_H
     const maps = head
     const headGeo = placeOnRays(new THREE.SphereGeometry(1, SEG_W, SEG_H), HEAD_O, head.T)
-    // The 54 fur shells sit on a half-resolution copy of the head: every other vertex of the
-    // same ray grid. The fur's pattern comes from its texture, not the mesh, so it looks the same,
-    // and the shells no longer draw 5 million triangles a frame (the landing's main cost).
-    const furHeadGeo = (() => {
-      const w = SEG_W / 2
-      const h = SEG_H / 2
-      const T = new Float32Array((w + 1) * (h + 1))
-      for (let iy = 0; iy <= h; iy++) for (let ix = 0; ix <= w; ix++) T[iy * (w + 1) + ix] = head.T[2 * iy * (SEG_W + 1) + 2 * ix]
-      return placeOnRays(new THREE.SphereGeometry(1, w, h), HEAD_O, T)
-    })()
 
     const map = dataTex(maps.albedo, TW, TH, { srgb: true })
     const normalMap = dataTex(maps.normal, TW, TH)
@@ -2436,7 +2426,7 @@ function BuiltMonkey({ head, onReady }: { head: HeadData; onReady?: () => void }
       for (let i = 0; i < NS; i++) {
         const u = { ...shared, uLevel: { value: (i + 1) / NS } }
         const m = new THREE.Mesh(
-          furHeadGeo,
+          headGeo,
           new THREE.ShaderMaterial({
             uniforms: u,
             vertexShader: FUR_VS,

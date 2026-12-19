@@ -11,8 +11,6 @@ import { Smoke } from "./smoke"
 import { FLOOR, landing, PROFILE_SHIFT, profileFraming, sampleCamera, scroll, smooth, SMASH, walkFraming } from "./store"
 
 const GLASS_Z = 1.8
-/** The lowest render resolution, in device pixels per CSS pixel, the studio steps down to. */
-const MIN_DPR = 0.6
 
 function Rig() {
   const { camera, size } = useThree()
@@ -217,11 +215,11 @@ export default function Stage({ onReady, active = true }: { onReady?: () => void
   const [built, setBuilt] = useState(false)
   const onBuilt = useMemo(() => () => setBuilt(true), [])
   // Sharp on screens that can afford it. The studio is limited by how many pixels it fills (his
-  // fur and the glossy coat at full screen), so while the frame rate holds under 40 fps the
-  // resolution steps down, first to one pixel per CSS pixel and then below it on weak GPUs,
-  // where the bloom and the dark room hide the softness. It never steps back up, so it can't flicker.
+  // fur and the glossy coat at full screen), so if the frame rate holds under 40 fps on a dense
+  // screen it drops to one pixel per CSS pixel. Never below that: his fine hairs shimmer when
+  // rendered at less than one pixel each. It never steps back up, so it can't flicker.
   const [dpr, setDpr] = useState(() => Math.min(window.devicePixelRatio || 1, 1.75))
-  const onDecline = useMemo(() => () => setDpr((d) => (d > 1 ? 1 : Math.max(MIN_DPR, +(d * 0.8).toFixed(2)))), [])
+  const onDecline = useMemo(() => () => setDpr(1), [])
   return (
     <Canvas
       shadows
