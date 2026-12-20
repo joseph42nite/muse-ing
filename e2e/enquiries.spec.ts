@@ -63,6 +63,7 @@ test("an artist's enquiry is followed up in the admin portal", async ({ browser,
   await expect(form).toBeHidden()
   const mine = artist.locator("[data-tour=enquiries] li").filter({ hasText: "Nisha" })
   await expect(mine).toContainText(/added by you/i)
+  await expect(mine).toContainText(/not called yet/i)
   await expect(artist.locator("main")).not.toContainText("9000000020")
   await artist.screenshot({ path: info.outputPath("artist-list.png") })
 
@@ -98,4 +99,12 @@ test("an artist's enquiry is followed up in the admin portal", async ({ browser,
   await stage(/^Converted/).click()
   await expect(row).toBeVisible()
   await expect(other).toBeHidden()
+
+  // The artist sees how each one ended, without the quote.
+  await artist.reload()
+  await artist.locator("aside").getByRole("button", { name: /^Enquiries/ }).click()
+  await expect(mine.getByText("Converted", { exact: true })).toBeVisible()
+  await expect(artist.locator("[data-tour=enquiries] li").filter({ hasText: "Vikram" })).toContainText(/not converted/i)
+  await expect(artist.locator("main")).not.toContainText("45,000")
+  await artist.screenshot({ path: info.outputPath("artist-outcome.png") })
 })

@@ -471,11 +471,14 @@ describe("an enquiry added by an artist", () => {
     // The artist's own list never carries the contact details back.
     const { artistEnquiries } = require("../lib/server/artists")
     const [mine] = artistEnquiries("artist-adds")
-    expect(mine).toMatchObject({ first_name: "Nisha", added_by: "artist" })
-    expect(mine).not.toHaveProperty("phone")
+    expect(mine).toMatchObject({ first_name: "Nisha", added_by: "artist", status: "pending" })
 
     token = adminToken
-    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "lost" }), ctx(row.id))).status).toBe(200)
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "lost", quoted_amount: "45000", admin_notes: "Too dear" }), ctx(row.id))).status).toBe(200)
+    // The artist sees how it ended, never the quote, our notes or the client's details.
+    const [after] = artistEnquiries("artist-adds")
+    expect(after.status).toBe("lost")
+    for (const k of ["phone", "email", "budget", "quoted_amount", "admin_notes"]) expect(after).not.toHaveProperty(k)
     expect(admin.adminMenuCounts().enquiries).toBe(before)
   })
 })

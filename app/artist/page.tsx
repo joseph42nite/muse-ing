@@ -91,6 +91,14 @@ const thumb = (s: any) => {
   const id = videoIdOf(s)
   return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null
 }
+/** How far our team has got with an enquiry (Admin → Enquiries), in the artist's words. */
+const ENQUIRY_STAGE: Record<string, { label: string; tone: "line" | "cream" }> = {
+  pending: { label: "Not called yet", tone: "line" },
+  contacted: { label: "Client called", tone: "line" },
+  quoted: { label: "Quote sent", tone: "line" },
+  confirmed: { label: "Converted", tone: "cream" },
+  lost: { label: "Not converted", tone: "line" },
+}
 const showDate = (iso?: string) =>
   iso
     ? new Date(iso).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
@@ -1777,7 +1785,7 @@ export default function ArtistDashboardPage() {
                     {isNewEnquiry(q) && <Tag tone="red">New</Tag>}
                     {q.booking_type || "Booking enquiry"}
                     {q.first_name ? <span className="font-normal text-[#F4EFE6]/78">from {q.first_name}</span> : null}
-                    {q.added_by === "artist" && <Tag>Added by you</Tag>}
+                    <Tag tone={(ENQUIRY_STAGE[q.status] ?? ENQUIRY_STAGE.pending).tone}>{(ENQUIRY_STAGE[q.status] ?? ENQUIRY_STAGE.pending).label}</Tag>
                   </p>
                   <span className="micro text-[#F4EFE6]/72">Received {showDate(q.created_at)}</span>
                 </div>
@@ -1790,6 +1798,7 @@ export default function ArtistDashboardPage() {
                   ]
                     .filter(Boolean)
                     .join(" · ") || "Details to be confirmed"}
+                  {q.added_by === "artist" && <span className="text-[#F4EFE6]/75"> · Added by you</span>}
                 </p>
                 {q.message && <p className="mt-2 whitespace-pre-line text-[14.5px] text-[#F4EFE6]/75">&ldquo;{q.message}&rdquo;</p>}
               </li>

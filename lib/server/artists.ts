@@ -279,7 +279,8 @@ export function addArtistEnquiry(artistId: string, b: Record<string, unknown>): 
 
 /**
  * Booking enquiries for an artist (from their page, or added by them), as the artist sees them: what the event is, never the
- * client's contact details or budget (Hyphening handles the client and the quote).
+ * client's contact details or budget (Hyphening handles the client and the quote). They see how far it has got
+ * (status), never the amount quoted or our notes.
  */
 export function artistEnquiries(artistId: string) {
   return all<{
@@ -292,10 +293,11 @@ export function artistEnquiries(artistId: string) {
     venue: string | null
     message: string | null
     added_by: "artist" | null
+    status: string
     created_at: string
   }>(
     `SELECT id, TRIM(SUBSTR(TRIM(name) || ' ', 1, INSTR(TRIM(name) || ' ', ' '))) AS first_name, booking_type, city,
-            event_date, guests, venue, message, added_by, created_at
+            event_date, guests, venue, message, added_by, COALESCE(status, 'pending') AS status, created_at
        FROM booking_enquiries WHERE artist_id = ? ORDER BY created_at DESC LIMIT 500`,
     artistId,
   )
