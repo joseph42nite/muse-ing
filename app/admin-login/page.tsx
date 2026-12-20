@@ -4,6 +4,7 @@ import type React from "react"
 import { useState } from "react"
 import { ShieldCheck } from "lucide-react"
 import { Button } from "@/components/button"
+import { PasswordInput } from "@/components/password-input"
 
 // Served at /login on the admin host (see proxy.ts). Only admins get past it.
 export default function AdminLoginPage() {
@@ -69,17 +70,19 @@ export default function AdminLoginPage() {
               required
             />
           </label>
-          <label className="block">
-            <span className="micro block text-[#F4EFE6]/55">Password</span>
-            <input
-              type="password"
+          <div>
+            <label htmlFor="password" className="micro block text-[#F4EFE6]/55">
+              Password
+            </label>
+            <PasswordInput
+              id="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="field-noir"
               autoComplete="current-password"
               required
             />
-          </label>
+          </div>
           {error && <p className="rounded-xl border border-[#ff9a9a]/25 bg-[#ff9a9a]/10 p-2.5 text-xs text-[#ff9a9a]">{error}</p>}
           <Button block type="submit" className="mt-2" disabled={busy}>
             {busy ? "Signing in…" : "Sign in"}

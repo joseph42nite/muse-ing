@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { GoogleButton, OrDivider } from "@/components/google-button"
 import { NoirCardPage } from "@/components/noir-card-page"
+import { PasswordInput } from "@/components/password-input"
 import { Button } from "@/components/button"
 
 // Artists only: venue and promoter logins are set up by the Muse-ing team in admin.
@@ -92,10 +93,10 @@ export default function SignUpForm({ googleEnabled }: { googleEnabled: boolean }
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="password" label="Password">
-          <input id="password" type="password" value={f.password} onChange={set("password")} placeholder="8+ characters" className="field-noir" autoComplete="new-password" required />
+          <PasswordInput id="password" value={f.password} onChange={set("password")} placeholder="8+ characters" className="field-noir" autoComplete="new-password" required />
         </Field>
         <Field id="repeat" label="Confirm password">
-          <input id="repeat" type="password" value={f.repeat} onChange={set("repeat")} placeholder="••••••••" className="field-noir" autoComplete="new-password" required />
+          <PasswordInput id="repeat" noun="confirmed password" value={f.repeat} onChange={set("repeat")} placeholder="••••••••" className="field-noir" autoComplete="new-password" required />
         </Field>
       </div>
 

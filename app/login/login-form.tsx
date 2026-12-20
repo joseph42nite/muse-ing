@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Mic2, Store } from "lucide-react"
 import { GOOGLE_ERRORS, GoogleButton, OrDivider } from "@/components/google-button"
 import { NoirCardPage } from "@/components/noir-card-page"
+import { PasswordInput } from "@/components/password-input"
 import { homeFor } from "@/lib/roles"
 import { Button, buttonClass } from "@/components/button"
 
@@ -210,9 +211,9 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
           <label htmlFor="pin" className="micro block text-[#F4EFE6]/78">
             4-digit PIN
           </label>
-          <input
+          <PasswordInput
             id="pin"
-            type="password"
+            noun="PIN"
             inputMode="numeric"
             pattern="[0-9]{4}"
             maxLength={4}
@@ -277,9 +278,8 @@ function Login({ googleEnabled, venueHost, artistHost }: { googleEnabled: boolea
         <label htmlFor="password" className="micro block text-[#F4EFE6]/78">
           Password
         </label>
-        <input
+        <PasswordInput
           id="password"
-          type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="••••••••"

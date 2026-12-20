@@ -31,7 +31,7 @@ let admin: Page
 const signIn = async (page: Page, url: string, email: string) => {
   await page.goto(url)
   await page.getByLabel("Email").fill(email)
-  await page.getByLabel("Password").fill(PASSWORD)
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: /sign in/i }).click()
 }
 

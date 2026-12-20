@@ -28,7 +28,7 @@ const signIn = async (page: Page, url: string, email: string) => {
     await expect(emailField).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 180_000 })
   await emailField.fill(email)
-  await page.getByLabel("Password").fill(PASSWORD)
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: /sign in/i }).click()
 }
 
