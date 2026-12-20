@@ -16,17 +16,6 @@ const figtree = localFont({
   fallback: ["system-ui", "sans-serif"],
 })
 
-const instrumentSerif = localFont({
-  src: [
-    { path: "../public/fonts/InstrumentSerif-Regular.ttf", weight: "400", style: "normal" },
-    { path: "../public/fonts/InstrumentSerif-Italic.ttf", weight: "400", style: "italic" },
-  ],
-  variable: "--font-instrument-serif",
-  display: "swap",
-  fallback: ["Georgia", "serif"],
-})
-
-// Heavy, extra-wide uppercase titles on the landing
 // The file above is named "Variable" but holds only Figtree Light, so bold never shows and small text is
 // thin. The portals (admin, venue, artist) read from this one instead: every weight, 300 to 900. The public
 // site keeps the Light file its design was drawn with. See admin-noir.css.
@@ -36,6 +25,7 @@ const figtreeFull = Figtree({
   display: "swap",
 })
 
+// Heavy, extra-wide uppercase titles and labels
 const archivo = Archivo({
   subsets: ["latin"],
   axes: ["wdth"],
@@ -90,7 +80,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${figtree.variable} ${instrumentSerif.variable} ${archivo.variable} ${figtreeFull.variable}`}>
+      <body className={`${figtree.variable} ${archivo.variable} ${figtreeFull.variable}`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"
