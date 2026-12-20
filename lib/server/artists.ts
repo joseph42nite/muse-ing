@@ -1,5 +1,7 @@
 // Public artist landing pages (/artists and /artists/<slug>). Only profile details meant for the
 // public leave here: never fees, ratings, notes, contact details or payout data.
+import crypto from "node:crypto"
+import { ENQUIRY_EVENT_TYPES } from "@/lib/booking"
 import { all, get, run } from "@/lib/server/db"
 
 const NOT_CANCELLED = "COALESCE(e.fee_status, '') <> 'Cancelled'"
@@ -241,7 +243,42 @@ export const addUrl = (list: string | null | undefined, url: string) => {
 }
 
 /**
- * Booking enquiries made on an artist's page, as the artist sees them: what the event is, never the
+ * An enquiry the artist got themselves (a call, a DM), added in their portal so our team follows it up in
+ * Admin → Enquiries like any other. Returns what's wrong with it, or null once saved.
+ */
+export function addArtistEnquiry(artistId: string, b: Record<string, unknown>): string | null {
+  const str = (v: unknown, max: number) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "")
+  const name = str(b.name, 120)
+  const phone = str(b.phone, 30)
+  const email = str(b.email, 200)
+  const type = str(b.booking_type, 80)
+  const date = str(b.event_date, 20)
+  if (!name || !phone) return "Enter the client's name and phone number."
+  if (phone.replace(/\D/g, "").length < 10) return "Enter a valid phone number."
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email, or leave it blank."
+  if (type && !(ENQUIRY_EVENT_TYPES as readonly string[]).includes(type)) return "Pick a type of event from the list."
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)))) return "Pick a valid event date."
+  run(
+    `INSERT INTO booking_enquiries (id, artist_id, name, phone, email, booking_type, city, event_date, guests, budget, venue, message, added_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'artist')`,
+    crypto.randomUUID(),
+    artistId,
+    name,
+    phone,
+    email || null,
+    type || null,
+    str(b.city, 80) || null,
+    date || null,
+    str(b.guests, 20) || null,
+    str(b.budget, 160) || null,
+    str(b.venue, 160) || null,
+    str(b.message, 2000) || null,
+  )
+  return null
+}
+
+/**
+ * Booking enquiries for an artist (from their page, or added by them), as the artist sees them: what the event is, never the
  * client's contact details or budget (Hyphening handles the client and the quote).
  */
 export function artistEnquiries(artistId: string) {
@@ -254,10 +291,11 @@ export function artistEnquiries(artistId: string) {
     guests: string | null
     venue: string | null
     message: string | null
+    added_by: "artist" | null
     created_at: string
   }>(
     `SELECT id, TRIM(SUBSTR(TRIM(name) || ' ', 1, INSTR(TRIM(name) || ' ', ' '))) AS first_name, booking_type, city,
-            event_date, guests, venue, message, created_at
+            event_date, guests, venue, message, added_by, created_at
        FROM booking_enquiries WHERE artist_id = ? ORDER BY created_at DESC LIMIT 500`,
     artistId,
   )

@@ -8,3 +8,6 @@ export const BOOKING_TYPES = [
   "Join as an artist",
   "Something else",
 ] as const
+
+/** The events an artist can pick from when they add an enquiry in their portal. */
+export const ENQUIRY_EVENT_TYPES = ["Private event", "Corporate event", "Wedding or celebration", "Venue gig", "Something else"] as const

@@ -36,6 +36,7 @@ interface BookingEnquiry {
   venue: string | null
   message: string | null
   page_url: string | null
+  added_by: "artist" | null
   created_at: string
   status: EnquiryStatus
   quoted_amount: number | null
@@ -52,8 +53,8 @@ const STATUSES: { value: EnquiryStatus; label: string; tone: string }[] = [
   { value: "pending", label: "Pending", tone: "border-[#ff7a7a]/50 text-[#ff9a9a]" },
   { value: "contacted", label: "Contacted", tone: "border-white/25 text-[#F4EFE6]/85" },
   { value: "quoted", label: "Quote sent", tone: "border-[#e8c46a]/50 text-[#e8c46a]" },
-  { value: "confirmed", label: "Confirmed", tone: "border-transparent bg-[#F4EFE6] text-[#14100a]" },
-  { value: "lost", label: "Not going ahead", tone: "border-white/10 text-[#F4EFE6]/78" },
+  { value: "confirmed", label: "Converted", tone: "border-transparent bg-[#F4EFE6] text-[#14100a]" },
+  { value: "lost", label: "Not converted", tone: "border-white/10 text-[#F4EFE6]/78" },
 ]
 const statusOf = (v: string) => STATUSES.find((s) => s.value === v) ?? STATUSES[0]
 const StatusPill = ({ status }: { status: string }) => (
@@ -83,6 +84,18 @@ const ALL = "all"
 const GENERAL = "general"
 const ANY_STATUS = "any"
 const DUE = "due"
+/** Called or quoted, with no answer yet. */
+const IN_PROGRESS = "progress"
+const inProgress = (e: { status: EnquiryStatus }) => e.status === "contacted" || e.status === "quoted"
+
+/** What the team does next for an enquiry, until it's converted into an event or not converted. */
+function nextStep(e: BookingEnquiry, canCreateEvent: boolean) {
+  if (e.status === "pending") return `Call ${e.name.split(/\s+/)[0]}`
+  if (e.status === "contacted") return "Send a quote"
+  if (e.status === "quoted") return "Get their answer"
+  if (e.status === "lost" || e.event_id) return null
+  return canCreateEvent ? "Create the event" : "Ask an admin to create the event"
+}
 
 /** Today in India as YYYY-MM-DD, to compare with follow-up dates. */
 const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)
@@ -245,7 +258,7 @@ function EnquiryDialog({
         </p>
       )}
       {canCreateEvent && f.status === "confirmed" && !enquiry?.event_id && (
-        <p className="text-[14px] text-[#F4EFE6]/78">Confirmed: use “Save and create event” to add the gig, filled in from this enquiry.</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">Converted: use “Save and create event” to add the gig, filled in from this enquiry.</p>
       )}
     </FormDialog>
   )
@@ -289,6 +302,19 @@ export default function InquiriesPage() {
   const [converting, setConverting] = useState<BookingEnquiry | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const canCreateEvent = useAdminAccess() === "full"
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const setStatus = async (e: BookingEnquiry, status: EnquiryStatus) => {
+    setBusyId(e.id)
+    try {
+      await adminWrite(`/api/admin/inquiries/${encodeURIComponent(e.id)}`, "PATCH", { status })
+      setNotice(`${e.name}'s enquiry is now “${statusOf(status).label}”. Click its row to change that.`)
+      await reload()
+    } catch (err) {
+      setNotice(`That didn't save. ${err instanceof Error ? err.message : ""}`.trim())
+    } finally {
+      setBusyId(null)
+    }
+  }
   const artistName = (id: string | null) => (id ? (pickers?.artists.find((a) => a.id === id)?.name ?? artistById.get(id)?.name) : undefined)
 
   const artistById = useMemo(() => new Map((data?.artists ?? []).map((a) => [a.id, a])), [data])
@@ -298,7 +324,7 @@ export default function InquiriesPage() {
     if (!all) return all
     return all
       .filter((e) => pick === ALL || (pick === GENERAL ? !e.artist_id : e.artist_id === pick))
-      .filter((e) => statusPick === ANY_STATUS || (statusPick === DUE ? followUpDue(e) : e.status === statusPick))
+      .filter((e) => statusPick === ANY_STATUS || (statusPick === DUE ? followUpDue(e) : statusPick === IN_PROGRESS ? inProgress(e) : e.status === statusPick))
       .filter((e) =>
         matches(q, [
           e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title,
@@ -322,9 +348,12 @@ export default function InquiriesPage() {
             cell: (e: BookingEnquiry) => {
               const a = e.artist_id ? artistById.get(e.artist_id) : null
               return a ? (
-                <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setPick(a.id)}>
-                  {a.name}
-                </button>
+                <div>
+                  <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setPick(a.id)}>
+                    {a.name}
+                  </button>
+                  {e.added_by === "artist" && <div className="text-[14px] text-[#F4EFE6]/78">Added by the artist</div>}
+                </div>
               ) : (
                 <Muted>General enquiry</Muted>
               )
@@ -354,6 +383,49 @@ export default function InquiriesPage() {
       ),
     },
     {
+      header: "Next step",
+      className: "min-w-[250px]",
+      cell: (e) => {
+        const step = nextStep(e, canCreateEvent)
+        const open = e.status === "pending" || inProgress(e)
+        const busy = busyId === e.id
+        if (!step) return <Muted>Nothing left to do</Muted>
+        return (
+          // The row opens the enquiry; these buttons act on it without opening it.
+          <div className="space-y-2 whitespace-normal" onClick={(ev) => ev.stopPropagation()}>
+            <div className="font-medium">{step}</div>
+            <div className="flex flex-wrap gap-2">
+              {e.status === "pending" && (
+                <Button size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "contacted")}>
+                  Mark called
+                </Button>
+              )}
+              {e.status === "contacted" && (
+                <Button size="sm" type="button" disabled={busy} onClick={() => setEditing({ ...e, status: "quoted" })}>
+                  Add quote
+                </Button>
+              )}
+              {open && (
+                <>
+                  <Button variant={e.status === "quoted" ? "primary" : "secondary"} size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "confirmed")}>
+                    Converted
+                  </Button>
+                  <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "lost")}>
+                    Not converted
+                  </Button>
+                </>
+              )}
+              {!open && canCreateEvent && (
+                <Button size="sm" type="button" onClick={() => setConverting(e)}>
+                  <CalendarPlus className="h-3.5 w-3.5" /> Create event
+                </Button>
+              )}
+            </div>
+          </div>
+        )
+      },
+    },
+    {
       header: "Follow-up",
       cell: (e) => (
         <div className="space-y-1">
@@ -364,22 +436,7 @@ export default function InquiriesPage() {
               Follow up: {followUpLabel(e.follow_up_on)}
             </div>
           )}
-          {e.event_id ? (
-            <div className="text-[14px] text-[#F4EFE6]/85">Event: {e.event_title}</div>
-          ) : (
-            canCreateEvent && e.status === "confirmed" && (
-              <Button
-                size="sm"
-                type="button"
-                onClick={(ev) => {
-                  ev.stopPropagation()
-                  setConverting(e)
-                }}
-              >
-                <CalendarPlus className="h-3.5 w-3.5" /> Create event
-              </Button>
-            )
-          )}
+          {e.event_id && <div className="text-[14px] text-[#F4EFE6]/85">Event: {e.event_title}</div>}
           {e.admin_notes && <p className="max-w-[220px] truncate text-[14px] text-[#F4EFE6]/78" title={e.admin_notes}>{e.admin_notes}</p>}
         </div>
       ),
@@ -404,9 +461,31 @@ export default function InquiriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Enquiries"
-        subtitle={`Booking enquiries from each artist's page, with the client's number so we can call them for the artist. Click one to set the artist, status, quote, follow-up date and notes${canCreateEvent ? "; a confirmed one becomes an event" : ""}. Contact-form messages are below.`}
+        subtitle={`Booking enquiries from each artist's page, and ones artists add themselves. Next step says what to do: call the client, quote, then mark it converted or not${canCreateEvent ? "; a converted one becomes an event" : ""}. Click a row for the artist, quote, follow-up date and notes. Contact-form messages are below.`}
       />
       {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[15px]">{notice}</p>}
+
+      <div role="group" aria-label="Enquiries by stage" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {(
+          [
+            ["pending", "New, to call", (e) => e.status === "pending"],
+            [IN_PROGRESS, "In progress", inProgress],
+            ["confirmed", "Converted", (e) => e.status === "confirmed"],
+            ["lost", "Not converted", (e) => e.status === "lost"],
+          ] as [string, string, (e: BookingEnquiry) => boolean][]
+        ).map(([value, label, is]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={statusPick === value}
+            onClick={() => setStatusPick(statusPick === value ? ANY_STATUS : value)}
+            className={`admin-panel p-4 text-left transition hover:border-[#F4EFE6]/50 ${statusPick === value ? "border-[#F4EFE6]!" : ""}`}
+          >
+            <span className="micro block text-[#F4EFE6]/85">{label}</span>
+            <span className="title-x mt-3 block text-[24px]">{data?.enquiries.filter(is).length ?? "–"}</span>
+          </button>
+        ))}
+      </div>
 
       <div className="flex flex-wrap items-end gap-3" role="search">
         <label className="grid min-w-[240px] flex-1 gap-1.5 sm:max-w-sm">
@@ -440,6 +519,7 @@ export default function InquiriesPage() {
                 {st.label} ({st.value === ANY_STATUS ? (data?.enquiries.length ?? 0) : (data?.enquiries.filter((e) => e.status === st.value).length ?? 0)})
               </option>
             ))}
+            <option value={IN_PROGRESS}>In progress ({data?.enquiries.filter(inProgress).length ?? 0})</option>
             <option value={DUE}>Follow-up due ({data?.enquiries.filter((e) => followUpDue(e)).length ?? 0})</option>
           </select>
         </label>

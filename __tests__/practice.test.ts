@@ -41,6 +41,14 @@ describe("the tour's practice portal", () => {
     expect(p.dashboard().earnings).toMatchObject({ tips_today: 95, total_due: 95 })
   })
 
+  it("takes an added enquiry without sending it anywhere", () => {
+    const p = start()
+    expect(() => p.artist({ action: "add_enquiry", name: "Nisha" })).toThrow("phone number")
+    p.artist({ action: "add_enquiry", name: "Nisha Rao", phone: "9000000012" })
+    expect(p.dashboard().enquiries).toHaveLength(2)
+    expect(p.dashboard().enquiries[0]).toMatchObject({ first_name: "Nisha", added_by: "artist" })
+  })
+
   it("has nothing to play next when the request is passed", () => {
     const p = start()
     p.artist({ action: "create_gig", title: "Friday", location_name: "Toit", date: new Date().toISOString() })

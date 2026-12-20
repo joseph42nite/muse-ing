@@ -438,6 +438,48 @@ describe("booking enquiry follow-up", () => {
   })
 })
 
+describe("an enquiry added by an artist", () => {
+  const dashboard = require("../app/api/artist/dashboard/route")
+  const add = (body: object) => dashboard.POST(json("/d", "POST", { action: "add_enquiry", ...body })) as Promise<Response>
+
+  it("reaches the admin as new, filed under that artist, and is counted until someone acts on it", async () => {
+    const { savePayoutDetails } = require("../lib/server/payout-details")
+    const artistToken = sessionFor("artist-adds", "artist")
+    expect(
+      savePayoutDetails("artist-adds", {
+        upi_id: "asha.rao@okhdfcbank", payee_name: "Asha Rao", bank_name: "HDFC Bank", account_number: "50100482910", confirm_account_number: "50100482910", ifsc_code: "HDFC0000142",
+      }),
+    ).toEqual({ ok: true })
+    token = adminToken
+    expect((await add({ name: "Nisha Rao", phone: "9000000012" })).status).toBe(403)
+
+    token = artistToken
+    const before = admin.adminMenuCounts().enquiries
+    for (const wrong of [
+      { name: "Nisha Rao" },
+      { name: "Nisha Rao", phone: "12345" },
+      { name: "Nisha Rao", phone: "9000000012", email: "nope" },
+      { name: "Nisha Rao", phone: "9000000012", booking_type: "Heist" },
+      { name: "Nisha Rao", phone: "9000000012", event_date: "soon" },
+    ])
+      expect((await add(wrong)).status).toBe(400)
+    expect((await add({ name: "Nisha Rao", phone: "9000000012", booking_type: "Private event", event_date: "2031-06-01", budget: "50k", artist_id: "artist-maya-02" })).status).toBe(200)
+    expect(admin.adminMenuCounts().enquiries).toBe(before + 1)
+
+    const row = admin.listBookingEnquiries().enquiries.find((e) => e.name === "Nisha Rao")!
+    expect(row).toMatchObject({ artist_id: "artist-adds", added_by: "artist", status: "pending", phone: "9000000012", budget: "50k" })
+    // The artist's own list never carries the contact details back.
+    const { artistEnquiries } = require("../lib/server/artists")
+    const [mine] = artistEnquiries("artist-adds")
+    expect(mine).toMatchObject({ first_name: "Nisha", added_by: "artist" })
+    expect(mine).not.toHaveProperty("phone")
+
+    token = adminToken
+    expect((await enquiryById.PATCH(json("/q", "PATCH", { status: "lost" }), ctx(row.id))).status).toBe(200)
+    expect(admin.adminMenuCounts().enquiries).toBe(before)
+  })
+})
+
 describe("follow-up date", () => {
   it("saves a YYYY-MM-DD date, clears it, and refuses anything else", async () => {
     run(`INSERT INTO booking_enquiries (id, name, phone) VALUES ('enq-fu', 'Sam', '9000000010')`)

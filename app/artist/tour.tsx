@@ -131,7 +131,7 @@ export const STEPS: Step[] = [
   },
   {
     title: "Someone wants to book you",
-    body: "Enquiries from your booking page land here. Our team calls them, agrees the date and fee, and confirms with you.",
+    body: "Enquiries from your booking page land here, and you can add people who contact you directly. Our team calls them, agrees the date and fee, and confirms with you.",
     target: ["enquiries"],
     view: "bookings",
   },

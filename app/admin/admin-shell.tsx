@@ -8,6 +8,8 @@ import { ActivityToasts, useAdminActivity } from "./admin-activity"
 
 /** What is waiting on the admin: counted when the panel loads, then kept current by useAdminActivity. */
 export interface AdminMenuCounts {
+  /** New booking enquiries nobody has called yet. */
+  enquiries: number
   kyc: number
   invoices: number
   refunds: number
@@ -68,9 +70,9 @@ export default function AdminShell({
       href: "/admin/inquiries",
       label: "Enquiries",
       icon: Inbox,
-      badge: count(counts.feedback),
+      badge: count(counts.enquiries + counts.feedback),
       tabs: [
-        { href: "/admin/inquiries", label: "Enquiries" },
+        { href: "/admin/inquiries", label: "Enquiries", badge: count(counts.enquiries) },
         { href: "/admin/feedback", label: "Complaints & suggestions", badge: count(counts.feedback) },
       ],
     },
@@ -80,7 +82,7 @@ export default function AdminShell({
     <AccessContext.Provider value={access}>
       <PortalShell
         label="Muse-ing admin"
-        nav={access === "enquiries" ? [{ href: "/admin/inquiries", label: "Enquiries", icon: Inbox }] : nav}
+        nav={access === "enquiries" ? [{ href: "/admin/inquiries", label: "Enquiries", icon: Inbox, badge: count(counts.enquiries) }] : nav}
         user={user}
         clear
       >

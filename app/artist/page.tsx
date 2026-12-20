@@ -36,6 +36,7 @@ import QrCodeModal from "@/components/qr-code-modal"
 import { CrossfadePlayer, type PlayerTick } from "@/components/crossfade-player"
 import { NoirCardPage } from "@/components/noir-card-page"
 import { GOOGLE_LINK_NOTES } from "@/components/google-button"
+import { ENQUIRY_EVENT_TYPES } from "@/lib/booking"
 import { extractYouTubeId } from "@/lib/youtube"
 import { cn } from "@/lib/utils"
 import { Field, FormDialog } from "../admin/admin-form"
@@ -348,6 +349,7 @@ export default function ArtistDashboardPage() {
   const [qrOpen, setQrOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [newShowOpen, setNewShowOpen] = useState(false)
+  const [enquiryOpen, setEnquiryOpen] = useState(false)
   // Shows as a month calendar or a plain list; enquiries filtered by what's still ahead
   const [showsMode, setShowsMode] = useState<"calendar" | "list">("calendar")
   const [enquiryFilter, setEnquiryFilter] = useState<"all" | "new" | "ahead">("all")
@@ -414,6 +416,7 @@ export default function ArtistDashboardPage() {
   // Profile / new show forms
   const [profile, setProfile] = useState<Record<string, string>>({})
   const [show, setShow] = useState<Record<string, string>>({})
+  const [enquiry, setEnquiry] = useState<Record<string, string>>({})
 
   const autoMarked = useRef<Set<string>>(new Set())
   const lastReport = useRef(0)
@@ -1700,13 +1703,25 @@ export default function ArtistDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Enquiries"
-        subtitle="People asking to book you. Our team calls them back."
+        subtitle="People asking to book you. Our team calls them back. If someone contacted you directly, add them here."
         actions={
-          bookingUrl ? (
-            <a href={bookingUrl} target="_blank" rel="noreferrer" className={buttonClass({ size: "sm" })}>
-              <ExternalLink className="h-3.5 w-3.5" /> Your booking page
-            </a>
-          ) : undefined
+          <>
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => {
+                setEnquiry({})
+                setEnquiryOpen(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" /> Add enquiry
+            </Button>
+            {bookingUrl && (
+              <a href={bookingUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                <ExternalLink className="h-3.5 w-3.5" /> Your booking page
+              </a>
+            )}
+          </>
         }
       />
       <div className="grid grid-cols-3 gap-3">
@@ -1750,7 +1765,7 @@ export default function ArtistDashboardPage() {
         }
       >
         {!enquiries.length ? (
-          <p className="fine text-[15px]!">No enquiries yet. Share your booking page.</p>
+          <p className="fine text-[15px]!">No enquiries yet. Share your booking page, or add someone who contacted you.</p>
         ) : !shownEnquiries.length ? (
           <p className="fine text-[15px]!">None in this view.</p>
         ) : (
@@ -1762,6 +1777,7 @@ export default function ArtistDashboardPage() {
                     {isNewEnquiry(q) && <Tag tone="red">New</Tag>}
                     {q.booking_type || "Booking enquiry"}
                     {q.first_name ? <span className="font-normal text-[#F4EFE6]/78">from {q.first_name}</span> : null}
+                    {q.added_by === "artist" && <Tag>Added by you</Tag>}
                   </p>
                   <span className="micro text-[#F4EFE6]/72">Received {showDate(q.created_at)}</span>
                 </div>
@@ -2079,6 +2095,7 @@ export default function ArtistDashboardPage() {
   )
 
   const setP = (k: string) => (e: { target: { value: string } }) => setProfile((p) => ({ ...p, [k]: e.target.value }))
+  const setE = (k: string) => (e: { target: { value: string } }) => setEnquiry((s) => ({ ...s, [k]: e.target.value }))
   const setS = (k: string) => (e: { target: { value: string } }) => setShow((s) => ({ ...s, [k]: e.target.value }))
 
   return (
@@ -2443,6 +2460,67 @@ export default function ArtistDashboardPage() {
             View your booking page
           </a>
         )}
+      </FormDialog>
+
+      <FormDialog
+        open={enquiryOpen}
+        onClose={() => setEnquiryOpen(false)}
+        title="Add enquiry"
+        description="Someone asked you for a booking? Tell us who, and our team will call them. Let them know to expect it."
+        submitLabel="Add enquiry"
+        onSubmit={async () => {
+          await artistPost({ action: "add_enquiry", ...enquiry })
+          setEnquiryFilter("all")
+          fetchDashboard()
+        }}
+      >
+        <Field label="Client's name">
+          <input className="admin-field" value={enquiry.name ?? ""} onChange={setE("name")} maxLength={120} required />
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Phone or WhatsApp">
+            <input type="tel" inputMode="tel" className="admin-field" value={enquiry.phone ?? ""} onChange={setE("phone")} placeholder="+91" maxLength={30} required />
+          </Field>
+          <Field label="Email (optional)">
+            <input type="email" className="admin-field" value={enquiry.email ?? ""} onChange={setE("email")} maxLength={200} />
+          </Field>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Type of event">
+            <select className="admin-field" value={enquiry.booking_type ?? ""} onChange={setE("booking_type")}>
+              <option value="">Not sure yet</option>
+              {ENQUIRY_EVENT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Event date">
+            <input type="date" className="admin-field" value={enquiry.event_date ?? ""} onChange={setE("event_date")} />
+          </Field>
+          <Field label="City">
+            <input className="admin-field" value={enquiry.city ?? ""} onChange={setE("city")} maxLength={80} />
+          </Field>
+          <Field label="Venue or area">
+            <input className="admin-field" value={enquiry.venue ?? ""} onChange={setE("venue")} maxLength={160} />
+          </Field>
+          <Field label="Guests">
+            <input className="admin-field" value={enquiry.guests ?? ""} onChange={setE("guests")} inputMode="numeric" placeholder="e.g. 80" maxLength={20} />
+          </Field>
+          <Field label="Their budget">
+            <input className="admin-field" value={enquiry.budget ?? ""} onChange={setE("budget")} placeholder="If they told you" maxLength={160} />
+          </Field>
+        </div>
+        <Field label="Anything else">
+          <textarea
+            className="admin-field min-h-[70px] resize-y"
+            value={enquiry.message ?? ""}
+            onChange={setE("message")}
+            placeholder="What they asked for, timings, what you told them"
+            maxLength={2000}
+          />
+        </Field>
       </FormDialog>
 
       <FormDialog

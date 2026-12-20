@@ -24,12 +24,12 @@ export class Practice {
   private songs: any[] = []
   private batches: any[] = []
   private transactions: any[] = []
-  private readonly enquiry: any
+  private readonly enquiries: any[]
 
   /** `base` is the real dashboard answer: the practice keeps who the artist is and the company's details. */
   constructor(private base: any) {
     const inThreeWeeks = new Date(Date.now() + 21 * 86400000)
-    this.enquiry = {
+    this.enquiries = [{
       id: this.id(),
       first_name: "Ananya",
       booking_type: "Wedding sangeet",
@@ -39,7 +39,7 @@ export class Practice {
       venue: null,
       message: "Can you do a mix of English, Hindi and Kannada songs?",
       created_at: new Date().toISOString(),
-    }
+    }]
   }
 
   private id = () => `${PRACTICE_ID}${++this.ids}`
@@ -83,7 +83,7 @@ export class Practice {
       },
       invoices: [],
       invoiceable: [],
-      enquiries: [this.enquiry],
+      enquiries: this.enquiries,
     })
   }
 
@@ -122,6 +122,24 @@ export class Practice {
           dedications_amount: 0,
         })
         return { ok: true, id }
+      }
+      case "add_enquiry": {
+        const name = need(body.name, "Enter the client's name and phone number.")
+        need(body.phone, "Enter the client's name and phone number.")
+        const given = (k: string) => words(body[k]) || null
+        this.enquiries.unshift({
+          id: this.id(),
+          first_name: name.split(" ")[0],
+          booking_type: given("booking_type"),
+          city: given("city"),
+          event_date: given("event_date"),
+          guests: given("guests"),
+          venue: given("venue"),
+          message: given("message"),
+          added_by: "artist",
+          created_at: new Date().toISOString(),
+        })
+        return { ok: true }
       }
       case "add_playlist_song":
         this.addSong(String(body.event_id), need(body.song_title, "Add the song's name."), body.original_artist, extractYouTubeId(words(body.youtube_url)))

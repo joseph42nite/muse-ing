@@ -241,6 +241,8 @@ export function adminMenuCounts() {
     refunds: n("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'"),
     // Complaints and suggestions nobody has closed yet.
     feedback: n("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'"),
+    // New booking enquiries nobody has called yet (a NULL status is pending).
+    enquiries: n("SELECT COUNT(*) AS n FROM booking_enquiries WHERE COALESCE(status, 'pending') = 'pending'"),
   }
 }
 
@@ -317,6 +319,7 @@ export function listBookingEnquiries() {
     venue: string | null
     message: string | null
     page_url: string | null
+    added_by: "artist" | null
     created_at: string
     status: EnquiryStatus
     quoted_amount: number | null
@@ -328,7 +331,7 @@ export function listBookingEnquiries() {
     event_date_at: string | null
   }>(
     `SELECT b.id, b.artist_id, b.name, b.phone, b.email, b.booking_type, b.city, b.event_date, b.guests, b.budget, b.venue,
-            b.message, b.page_url, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
+            b.message, b.page_url, b.added_by, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
             b.follow_up_on, b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at
        FROM booking_enquiries b LEFT JOIN events e ON e.id = b.event_id
       ORDER BY b.created_at DESC LIMIT 2000`,

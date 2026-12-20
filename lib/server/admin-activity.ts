@@ -24,14 +24,14 @@ const join = (...parts: (string | null | undefined)[]) => parts.map((p) => p?.tr
 
 /**
  * Everything new since `since` (an ISO time from the last poll), oldest first, at most 20. An
- * Enquiries-only login sees only enquiries and no counts.
+ * Enquiries-only login sees only enquiries and their count.
  */
 export function adminActivity(since: string, access: "full" | "enquiries") {
   const now = new Date().toISOString()
   const items: ActivityItem[] = []
 
-  const enquiries = all<{ id: string; at: string; name: string; booking_type: string | null; city: string | null; artist: string | null }>(
-    `SELECT b.id, b.created_at AS at, b.name, b.booking_type, b.city, u.name AS artist
+  const enquiries = all<{ id: string; at: string; name: string; booking_type: string | null; city: string | null; added_by: string | null; artist: string | null }>(
+    `SELECT b.id, b.created_at AS at, b.name, b.booking_type, b.city, b.added_by, u.name AS artist
        FROM booking_enquiries b LEFT JOIN users u ON u.id = b.artist_id
       WHERE b.created_at > ? ORDER BY b.created_at LIMIT 20`,
     since,
@@ -40,7 +40,7 @@ export function adminActivity(since: string, access: "full" | "enquiries") {
     items.push({
       id: `enquiry:${e.id}`,
       kind: "enquiry",
-      title: e.artist ? `Booking enquiry for ${e.artist}` : "New booking enquiry",
+      title: e.artist && e.added_by === "artist" ? `${e.artist} added an enquiry` : e.artist ? `Booking enquiry for ${e.artist}` : "New booking enquiry",
       detail: join(e.name, e.booking_type, e.city),
       href: "/admin/inquiries",
       at: e.at,
@@ -126,7 +126,7 @@ export function adminActivity(since: string, access: "full" | "enquiries") {
     // The next poll asks for what came in after this one. Queries run one at a time in this process, so
     // nothing written before `now` can turn up later.
     cursor: now,
-    counts: access === "full" ? adminMenuCounts() : { kyc: 0, invoices: 0, refunds: 0, feedback: 0 },
+    counts: access === "full" ? adminMenuCounts() : { kyc: 0, invoices: 0, refunds: 0, feedback: 0, enquiries: adminMenuCounts().enquiries },
     items: items.slice(-20),
   }
 }

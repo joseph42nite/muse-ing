@@ -1,6 +1,6 @@
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
-import { addUrl, artistEnquiries, photoList, ensureArtistSlugs, instagramPath, instagramUser, splitInstagramInput, urlList, youtubeId } from "@/lib/server/artists"
+import { addArtistEnquiry, addUrl, artistEnquiries, photoList, ensureArtistSlugs, instagramPath, instagramUser, splitInstagramInput, urlList, youtubeId } from "@/lib/server/artists"
 import { all, get, run, transaction } from "@/lib/server/db"
 import { requireRole } from "@/lib/server/auth"
 import { ownedSong, ownsEvent, toggleUpvote } from "@/lib/server/songs"
@@ -258,7 +258,7 @@ const artistMoney = (artistId: string) => ({
   invoices: artistInvoices(artistId),
   invoiceable: invoiceableGigs(artistId),
   kyc: kycSummary(artistId),
-  // Booking enquiries from their page (no client contact details or budget).
+  // Booking enquiries from their page or added by them (no client contact details or budget).
   enquiries: artistEnquiries(artistId),
 })
 
@@ -459,7 +459,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true })
   }
 
-  // 8. The guided tour was finished or skipped, so it isn't offered again
+  // 6a. An enquiry the artist got themselves: our team follows it up in Admin → Enquiries.
+  if (action === "add_enquiry") {
+    if (sessionUser.role !== "artist") return NextResponse.json({ error: "Only an artist can add an enquiry here." }, { status: 403 })
+    const error = addArtistEnquiry(sessionUser.id, body)
+    return error ? NextResponse.json({ error }, { status: 400 }) : NextResponse.json({ ok: true })
+  }
+
   // 6b. Ask to become an official partner: we run their ads and manage them. Lands in the admin's Enquiries.
   if (action === "partner_request") {
     const me = get<{ name: string; email: string; phone: string | null; instagram_handle: string | null }>(
@@ -484,6 +490,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true })
   }
 
+  // 8. The guided tour was finished or skipped, so it isn't offered again
   if (action === "tour_seen") {
     run("UPDATE users SET tour_seen_at = COALESCE(tour_seen_at, ?) WHERE id = ?", new Date().toISOString(), sessionUser.id)
     return NextResponse.json({ ok: true })
