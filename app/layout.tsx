@@ -6,7 +6,6 @@ import "./globals.css"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { TrackView } from "@/components/track-view"
-import { MetaPixel } from "@/components/meta-pixel"
 
 const figtree = localFont({
   src: "../public/fonts/Figtree-Variable.ttf",
@@ -89,7 +88,6 @@ export default function RootLayout({
         >
           {children}
           <TrackView />
-          <MetaPixel />
         </ThemeProvider>
       </body>
     </html>

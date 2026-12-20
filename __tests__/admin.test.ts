@@ -544,3 +544,18 @@ describe("Enquiries-only logins", () => {
     expect((await routes.inquiries.GET()).status).toBe(403)
   })
 })
+
+describe("an artist's own Meta Pixel", () => {
+  const { artistBySlug } = require("../lib/server/artists") as typeof import("../lib/server/artists")
+  it("is saved from the admin, reaches their page, and can be cleared", () => {
+    const made = admin.createAccount("artist", { name: "Pixel Artist", email: "pixel@test.local", password: "long-enough", meta_pixel_id: " 111111111111111 " })
+    if (!made.ok) throw new Error(made.error)
+    artistBySlug("anyone") // the first lookup gives new artists their page address
+    const slug = () => get<{ slug: string }>("SELECT slug FROM users WHERE id = ?", made.id)!.slug
+    expect(admin.listArtists().find((a: any) => a.id === made.id)).toMatchObject({ meta_pixel_id: "111111111111111" })
+    expect(artistBySlug(slug())?.meta_pixel_id).toBe("111111111111111")
+    expect(admin.updateAccount(made.id, { meta_pixel_id: "act_111111111111111" })).toMatchObject({ ok: false })
+    expect(admin.updateAccount(made.id, { meta_pixel_id: "" }).ok).toBe(true)
+    expect(artistBySlug(slug())?.meta_pixel_id).toBeNull()
+  })
+})

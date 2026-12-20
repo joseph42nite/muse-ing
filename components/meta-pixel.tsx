@@ -2,10 +2,7 @@
 
 import { useEffect } from "react"
 import { usePathname } from "next/navigation"
-import { META_PIXEL_ID } from "@/lib/meta-pixel-id"
 
-// Only artists' booking pages (/artists/<slug>) load it. The rest of the site stays free of ad tracking.
-export const isPixelPath = (path: string | null) => !!path && /^\/artists\/[^/]+\/?$/.test(path)
 // Only the live site loads it, so local and test runs don't add events to the ads dataset.
 const LIVE_HOST = /^(www\.)?muse-ing\.in$/
 
@@ -25,9 +22,8 @@ declare global {
   }
 }
 
-// The path a PageView was last sent for. Module-level, so React's dev double-run of effects and
-// re-renders of the same page never send a second one.
-let lastTracked: string | null = null
+// Pixels already started in this tab.
+const started = new Set<string>()
 
 /** Meta's base code, without its PageView (sent per page below). Runs once per browser tab. */
 function install() {
@@ -49,33 +45,40 @@ function install() {
   t.async = true
   t.src = "https://connect.facebook.net/en_US/fbevents.js"
   document.head.appendChild(t)
-  // No automatic events (button clicks, page metadata): we send PageView and Lead only.
-  n("set", "autoConfig", false, META_PIXEL_ID)
-  n("init", META_PIXEL_ID)
 }
 
 /**
- * Sends one PageView each time a visitor arrives on an artist page, by link or by full load. Mounted in
- * the root layout so it sees every navigation; it does nothing on other pages.
+ * Sends one event to exactly these Pixels. Always trackSingle: plain "track" goes to every Pixel started in
+ * this tab, so one artist's enquiry would also be reported to the Pixel of another artist viewed earlier.
  */
-export function MetaPixel() {
-  const pathname = usePathname()
-  useEffect(() => {
-    if (!isPixelPath(pathname)) {
-      lastTracked = null
-      return
+function send(pixels: string[], event: "PageView" | "Lead", artist: string) {
+  for (const id of pixels) {
+    if (!window.fbq) return
+    if (!started.has(id)) {
+      started.add(id)
+      // No automatic events (button clicks, page metadata): we send PageView and Lead only.
+      window.fbq("set", "autoConfig", false, id)
+      window.fbq("init", id)
     }
-    if (lastTracked === pathname) return
-    lastTracked = pathname
+    window.fbq("trackSingle", id, event, { content_name: artist })
+  }
+}
+
+/**
+ * On an artist's page: one PageView per arrival, by link or by full load, to our Pixel and the artist's own
+ * if they have one. Only artist pages mount it, so the rest of the site stays free of ad tracking.
+ */
+export function ArtistPixel({ pixels, artist }: { pixels: string[]; artist: string }) {
+  const pathname = usePathname()
+  const ids = pixels.join(",")
+  useEffect(() => {
     install()
-    // trackSingle, not track: the Pixel ignores a second "track PageView" in one page load, so a
-    // visitor reaching another artist page by link would otherwise go uncounted.
-    window.fbq?.("trackSingle", META_PIXEL_ID, "PageView")
-  }, [pathname])
+    send(ids.split(","), "PageView", artist)
+  }, [pathname, ids, artist])
   return null
 }
 
-/** A booking enquiry was accepted by the server. Sends no form contents. */
-export function trackLead() {
-  if (typeof window !== "undefined" && typeof window.fbq === "function") window.fbq("track", "Lead")
+/** A booking enquiry for this artist was accepted by the server. Sends the artist's name, no form contents. */
+export function trackLead(pixels: string[], artist: string) {
+  if (typeof window !== "undefined") send(pixels, "Lead", artist)
 }
