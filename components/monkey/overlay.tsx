@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react"
 import { FORM_TAB_EVENT, type Inquiry } from "./form-tab"
 import { ArrowRight, ArrowUpRight, MapPin } from "lucide-react"
 import SiteMenu from "@/components/site-menu"
+import HeroTitle from "./hero-title"
+import NextScene from "./next-scene"
 import { COPY, GLITCH_GLYPHS, LOGO_FLY, logoMark, scroll, smooth, SMASH, tickScroll, win } from "./store"
 
 interface OverlayEvent {
@@ -284,8 +286,8 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
         />
       </header>
 
-      {/* Scene 1: the giant title hangs in the 3D scene behind his head (studio.tsx); here, the
-          hairline just under it and two fine columns */}
+      {/* Scene 1: the giant title, the hairline just under it and two fine columns */}
+      <HeroTitle />
       <section
         ref={reg("hero")}
         aria-label="Muse-ing"
@@ -486,15 +488,16 @@ export default function Overlay({ jump }: { jump: (p: number) => void }) {
         </div>
       </section>
 
-      {/* Bottom bar: scene label left, the index right */}
+      {/* Bottom bar: scene label left, the way to the next section in the middle, the index right */}
       <div ref={reg("chrome")} className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-5 pb-5 sm:px-8 sm:pb-6">
         <div className="flex items-center gap-3">
-          <span ref={reg("label")} className="micro text-[#F4EFE6]/60 max-sm:hidden" />
-          <div className="h-px w-12 overflow-hidden bg-white/15 max-sm:hidden">
+          <span ref={reg("label")} className="micro text-[#F4EFE6]/60 max-md:hidden" />
+          <div className="h-px w-12 overflow-hidden bg-white/15 max-md:hidden">
             <div ref={reg("bar")} className="h-full w-full origin-left bg-[#F4EFE6]" />
           </div>
         </div>
-        <Link href="/events" className="micro pointer-events-auto flex items-center gap-1 text-[#F4EFE6]/70 transition hover:text-white max-sm:hidden">
+        <NextScene gigsLabel={showingPast ? "Recent gigs" : "Upcoming gigs"} jump={jump} />
+        <Link href="/events" className="micro pointer-events-auto flex items-center gap-1 text-[#F4EFE6]/70 transition hover:text-white max-md:hidden">
           Gig index <ArrowUpRight className="h-3 w-3" />
         </Link>
       </div>

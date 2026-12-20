@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { EffectComposer, Bloom } from "@react-three/postprocessing"
 import Monkey, { FUR_LAYER } from "./monkey"
-import { BackTitle, Backdrop, Dust, LightBars, StudioFloor } from "./studio"
+import { Backdrop, Dust, LightBars, StudioFloor } from "./studio"
 import { Smoke } from "./smoke"
 import { FLOOR, landing, PROFILE_SHIFT, profileFraming, sampleCamera, scroll, smooth, SMASH, walkFraming } from "./store"
 
@@ -253,7 +253,6 @@ export default function Stage({ onReady, active = true }: { onReady?: () => void
       <StudioFloor />
       <LightBars />
       <Dust />
-      <BackTitle text="MUSE-ING" sub="LIVE MUSIC" />
       <Monkey onReady={onBuilt} />
       <Smoke />
       <Glass />

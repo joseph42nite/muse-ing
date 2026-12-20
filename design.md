@@ -63,12 +63,15 @@ The camera keyframes are `CAMERA_KEYS` in `components/monkey/store.ts`, calibrat
 
 ### Scene 1: the title fold
 
-- **Placement:** **MUSE-ING** is drawn on a canvas texture on a plate behind his head, so it sits in the 3D scene rather than the DOM. It spans 96% of the frame width and sits 9% from the top.
-- **Colour:** **MUSE-ING** is cream (`#f4efe6`) with a soft dark drop shadow (`rgba(0,0,0,0.45)`, 60px blur, 18px down), matching the loading screen's title so the handoff from loader to film is seamless. It's cream rather than pure white because the bloom pass (threshold 0.95) would make 1.0 white glow.
-- **Arrival:** the title glitches in letter by letter through block glyphs.
-- **Fold:** as you scroll (`t` 0.005–0.05), "ING" slides into the dash, then the dash slides into "MUSE", leaving **M-** where the word began.
-- **LIVE MUSIC:** cream (`#F4EFE6`), like the loading screen's line, with no pill behind it; 800 weight expanded, 72px on the 2048px canvas with 18px tracking, kept small so it doesn't compete with the word. It stays put while the title folds.
-- **Exit:** the whole plate fades out over `t` 0.06–0.11.
+- **Placement:** **MUSE-ING** and **LIVE MUSIC** are page text (`components/monkey/hero-title.tsx`) in the same `.title-x` type as every section title, so they stay sharp whatever resolution the 3D scene renders at. The title may take 96% of the frame width, capped at 95% of its height, and starts 9% from the top (3% on wide screens), which keeps it clear of his head.
+- **Colour:** cream (`#f4efe6`) with the soft shadow of `.title-x`.
+- **Fold:** as you scroll (`t` 0.005–0.05), "ING" slides into the dash, then the M slides over "USE" up to the dash, leaving **M-** centred.
+- **LIVE MUSIC:** cream, no pill, small and widely tracked so it doesn't compete with the word. It fades as the title folds.
+- **Exit:** **M-** flies to the top left (`LOGO_FLY`) and becomes the header's logo.
+
+### Next-section button
+
+Every section but the last has a glass pill at the bottom centre (`components/monkey/next-scene.tsx`): "Scroll down · " and the next section's name. It glides there on click, and comes and goes with the section's copy. On the gigs it skips the rest of the row and goes straight to the form.
 
 ### Scene 4: gigs
 
@@ -349,7 +352,7 @@ The venue portal has its own practice night (`app/venue/tour.tsx`, `app/venue/pr
 | `components/monkey/experience.tsx` | Runway height, scroll → `t`, jump, footer placement |
 | `components/monkey/store.ts` | Scroll state, `win` / `smooth`, camera keys, framing, `BODY`, `SMASH`, `walkWeight`, `travel` |
 | `components/monkey/stage.tsx` | Canvas, camera rig, lights, glass, bloom |
-| `components/monkey/studio.tsx` | Backdrop, floor, light bars, dust, the MUSE-ING back title |
+| `components/monkey/studio.tsx` | Backdrop, floor, light bars, dust |
 | `components/monkey/monkey.tsx` | The character: sculpt, materials, rig, walk, guitar play, smash |
 | `components/monkey/head.ts`, `head-client.ts`, `head.worker.ts`, `scripts/bake-head.mjs` | His head: the sculpt and skin, loading the baked files, and baking them |
 | `components/monkey/snap.ts` | One scene per scroll gesture |
