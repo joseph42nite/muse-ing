@@ -570,6 +570,9 @@ const ADDED_COLUMNS = [
   // The artist's own fee options, one per line ("Solo, 2 hours: ₹25,000"), set in their portal. They are
   // the budget choices on the artist's booking form (none set: no budget question there).
   "ALTER TABLE users ADD COLUMN booking_fees TEXT",
+  // The artist's own Meta Pixel ID, for ads they run and pay for from their own ad account. Their page sends to
+  // it as well as to ours (lib/meta-pixel-id.ts). NULL: ours only.
+  "ALTER TABLE users ADD COLUMN meta_pixel_id TEXT",
   // What we'll pay the artist for this gig, set by an admin in the artist's Payments, and whether 18% GST
   // is added on top (1 yes). Shown to the artist on their gig. NULL amount: nothing set.
   "ALTER TABLE events ADD COLUMN amount_due REAL",

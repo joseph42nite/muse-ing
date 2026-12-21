@@ -9,7 +9,8 @@ import BookingForm from "@/app/booking/booking-form"
 import { artistBySlug, instagramUser } from "@/lib/server/artists"
 import InstagramReel from "@/components/instagram-reel"
 import { buttonClass } from "@/components/button"
-import { META_PIXEL_ID } from "@/lib/meta-pixel-id"
+import { ArtistPixel } from "@/components/meta-pixel"
+import { artistPixels } from "@/lib/meta-pixel-id"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -49,6 +50,7 @@ const gigDate = (iso: string) =>
 export default async function ArtistPage({ params }: Props) {
   const a = artistBySlug((await params).slug)
   if (!a) notFound()
+  const pixels = artistPixels(a.meta_pixel_id)
 
   const facts = [
     a.category && { label: "Plays", value: a.category },
@@ -76,10 +78,13 @@ export default async function ArtistPage({ params }: Props) {
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-[80vh] bg-[radial-gradient(90%_70%_at_50%_0%,rgba(90,9,16,0.6)_0%,rgba(26,5,7,0.3)_45%,transparent_100%)]"
         />
-        {/* Meta Pixel PageView for visitors without JavaScript (the script itself runs from the root layout) */}
+        {/* Meta Pixel PageView for visitors without JavaScript (ArtistPixel covers the rest) */}
         <noscript>
-          <img height="1" width="1" style={{ display: "none" }} alt="" src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`} />
+          {pixels.map((id) => (
+            <img key={id} height="1" width="1" style={{ display: "none" }} alt="" src={`https://www.facebook.com/tr?id=${id}&ev=PageView&noscript=1`} />
+          ))}
         </noscript>
+        <ArtistPixel pixels={pixels} artist={a.name} />
         <SiteHeader />
 
         {/* Top: who they are, and the booking form */}
@@ -124,7 +129,7 @@ export default async function ArtistPage({ params }: Props) {
           <section id="book" aria-label={`Book ${a.name}`} className="rounded-[28px] border border-white/10 bg-white/[0.03] p-6 sm:p-9 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
             {/* useSearchParams (for utm_* tags) needs a Suspense boundary */}
             <Suspense fallback={null}>
-              <BookingForm artist={{ id: a.id, name: a.name, fees: a.fees }} />
+              <BookingForm artist={{ id: a.id, name: a.name, fees: a.fees, pixels }} />
             </Suspense>
           </section>
 

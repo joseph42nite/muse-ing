@@ -1,3 +1,4 @@
+import { cleanPixelId } from "@/lib/meta-pixel-id"
 import crypto from "node:crypto"
 import { hashPassword } from "./password"
 import { all, get, run, transaction } from "./db"
@@ -607,6 +608,7 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     city: ["text", 60],
     instruments: ["text", 200],
     // Public landing page (/artists/<slug>): photo and portfolio, one URL per line
+    meta_pixel_id: ["text", 30],
     site_listed: ["tri"],
     avatar_url: ["text", 500],
     portfolio_videos: ["text", 3000],
@@ -703,6 +705,7 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
   if (role === "venue" && !venue?.pin && !String(b.password ?? "")) return bad("Set a 4-digit PIN so the venue can sign in with its phone number.")
   if (password.length < 8) return bad("Password must be at least 8 characters.")
   if (get("SELECT 1 FROM users WHERE email = ?", email)) return bad("An account with this email already exists.", 409)
+  if (pixelInvalid(b)) return bad("The Meta Pixel ID should be 14 to 17 digits, as shown in Meta Events Manager.")
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
 
   let code: string | null = null
@@ -738,10 +741,14 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
   return { ok: true, id, promoter_code: code }
 }
 
+/** A Meta Pixel ID was typed, but it isn't one (an ad account ID with "act_", a pasted script…). */
+const pixelInvalid = (b: AccountInput) => !!String(b.meta_pixel_id ?? "").trim() && !cleanPixelId(b.meta_pixel_id)
+
 /** Edits an artist, venue or promoter. A non-empty password resets it and signs them out. */
 export function updateAccount(id: string, b: AccountInput): WriteResult {
   const user = get<{ role: string; phone: string | null; pin_hash: string | null }>("SELECT role, phone, pin_hash FROM users WHERE id = ?", id)
   if (!user || !isAccountRole(user.role)) return bad("Account not found.", 404)
+  if (pixelInvalid(b)) return bad("The Meta Pixel ID should be 14 to 17 digits, as shown in Meta Events Manager.")
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
   // A venue left without an email keeps the one it has (a stand-in when it was added with only a phone).
   if (user.role === "venue" && b.email !== undefined && !String(b.email ?? "").trim()) b = { ...b, email: undefined }

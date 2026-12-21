@@ -62,6 +62,13 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
           hint: "One link per line. YouTube videos and Instagram reels/posts play on the page; others show as links.",
         },
         { key: "portfolio_photos", label: "Photos", type: "textarea", wide: true, placeholder: "https://…/photo.jpg", hint: "One image URL per line." },
+        {
+          key: "meta_pixel_id",
+          label: "Artist's own Meta Pixel ID",
+          placeholder: "Digits only",
+          hint: "Only if the artist pays for Meta ads from their own account. Their page then reports views and enquiries to this Pixel as well as ours. It's the Pixel (dataset) ID in Meta Events Manager, not the ad account ID.",
+          wide: true,
+        },
       ],
     },
     {

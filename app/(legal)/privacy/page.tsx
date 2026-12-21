@@ -80,7 +80,8 @@ export default function PrivacyPage() {
         We use essential cookies to keep you signed in and remember basic preferences. On artists&rsquo; booking
         pages (muse-ing.in/artists/&hellip;) we also use the Meta Pixel, which sets Meta cookies and tells Meta
         (Facebook/Instagram) that the page was viewed and, if you send a booking enquiry, that an enquiry was made.
-        It helps us measure our ads. Your name, phone, email and the details you type in the form are not sent to
+        It helps us measure our ads. Some artists run their own ads to their page: there, their own Meta Pixel gets
+        the same two signals. Your name, phone, email and the details you type in the form are not sent to
         Meta. You can block it with your browser&rsquo;s tracking protection or an ad blocker, and manage ad
         preferences in your Meta account settings. The rest of the site uses no advertising or tracking cookies.
       </p>

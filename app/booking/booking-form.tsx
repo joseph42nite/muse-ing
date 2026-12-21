@@ -33,7 +33,7 @@ const ARTIST_TYPES = BOOKING_TYPES.filter((b) => b !== "Join as an artist" && b 
  * The booking enquiry form. Posts to /api/public/leads, which files it in the ops portal.
  * Given an artist (on /artists/<slug>), the enquiry is for booking them.
  */
-export default function BookingForm({ artist }: { artist?: { id: string; name: string; fees?: string[] } }) {
+export default function BookingForm({ artist }: { artist?: { id: string; name: string; fees?: string[]; pixels?: string[] } }) {
   const params = useSearchParams()
   const types: readonly string[] = artist ? ARTIST_TYPES : BOOKING_TYPES
   const [form, setForm] = useState(() => {
@@ -76,7 +76,7 @@ export default function BookingForm({ artist }: { artist?: { id: string; name: s
       if (!res.ok) throw new Error(data.error || "Could not send that.")
       // Accepted: one Meta "Lead" (an enquiry, not a confirmed booking) for the artist-page ads. No form
       // contents go with it. The hidden honeypot field is only ever filled by bots.
-      if (artist && !form.website) trackLead()
+      if (artist?.pixels && !form.website) trackLead(artist.pixels, artist.name)
       setSent(form.name.trim().split(/\s+/)[0])
       setForm({ ...EMPTY, bookingType: form.bookingType })
     } catch (err: any) {
