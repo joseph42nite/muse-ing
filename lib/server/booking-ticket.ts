@@ -6,6 +6,7 @@ import { mailConfigured, sendMail } from "./mail"
 import { qrPng } from "./qr-png"
 import { companyName } from "./settings"
 import { linesSummary, parseLines, type OrderLine } from "./tickets"
+import { ticketPaid } from "./ticket-ads"
 import { listGuests, updateGuest, type Guest } from "./guests"
 import { cancelPolicy, cancelStateOf, isEmail, normEmail, registerBookingGuest, ticketVoided, type CancelState } from "./audience"
 import { parseCancelPolicy, policyText } from "../cancel-policy"
@@ -213,6 +214,7 @@ export function markBookingPaid(bookingId: string): boolean {
   registerBookingGuest(bookingId)
   // Not awaited: the email goes out in the background; a failure is recorded on the booking.
   void sendBookingConfirmation(bookingId)
+  if (r.changes) ticketPaid(bookingId)
   return !!r.changes
 }
 

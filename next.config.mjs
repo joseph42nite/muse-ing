@@ -37,6 +37,12 @@ const nextConfig = {
         source: "/muse/head/:file",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
+      // These addresses hold a ticket code or a booking id, which open the ticket. The next page (and any Meta
+      // Pixel on it) is told only that the visitor came from this site, not the address.
+      ...["/t/:path*", "/pay/:path*", "/my-tickets", "/book/:eventId/thanks", "/book/:eventId/invoice"].map((source) => ({
+        source,
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
+      })),
     ]
   },
   // On the admin host, / is the panel and /login is the admin sign-in; on the venue host, / is the

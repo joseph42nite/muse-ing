@@ -8,6 +8,7 @@ import { last10Digits } from "@/lib/server/format"
 import { platformFeeFor } from "@/lib/server/settings"
 import { markBookingPaid, newTicketCode } from "@/lib/server/booking-ticket"
 import { checkoutIdFrom, recordCheckoutStep } from "@/lib/server/checkout-funnel"
+import { prepareTicketPurchase } from "@/lib/server/ticket-ads"
 import { gatewayFeeOn, linesSummary, priceOrder, ticketTypesOf } from "@/lib/server/tickets"
 
 const SALES_CLOSE_HOURS = 12 // after the gig's start time
@@ -128,6 +129,7 @@ async function placeBooking(req: Request, body: any) {
       ...(couponId || limited ? { expiresInMinutes: HOLD_MINUTES } : {}),
     })
     run("UPDATE audience_bookings SET payment_link_id = ?, payment_link_url = ? WHERE id = ?", link.link_id, link.link_url, bookingId)
+    prepareTicketPurchase(req, { bookingId, gig: { id: event.id, name: event.title }, value: payable, numItems: lines.reduce((n, l) => n + l.qty, 0) })
     return NextResponse.json({ booking_id: bookingId, payment_url: link.link_url, amount: payable, gateway_fee: fee, num_people: numPeople })
   } catch (e: any) {
     run("DELETE FROM audience_bookings WHERE id = ?", bookingId) // don't leave an orphaned pending booking

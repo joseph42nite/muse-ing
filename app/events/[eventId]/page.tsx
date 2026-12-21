@@ -14,6 +14,8 @@ import { gigShareMetadata } from "@/lib/server/gig-share"
 import { gigMedia } from "@/lib/server/gig-media"
 import GigMedia from "@/components/gig-media"
 import BookBar from "@/components/book-bar"
+import AdChoiceCard from "@/components/ad-choice"
+import { TicketPixel } from "@/components/meta-pixel"
 
 export const dynamic = "force-dynamic"
 export const viewport: Viewport = { themeColor: "#070709" }
@@ -323,6 +325,12 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
         </article>
       </main>
       <Footer />
+      {paid && !past && !ev.cancelled && (
+        <>
+          <TicketPixel id={ev.id} name={ev.title} />
+          <AdChoiceCard page="gig" />
+        </>
+      )}
       {onSale && (
         <BookBar
           href={bookHref}

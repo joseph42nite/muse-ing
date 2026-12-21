@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { LEGAL } from "@/lib/legal"
+import { AdChoiceSetting } from "@/components/ad-choice"
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Muse-ing",
@@ -41,6 +42,10 @@ export default function PrivacyPage() {
           linked to your booking. It is kept by us, uses no cookie and never includes what you typed.
         </li>
         <li>
+          <strong>Ad measurement on ticket pages, only if you tap Allow:</strong> your IP address, browser details and
+          Meta&rsquo;s cookie IDs, saved when you go on to pay so we can tell Meta about the sale (see Cookies).
+        </li>
+        <li>
           <strong>Technical data:</strong> basic logs (IP address, browser, pages requested) and cookies needed to
           keep you signed in.
         </li>
@@ -56,7 +61,10 @@ export default function PrivacyPage() {
         <li>to see where people have trouble buying tickets, and fix it;</li>
         <li>to prevent fraud, keep the service secure and meet legal and tax obligations.</li>
       </ul>
-      <p>We do not sell your personal data, and we do not use it for third-party advertising.</p>
+      <p>
+        We do not sell your personal data. We use Meta to measure our own ads, as described under Cookies; we do not
+        use your data to show other companies&rsquo; ads.
+      </p>
 
       <h2>3. Who we share it with</h2>
       <ul>
@@ -70,8 +78,8 @@ export default function PrivacyPage() {
           <strong>Cashfree Payments</strong>, our payment partner, to process your payment.
         </li>
         <li>
-          <strong>Meta Platforms</strong>, through the Meta Pixel on artists&rsquo; booking pages, as described under
-          Cookies.
+          <strong>Meta Platforms</strong>, through the Meta Pixel on artists&rsquo; booking pages and, if you allow it,
+          on ticket pages and from our server when a ticket is paid for, as described under Cookies.
         </li>
         <li>
           <strong>Service providers</strong> that host the site or help us run it, under confidentiality obligations.
@@ -89,8 +97,32 @@ export default function PrivacyPage() {
         It helps us measure our ads. Some artists&rsquo; pages also have a separate Meta Pixel for ads to that page, which gets
         the same two signals. Your name, phone, email and the details you type in the form are not sent to
         Meta. You can block it with your browser&rsquo;s tracking protection or an ad blocker, and manage ad
-        preferences in your Meta account settings. The rest of the site uses no advertising or tracking cookies.
+        preferences in your Meta account settings.
       </p>
+      <p id="ads">
+        <strong>Ticket pages.</strong> On the pages for a paid gig and for booking it, we ask first. Nothing from those
+        pages is sent to Meta unless you tap Allow, and you can book either way. If you allow it, Meta sets its cookies
+        (kept for up to 90 days) and is told:
+      </p>
+      <ul>
+        <li>
+          that the gig was viewed, that tickets were chosen and that payment was started. Your browser sends
+          this, with the address of the page, your IP address and browser details;
+        </li>
+        <li>
+          when the payment succeeds, that a purchase was made. Our server sends this with your IP address, browser
+          details and Meta&rsquo;s cookie IDs, so Meta can match it to an ad;
+        </li>
+        <li>the gig, the number of tickets and the amount.</li>
+      </ul>
+      <p>
+        We never send Meta your name, phone, email, ticket code or booking number. We remember your choice for 6 months.
+        The browser details saved for the purchase are deleted once it is sent, or within about 3 days if it isn&rsquo;t.
+        If you change your mind, nothing more is sent about later visits or bookings; to remove cookies Meta has already set, clear
+        this site&rsquo;s cookies in your browser.
+      </p>
+      <AdChoiceSetting />
+      <p>The rest of the site uses no advertising or tracking cookies.</p>
 
       <h2>5. How long we keep it</h2>
       <p>

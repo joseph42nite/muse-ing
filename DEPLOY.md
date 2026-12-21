@@ -169,6 +169,24 @@ For Gmail or Google Workspace, SMTP_PASS is an app password (Google Account → 
 account password. Without these settings bookings still work but no email goes: the booking records why
 (`audience_bookings.confirmation_error`), and the next time the buyer opens the thanks page it is tried again.
 
+## Meta tracking for ticket sales
+
+Paid gigs' pages (`/events/<id>`, `/book/<id>`) ask the buyer whether Meta may be told about their visit. After
+**Allow**, the browser sends PageView, ViewContent, AddToCart and InitiateCheckout to the "Muse-ing Tickets" Pixel.
+Purchase is sent by the server only, once Cashfree confirms the payment, with everything the buyer paid (the
+payment fee included). New paid gigs are covered automatically; free gigs, free-coupon orders and tickets paid for at the door send nothing.
+
+The server needs a token. In Meta Events Manager open **Muse-ing Tickets → Settings → Conversions API → Set up
+manually → Generate access token**, add it to `/srv/muse/muse.env` as `META_TICKETS_CAPI_TOKEN=<token>`, then
+`systemctl restart muse` (no rebuild). Never put it in the code or in chat. Until it's there, sales wait up to 24
+hours and are then dropped.
+
+A sale Meta didn't take is tried again for 24 hours. To see any stuck ones (codes only, no buyer details):
+
+```bash
+ssh root@150.241.246.95 'journalctl -u muse --since "-1 day" --no-pager | grep "Meta purchase"'
+```
+
 ## End-to-end tests
 
 `npm run test:e2e` clicks through the whole flow above (audience → artist verification and admin approval → invoice → venue on venue.localhost → admin on admin.localhost, with a TDS deduction) in Chromium. It starts its own dev server on port 3100 with a fresh demo database in `e2e/.tmp` and builds into `.next-e2e`, so it can run beside your dev server. Add `--headed` to watch or `--ui` to step through. The first run after `npm i` needs `npx playwright install chromium`.

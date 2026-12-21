@@ -157,6 +157,27 @@ CREATE TABLE IF NOT EXISTS audience_bookings (
 CREATE INDEX IF NOT EXISTS bookings_event_idx ON audience_bookings (event_id, payment_status);
 CREATE INDEX IF NOT EXISTS bookings_link_idx ON audience_bookings (payment_link_id);
 
+-- Online ticket sales to report to Meta, for buyers who allowed it (lib/server/ticket-ads.ts). The browser
+-- details (ip to fbc) are cleared once sent; a row never sent is deleted after three days.
+CREATE TABLE IF NOT EXISTS meta_purchases (
+  booking_id TEXT PRIMARY KEY REFERENCES audience_bookings(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL UNIQUE,
+  gig_id TEXT NOT NULL,
+  gig_name TEXT NOT NULL,
+  value REAL NOT NULL,
+  num_items INTEGER NOT NULL,
+  ip TEXT,
+  user_agent TEXT,
+  fbp TEXT,
+  fbc TEXT,
+  created_at TEXT NOT NULL,
+  paid_at TEXT,
+  sent_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_try_at TEXT,
+  last_error TEXT
+);
+
 CREATE TABLE IF NOT EXISTS venue_checkins (
   id TEXT PRIMARY KEY,
   event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -645,7 +666,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 44
+const SCHEMA_VERSION = 45
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

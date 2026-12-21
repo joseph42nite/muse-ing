@@ -10,6 +10,9 @@ import { gigHeadline } from "@/lib/gig-headline"
 import { suggestEmail } from "@/lib/email-typo"
 import { checkoutId, trackCheckout } from "@/lib/checkout-track"
 import GigMedia from "@/components/gig-media"
+import AdChoiceCard from "@/components/ad-choice"
+import { TicketPixel, trackAddToCart, trackInitiateCheckout } from "@/components/meta-pixel"
+import { useAdChoice } from "@/lib/ad-choice"
 
 interface TicketType {
   id: string
@@ -143,6 +146,15 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const fee = event ? gatewayFeeFor(ticketsTotal, event.gateway_fee_percent) : 0
   const total = Math.round((ticketsTotal + fee) * 100) / 100
 
+  // Meta's AddToCart: only once the buyer has changed the tickets themselves, and with the coupon worked out.
+  const [changedTickets, setChangedTickets] = useState(false)
+  const adsAllowed = useAdChoice() === "yes"
+  // A coupon from a shared link, not worked out yet.
+  const couponWaiting = checkingCoupon || (!!searchParams.get("coupon") && !!couponInput && !coupon && !couponError)
+  useEffect(() => {
+    if (event && adsAllowed && changedTickets && !couponWaiting && numTickets > 0) trackAddToCart({ id: event.id, name: event.title }, { value: total, tickets: numTickets })
+  }, [event, adsAllowed, changedTickets, couponWaiting, numTickets, total])
+
   const applyCoupon = async (code = couponInput, order = qty) => {
     if (!code.trim()) return
     setCheckingCoupon(true)
@@ -166,6 +178,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const changeQty = (id: string, n: number) => {
     const next = { ...qty, [id]: n }
     setQty(next)
+    setChangedTickets(true)
     trackCheckout(eventId, "details", "tickets")
     if (coupon) applyCoupon(coupon.code, next)
   }
@@ -188,6 +201,8 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
       })
       const body = await res.json()
       if (!res.ok) throw new Error(body.error || "Could not start payment.")
+      // A 100% coupon has nothing to pay, so it isn't a payment started.
+      if (event && body.amount > 0) trackInitiateCheckout({ id: event.id, name: event.title }, { value: body.amount, tickets: numTickets })
       window.location.href = body.payment_url
     } catch (err: any) {
       setError(err.message)
@@ -505,6 +520,8 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
       <div className="relative z-10 px-5 pb-24 sm:px-8">
         <GigMedia artistName={event.artist_name} venueName={venue} artist={event.artist_media} venue={event.venue_media} />
       </div>
+      <TicketPixel id={event.id} name={event.title} />
+      <AdChoiceCard page="booking" />
     </Shell>
   )
 }
