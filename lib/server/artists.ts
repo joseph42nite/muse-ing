@@ -118,7 +118,7 @@ export interface ArtistProfile {
   photos: string[]
   /** The artist's fee options from their portal, one per line: the booking form's budget choices. */
   fees: string[]
-  /** Their own Meta Pixel, if they run ads from their own account. Public: it's in the page for Meta anyway. */
+  /** The Meta Pixel for ads to their page, if they have one. Public: it's in the page for Meta anyway. */
   meta_pixel_id: string | null
   upcoming: { id: string; title: string; date: string; location_name: string | null; ticket_price: number }[]
   songs: { title: string; artist: string | null }[]

@@ -8,7 +8,7 @@ export const cleanPixelId = (v: unknown): string | null => {
   return /^\d{14,17}$/.test(id) ? id : null
 }
 
-/** The Pixels an artist's page sends to: ours, plus the artist's own when they run ads from their own account. */
+/** The Pixels an artist's page sends to: the shared one, plus the artist's when they have one. */
 export const artistPixels = (own: string | null | undefined): string[] => {
   const id = cleanPixelId(own)
   return id && id !== META_PIXEL_ID ? [META_PIXEL_ID, id] : [META_PIXEL_ID]

@@ -64,9 +64,9 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
         { key: "portfolio_photos", label: "Photos", type: "textarea", wide: true, placeholder: "https://…/photo.jpg", hint: "One image URL per line." },
         {
           key: "meta_pixel_id",
-          label: "Artist's own Meta Pixel ID",
+          label: "Artist's Meta Pixel ID",
           placeholder: "Digits only",
-          hint: "Only if the artist pays for Meta ads from their own account. Their page then reports views and enquiries to this Pixel as well as ours. It's the Pixel (dataset) ID in Meta Events Manager, not the ad account ID.",
+          hint: "For Meta ads to this artist's page. The page then reports views and enquiries to this Pixel as well as the shared Muse-ing one. It's the Pixel (dataset) ID in Meta Events Manager, not the ad account ID.",
           wide: true,
         },
       ],
