@@ -11,6 +11,8 @@ import { buttonClass } from "./button"
  */
 export default function BookBar({ href, price, when }: { href: string; price: string; when: string }) {
   const [shown, setShown] = useState(false)
+  // "From ₹1,099.50" doesn't fit beside the button in the title face, so "From" is set small.
+  const from = price.startsWith("From ")
 
   useEffect(() => {
     const inView = new Set<Element>()
@@ -28,16 +30,23 @@ export default function BookBar({ href, price, when }: { href: string; price: st
   return (
     <div
       inert={!shown}
-      className={`glass-bar fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[#F4EFE6] transition-transform duration-300 motion-reduce:transition-none lg:hidden ${
+      className={`glass-bar fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[#F4EFE6] transition-transform duration-300 motion-reduce:transition-none lg:hidden ${
         shown ? "translate-y-0" : "translate-y-full"
       }`}
     >
       <p className="min-w-0">
-        <span className="title-x block text-[19px]">{price}</span>
+        <span className="block whitespace-nowrap">
+          {from && <span className="text-[12.5px] text-[#F4EFE6]/80">From </span>}
+          <span className="title-x text-[17px]">{from ? price.slice(5) : price}</span>
+        </span>
         <span className="mt-1 block truncate text-[12.5px] text-[#F4EFE6]/80">{when}</span>
       </p>
       <Link href={href} className={buttonClass({}, "shrink-0")}>
-        Book tickets <ArrowRight className="h-4 w-4" />
+        {/* Narrow phones: the arrow goes first, then "tickets", so the price keeps its one line */}
+        <span>
+          Book<span className="max-[359px]:hidden"> tickets</span>
+        </span>
+        <ArrowRight className="h-4 w-4 max-[399px]:hidden" />
       </Link>
     </div>
   )
