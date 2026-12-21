@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import type { CheckoutFunnel, FunnelStage } from "@/lib/server/checkout-funnel"
 import type { Engagement, NamedEngagement } from "@/lib/server/engagement"
 import { ENGAGEMENT_KEY, EngagementTable } from "@/components/engagement-table"
 import { PageHeader } from "../admin-table"
@@ -9,6 +10,7 @@ import { useAdminData } from "../use-admin-data"
 
 interface Insights {
   engagement: { last30: Engagement; allTime: Engagement; artists: NamedEngagement[]; venues: NamedEngagement[] }
+  checkout: CheckoutFunnel
   traffic: {
     days: number
     today: { views: number; visitors: number }
@@ -38,6 +40,130 @@ function Card({ label, value, note }: { label: string; value: string; note?: str
   )
 }
 
+const STAGE: Record<FunnelStage["key"], { name: string; leftAt: string }> = {
+  opened: { name: "Opened the checkout", leftAt: "Before filling anything in" },
+  details: { name: "Started filling it in", leftAt: "While filling in the form" },
+  submitted: { name: "Pressed Pay", leftAt: "Between Pay and Cashfree" },
+  gateway: { name: "Sent to Cashfree", leftAt: "On Cashfree's payment page" },
+  paid: { name: "Paid", leftAt: "" },
+}
+const num = (n: number) => n.toLocaleString("en-IN")
+
+/** The five commonest, with the rest added up. */
+function topReasons(all: FunnelStage["reasons"]) {
+  const rest = all.slice(5).reduce((n, r) => n + r.count, 0)
+  return rest ? [...all.slice(0, 5), { label: "Other", count: rest }] : all
+}
+
+/** Each step of buying a ticket: how many got there, and under it how many went no further and why. */
+function Checkout({ c }: { c: CheckoutFunnel }) {
+  const opened = c.stages[0].reached
+  const paid = c.stages[c.stages.length - 1]
+  const worst = c.stages.find((s) => s.key === c.worst)
+  return (
+    <section className="space-y-4" aria-label="Ticket checkout">
+      <h2 className="micro text-[#F4EFE6]">Ticket checkout · last {c.days} days</h2>
+      {!opened ? (
+        <div className="admin-panel p-5 sm:p-6">
+          <p className="fine text-[15px]!">
+            No finished checkouts counted yet. Counting starts once this version is live
+            {c.still_going > 0 && `; ${num(c.still_going)} going on now`}.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Card label="Opened the checkout" value={num(opened)} note={c.still_going ? `Plus ${num(c.still_going)} going on now` : undefined} />
+            <Card label="Paid" value={`${paid.share}%`} note={`${num(paid.reached)} of ${num(opened)}`} />
+            <Card
+              label="Most leave"
+              value={worst ? `${Math.round((worst.left / opened) * 100)}%` : "—"}
+              note={worst ? STAGE[worst.key].leftAt : "Nobody has left"}
+            />
+            <Card
+              label="Booked, never paid"
+              value={`₹${num(c.unpaid.amount)}`}
+              note={`${num(c.unpaid.count)} ${c.unpaid.count === 1 ? "booking" : "bookings"}`}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_1fr]">
+            <div className="admin-panel p-5 sm:p-6">
+              <h3 className="micro text-[#F4EFE6]">Step by step</h3>
+              <ol className="mt-5 space-y-5">
+                {c.stages.map((s) => (
+                  <li key={s.key}>
+                    <div className="flex items-baseline justify-between gap-3 text-[15px]">
+                      <span className="font-medium">{STAGE[s.key].name}</span>
+                      <span className="tabular-nums">
+                        {num(s.reached)} <span className="text-[#F4EFE6]/78">· {s.share}%</span>
+                      </span>
+                    </div>
+                    <div className="mt-2 h-2.5 rounded-r-[4px] bg-white/[0.06]" aria-hidden>
+                      <div className="h-full rounded-r-[4px] bg-[#F4EFE6]" style={{ width: `${(s.reached / opened) * 100}%` }} />
+                    </div>
+                    {s.left > 0 && (
+                      <div className="mt-2.5 border-l border-white/15 pl-3 text-[14px] text-[#F4EFE6]/78">
+                        <p className="text-[#F4EFE6]">
+                          {num(s.left)} left here{s.key === c.worst && " · the biggest drop"}
+                        </p>
+                        <ul className="mt-1 space-y-0.5">
+                          {topReasons(s.reasons).map((r) => (
+                            <li key={r.label} className="flex justify-between gap-3">
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{r.label}</span>
+                              <span className="tabular-nums">{num(r.count)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="space-y-6">
+              <div className="admin-panel p-5 sm:p-6">
+                <h3 className="micro text-[#F4EFE6]">Phone or computer</h3>
+                <FunnelList rows={c.devices.map((d) => ({ ...d, id: d.device, title: d.device === "phone" ? "On a phone" : "On a computer" }))} />
+              </div>
+              <div className="admin-panel p-5 sm:p-6">
+                <h3 className="micro text-[#F4EFE6]">By gig · most lost first</h3>
+                <FunnelList rows={c.gigs} />
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+      <p className="text-[14px] text-[#F4EFE6]/78">
+        One checkout is one browser tab booking one gig. Someone who leaves and comes back in a new tab counts twice, and unpaid
+        checkouts are counted as left after 30 minutes without activity. What people type isn&apos;t recorded here, only which fields they used.
+      </p>
+    </section>
+  )
+}
+
+function FunnelList({ rows }: { rows: { id: string; title: string; opened: number; paid: number; rate: number; worst: FunnelStage["key"] | null }[] }) {
+  return (
+    <ul className="mt-3 divide-y divide-white/[0.07]">
+      {rows.map((r) => (
+        <li key={r.id} className="flex items-baseline gap-3 py-2.5 text-[15px]">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{r.title}</span>
+            {r.worst && <span className="block text-[14px] text-[#F4EFE6]/78">Biggest drop: {STAGE[r.worst].leftAt}</span>}
+          </span>
+          <span className="shrink-0 text-right tabular-nums">
+            {r.rate}% paid
+            <span className="block text-[14px] text-[#F4EFE6]/78">
+              {num(r.paid)} of {num(r.opened)}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function AdminInsights() {
   const { data, error, loading } = useAdminData<Insights>("/api/admin/insights")
   if (error) return <p className="text-[#ff7a7a]">Couldn&apos;t load insights: {error}</p>
@@ -50,7 +176,7 @@ export default function AdminInsights() {
 
   return (
     <div className="space-y-10">
-      <PageHeader title="Insights" subtitle="How rooms join in at gigs, and who is visiting the site." />
+      <PageHeader title="Insights" subtitle="How rooms join in at gigs, where ticket buyers leave the checkout, and who is visiting the site." />
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -93,6 +219,8 @@ export default function AdminInsights() {
         </div>
         <p className="text-[14px] text-[#F4EFE6]/78">{ENGAGEMENT_KEY}</p>
       </section>
+
+      <Checkout c={data.checkout} />
 
       <section className="space-y-4">
         <h2 className="micro text-[#F4EFE6]">Traffic · public site</h2>

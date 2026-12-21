@@ -7,6 +7,7 @@ import { createPaymentLink, CashfreeConfigError } from "@/lib/server/cashfree"
 import { last10Digits } from "@/lib/server/format"
 import { platformFeeFor } from "@/lib/server/settings"
 import { markBookingPaid, newTicketCode } from "@/lib/server/booking-ticket"
+import { checkoutIdFrom, recordCheckoutStep } from "@/lib/server/checkout-funnel"
 import { gatewayFeeOn, linesSummary, priceOrder, ticketTypesOf } from "@/lib/server/tickets"
 
 const SALES_CLOSE_HOURS = 12 // after the gig's start time
@@ -19,6 +20,15 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null)
   if (!body) return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
 
+  // The buyer pressed Pay: note it, and what they were told if it didn't work (lib/server/checkout-funnel.ts).
+  const step = { id: body.checkout_id, eventId: String(body.event_id ?? "").trim(), step: "submitted" as const, userAgent: req.headers.get("user-agent") }
+  recordCheckoutStep(step)
+  const res = await placeBooking(req, body)
+  if (!res.ok) recordCheckoutStep({ ...step, error: (await res.clone().json()).error })
+  return res
+}
+
+async function placeBooking(req: Request, body: any) {
   const eventId = String(body.event_id ?? "").trim()
   const name = String(body.name ?? "").trim()
   const phone = last10Digits(body.phone)
@@ -81,10 +91,11 @@ export async function POST(req: Request) {
     run(
       `INSERT INTO audience_bookings
         (id, event_id, promoter_id, name, phone, email, num_people, total_amount, platform_fee, coupon_id, list_amount, discount_amount,
-         items_json, gateway_fee, ticket_code, cancel_policy)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         items_json, gateway_fee, ticket_code, cancel_policy, checkout_id)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       bookingId, event.id, promoterId, name, phone, email, numPeople, total, platformFeeFor(total), couponId, list, discount,
       JSON.stringify(order.lines), fee, newTicketCode(), JSON.stringify(cancelPolicy()),
+      checkoutIdFrom(body.checkout_id),
     )
     return { total, discount, couponId, fee, numPeople, lines: order.lines }
   })

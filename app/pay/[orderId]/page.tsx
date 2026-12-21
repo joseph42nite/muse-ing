@@ -33,7 +33,7 @@ export default async function PayPage({ params }: { params: Promise<{ orderId: s
   }
   return (
     <Shell title="Opening secure payment" body="Taking you to Cashfree to pay by UPI, card or netbanking.">
-      <Checkout sessionId={order.paymentSessionId} mode={order.mode} />
+      <Checkout orderId={orderId} sessionId={order.paymentSessionId} mode={order.mode} />
     </Shell>
   )
 }

@@ -117,6 +117,21 @@ CREATE TABLE IF NOT EXISTS page_views (
   PRIMARY KEY (day, path)
 );
 
+-- Ticket checkouts and the furthest step each reached: 1 opened, 2 filling in, 3 pressed Pay, 4 at Cashfree
+-- (lib/server/checkout-funnel.ts). Which fields were used, never what was typed.
+CREATE TABLE IF NOT EXISTS checkout_attempts (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  step INTEGER NOT NULL,
+  fields TEXT NOT NULL DEFAULT '',
+  error TEXT,
+  device TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS checkout_attempts_created_idx ON checkout_attempts (created_at);
+CREATE INDEX IF NOT EXISTS checkout_attempts_event_idx ON checkout_attempts (event_id, created_at);
+
 CREATE TABLE IF NOT EXISTS song_upvotes (
   request_id TEXT NOT NULL REFERENCES song_requests(id) ON DELETE CASCADE,
   voter_token TEXT NOT NULL,
@@ -624,10 +639,13 @@ const ADDED_COLUMNS = [
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_error TEXT",
   // How many times the guest corrected their email on the thanks page (booking-ticket.ts changeBookingEmail).
   "ALTER TABLE audience_bookings ADD COLUMN email_changes INTEGER NOT NULL DEFAULT 0",
+  // The checkout attempt that made the booking (checkout_attempts.id), to see where buyers leave.
+  "ALTER TABLE audience_bookings ADD COLUMN checkout_id TEXT",
+  "CREATE INDEX IF NOT EXISTS bookings_checkout_idx ON audience_bookings (checkout_id)",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 43
+const SCHEMA_VERSION = 44
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

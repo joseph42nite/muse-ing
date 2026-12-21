@@ -36,6 +36,11 @@ export default function PrivacyPage() {
           login details are entered on Cashfree&rsquo;s secure pages and never reach us.
         </li>
         <li>
+          <strong>Ticket checkout:</strong> how far each checkout got (opened, filled in, sent to payment), which
+          fields were used, any error shown and whether it was on a phone or computer. If you go on to book, this is
+          linked to your booking. It is kept by us, uses no cookie and never includes what you typed.
+        </li>
+        <li>
           <strong>Technical data:</strong> basic logs (IP address, browser, pages requested) and cookies needed to
           keep you signed in.
         </li>
@@ -48,6 +53,7 @@ export default function PrivacyPage() {
         <li>to show your requests and dedications to the artist during the gig;</li>
         <li>to send you messages about your booking, such as confirmations or event changes;</li>
         <li>to reply to a booking enquiry by call, WhatsApp or email and put together a quote;</li>
+        <li>to see where people have trouble buying tickets, and fix it;</li>
         <li>to prevent fraud, keep the service secure and meet legal and tax obligations.</li>
       </ul>
       <p>We do not sell your personal data, and we do not use it for third-party advertising.</p>

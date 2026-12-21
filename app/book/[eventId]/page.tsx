@@ -8,6 +8,7 @@ import { Button, buttonClass } from "@/components/button"
 import { gatewayFeeFor } from "@/lib/ticket-fee"
 import { gigHeadline } from "@/lib/gig-headline"
 import { suggestEmail } from "@/lib/email-typo"
+import { checkoutId, trackCheckout } from "@/lib/checkout-track"
 import GigMedia from "@/components/gig-media"
 
 interface TicketType {
@@ -123,6 +124,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
         if (!body.ticket_types?.length) throw new Error("Entry to this gig is free. There is nothing to book: just come along.")
         if (body.ticket_types.every((t: TicketType) => t.left === 0)) throw new Error("This gig is sold out.")
         setEvent(body)
+        trackCheckout(eventId, "opened")
         // One of the first ticket type still on sale, to start from.
         const first = body.ticket_types.find((t: TicketType) => t.left !== 0)
         if (first) setQty({ [first.id]: 1 })
@@ -154,6 +156,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
     } catch (err: any) {
       setCoupon(null)
       setCouponError(err.message)
+      trackCheckout(eventId, "opened", "coupon_error") // "opened": a shared link can try a coupon by itself
     } finally {
       setCheckingCoupon(false)
     }
@@ -163,6 +166,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
   const changeQty = (id: string, n: number) => {
     const next = { ...qty, [id]: n }
     setQty(next)
+    trackCheckout(eventId, "details", "tickets")
     if (coupon) applyCoupon(coupon.code, next)
   }
 
@@ -180,7 +184,7 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
       const res = await fetch("/api/payment-links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event_id: eventId, name, phone, email, tickets: qty, ref, coupon_code: coupon?.code ?? "" }),
+        body: JSON.stringify({ event_id: eventId, name, phone, email, tickets: qty, ref, coupon_code: coupon?.code ?? "", checkout_id: checkoutId(eventId) }),
       })
       const body = await res.json()
       if (!res.ok) throw new Error(body.error || "Could not start payment.")
@@ -293,7 +297,12 @@ export default function BookEventPage({ params }: { params: Promise<{ eventId: s
         </section>
 
         {/* The form */}
-        <form onSubmit={submit} className="card-noir p-6 sm:p-8" aria-label="Your booking">
+        <form
+          onSubmit={submit}
+          onChange={(e) => trackCheckout(eventId, "details", (e.target as unknown as HTMLInputElement).id)}
+          className="card-noir p-6 sm:p-8"
+          aria-label="Your booking"
+        >
           <p className="micro text-[#F4EFE6]/55">Your booking</p>
 
           <div className="mt-6 space-y-5">

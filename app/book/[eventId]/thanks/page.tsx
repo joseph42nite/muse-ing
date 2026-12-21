@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import { ArrowRight, Camera, Check, Clock, FileText, Mail, Music, X } from "lucide-react"
 import { suggestEmail } from "@/lib/email-typo"
+import { endCheckout } from "@/lib/checkout-track"
 import { buttonClass } from "@/components/button"
 import { QrSvg } from "@/components/qr-svg"
 
@@ -25,6 +26,7 @@ function Status() {
         const res = await fetch(`/api/bookings/${booking}/status`, { cache: "no-store" })
         const { status, ticket_code, email } = await res.json()
         if (status === "paid") {
+          endCheckout(eventId)
           if (ticket_code) setTicket({ code: ticket_code, email })
           return setState("paid")
         }
@@ -35,7 +37,7 @@ function Status() {
     }
     poll()
     return () => clearTimeout(timer)
-  }, [booking])
+  }, [booking, eventId])
 
   const copy = {
     checking: { Icon: Clock, ring: "border-[#F4EFE6]/30 text-[#F4EFE6]/70", label: "One moment", title: "Confirming your payment", body: "Hang on while we hear back from the bank." },

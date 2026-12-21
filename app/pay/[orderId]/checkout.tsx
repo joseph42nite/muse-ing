@@ -3,6 +3,7 @@
 import Script from "next/script"
 import { useCallback, useEffect, useState } from "react"
 import { Lock } from "lucide-react"
+import { trackGateway } from "@/lib/checkout-track"
 import { buttonClass } from "@/components/button"
 
 type CashfreeSdk = (o: { mode: "production" | "sandbox" }) => {
@@ -16,21 +17,26 @@ declare global {
 }
 
 /** Opens Cashfree's hosted checkout in this tab. Cashfree sends the payer back to the order's return URL. */
-export default function Checkout({ sessionId, mode }: { sessionId: string; mode: "production" | "sandbox" }) {
+export default function Checkout({ orderId, sessionId, mode }: { orderId: string; sessionId: string; mode: "production" | "sandbox" }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [slow, setSlow] = useState(false)
 
   const open = useCallback(async () => {
-    if (!window.Cashfree) return setError("The payment page didn't load. Check your connection and try again.")
+    const fail = (message: string) => {
+      setError(message)
+      trackGateway(orderId, true)
+    }
+    if (!window.Cashfree) return fail("The payment page didn't load. Check your connection and try again.")
     setError(null)
+    trackGateway(orderId)
     try {
       const result = await window.Cashfree({ mode }).checkout({ paymentSessionId: sessionId, redirectTarget: "_self" })
-      if (result?.error) setError(result.error.message || "The payment page didn't open. Try again.")
+      if (result?.error) fail(result.error.message || "The payment page didn't open. Try again.")
     } catch {
-      setError("The payment page didn't open. Try again.")
+      fail("The payment page didn't open. Try again.")
     }
-  }, [sessionId, mode])
+  }, [orderId, sessionId, mode])
 
   useEffect(() => {
     if (ready) open()
@@ -48,7 +54,10 @@ export default function Checkout({ sessionId, mode }: { sessionId: string; mode:
         src="https://sdk.cashfree.com/js/v3/cashfree.js"
         strategy="afterInteractive"
         onReady={() => setReady(true)}
-        onError={() => setError("The payment page didn't load. Check your connection and try again.")}
+        onError={() => {
+          setError("The payment page didn't load. Check your connection and try again.")
+          trackGateway(orderId, true)
+        }}
       />
       {error && <p className="mt-6 text-base text-[#ff9a9a]">{error}</p>}
       {(slow || error) && (
