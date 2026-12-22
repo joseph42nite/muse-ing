@@ -6,6 +6,7 @@ import "./globals.css"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { TrackView } from "@/components/track-view"
+import { GoogleTagManager } from "@/components/google-tag-manager"
 
 const figtree = localFont({
   src: "../public/fonts/Figtree-Variable.ttf",
@@ -88,6 +89,7 @@ export default function RootLayout({
         >
           {children}
           <TrackView />
+          <GoogleTagManager />
         </ThemeProvider>
       </body>
     </html>
