@@ -34,6 +34,7 @@ import {
 } from "lucide-react"
 import QrCodeModal from "@/components/qr-code-modal"
 import { CrossfadePlayer, type PlayerTick } from "@/components/crossfade-player"
+import { findLedDisplay } from "@/lib/led-screen"
 import { NoirCardPage } from "@/components/noir-card-page"
 import { GOOGLE_LINK_NOTES } from "@/components/google-button"
 import { ENQUIRY_EVENT_TYPES } from "@/lib/booking"
@@ -374,6 +375,7 @@ export default function ArtistDashboardPage() {
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
   const [ledOpen, setLedOpen] = useState(false)
+  const ledWatch = useRef<ReturnType<typeof setInterval> | null>(null)
   const [doneToast, setDoneToast] = useState<{ id: string; title: string } | null>(null)
   // Money that just came in (a tip, or a payment with a dedication), cheered for a few seconds.
   const [moneyToasts, setMoneyToasts] = useState<{ id: string; amount: number; from: string; what: string }[]>([])
@@ -501,19 +503,31 @@ export default function ArtistDashboardPage() {
   const openLedScreen = () => {
     const gigId = data?.activeGig?.id
     if (!gigId || practice()) return
-    const popup = window.open(`/artist/led-screen?eventId=${encodeURIComponent(gigId)}`, "MuseVenueLED", "popup,width=1280,height=720")
+    const url = `/artist/led-screen?eventId=${encodeURIComponent(gigId)}`
+    // No address: a screen that is already open comes back as it is. Loading it again would end its full screen.
+    const popup = window.open("", "MuseVenueLED", "popup,width=1280,height=720")
     if (!popup) {
       reportSaveError("LED screen blocked. Allow pop-ups, then try again.")
       return
     }
+    if (popup.location.pathname + popup.location.search !== url) popup.location.replace(url)
+    popup.focus()
+    // Straight onto the LED, if the artist has let the browser see the displays (asked by the Full screen button).
+    void findLedDisplay(false).then((led) => {
+      if (!led || popup.closed || popup.document.fullscreenElement) return
+      popup.moveTo(led.availLeft, led.availTop)
+      popup.resizeTo(led.availWidth, led.availHeight)
+    })
     setLedOpen(true)
     setTimeout(() => broadcast(videoId, activeSong), 900)
     // "LED screen on" should stop being true when the window is closed.
+    if (ledWatch.current) clearInterval(ledWatch.current)
     const watch = setInterval(() => {
       if (!popup.closed) return
       clearInterval(watch)
       setLedOpen(false)
     }, 2000)
+    ledWatch.current = watch
   }
 
   const playSong = async (song: any, overrideVideo?: string) => {

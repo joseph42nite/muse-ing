@@ -67,6 +67,7 @@ export function CrossfadePlayer({
   muted = false,
   fadeSeconds = 5,
   title = "Karaoke video",
+  controls = true,
   className,
   onPlay,
   onEnded,
@@ -81,6 +82,8 @@ export function CrossfadePlayer({
   muted?: boolean
   fadeSeconds?: number
   title?: string
+  /** YouTube's own buttons. Its full screen holds one deck only, so it goes dark at the next crossfade. Read once, when a deck is made. */
+  controls?: boolean
   className?: string
   /** The current video started playing (also when started from YouTube's own play button). */
   onPlay?: () => void
@@ -98,8 +101,8 @@ export function CrossfadePlayer({
 
   const handlers = useRef({ onPlay, onEnded, onTick })
   handlers.current = { onPlay, onEnded, onTick }
-  const live = useRef({ muted, title })
-  live.current = { muted, title }
+  const live = useRef({ muted, title, controls })
+  live.current = { muted, title, controls }
 
   // Everything below runs from effects and player events, and only touches refs.
   const engine = useRef({
@@ -139,7 +142,12 @@ export function CrossfadePlayer({
           width: "100%",
           height: "100%",
           videoId: d.videoId,
-          playerVars: { rel: 0, playsinline: 1, origin: window.location.origin },
+          playerVars: {
+            rel: 0,
+            playsinline: 1,
+            origin: window.location.origin,
+            ...(live.current.controls ? {} : { controls: 0, fs: 0, disablekb: 1 }),
+          },
           events: {
             onReady: () => {
               d.ready = true
