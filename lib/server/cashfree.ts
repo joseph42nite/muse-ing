@@ -129,6 +129,11 @@ export async function fetchPaymentLink(linkId: string): Promise<PaymentLink> {
   }
 }
 
+/** Closes an order nobody has paid, so its payment page stops working. */
+export async function terminateOrder(orderId: string): Promise<void> {
+  await call(`/orders/${encodeURIComponent(orderId)}`, { method: "PATCH", json: { order_status: "TERMINATED" } })
+}
+
 export interface CheckoutOrder {
   status: string // as a link status
   paymentSessionId: string | null

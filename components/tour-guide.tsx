@@ -146,10 +146,18 @@ export function TourGuide<V extends string, X extends { progress(): P }, P>({
 
   // On a phone the keyboard takes half the screen, so the card shrinks to its title while they type.
   useEffect(() => {
-    const check = () => setTyping(isPhone() && Boolean(document.activeElement?.matches("input, textarea, select")))
+    let timer: ReturnType<typeof setTimeout>
+    const update = () => setTyping(isPhone() && Boolean(document.activeElement?.matches("input, textarea, select")))
+    // Leaving a field waits a moment: it's often a tap on a button, which the card would grow over before the tap lands.
+    const check = (e: FocusEvent) => {
+      clearTimeout(timer)
+      if (e.type === "focusin") update()
+      else timer = setTimeout(update, 300)
+    }
     document.addEventListener("focusin", check)
     document.addEventListener("focusout", check)
     return () => {
+      clearTimeout(timer)
       document.removeEventListener("focusin", check)
       document.removeEventListener("focusout", check)
     }

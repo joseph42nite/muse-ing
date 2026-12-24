@@ -78,7 +78,10 @@ for (const device of [
     await at("Paid at the door")
     await search.fill("0102") // by phone number
     await expect(page.locator("[data-tour=guests]").getByText("Neha Sharma")).toBeVisible()
-    await page.getByRole("button", { name: "Paid" }).click()
+    await page.getByRole("button", { name: "Paid", exact: true }).click()
+    await page.getByRole("button", { name: "Cash" }).click()
+    await page.getByRole("button", { name: "The venue" }).click()
+    await page.getByRole("button", { name: "Save as paid" }).click()
 
     await at("The artist's songs")
     await page.getByRole("button", { name: "Playlist" }).click()

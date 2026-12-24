@@ -67,7 +67,9 @@ count when paid and are held for 30 minutes during checkout. A 100% code confirm
 
 **Door list.** The venue portal (Guests tab on each gig) and Admin → Events → Guests list every
 booking with name and phone, with **Paid** (for anyone who pays at the door) and **Arrived**
-switches.
+switches. **Add guest** puts a walk-in on the list at the gig's own prices. **Show QR** opens a
+Cashfree checkout on the guest's phone and marks them paid by itself; **Paid** records money taken
+by cash, UPI or bank transfer, with who received it (the venue or Hyphening) and a reference.
 
 Older direct-UPI payments still waiting for an artist to confirm can be marked **Received** or
 **Not received** in the console as before.

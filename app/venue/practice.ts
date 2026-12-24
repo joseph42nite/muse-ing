@@ -15,6 +15,7 @@ export const ARTIST = "Kavya Menon"
 export const ARRIVING = "Rohan Mehta"
 export const AT_DOOR = "Neha Sharma"
 const GIG = "practice-gig"
+const PRICE = 499
 
 interface Guest {
   id: string
@@ -26,6 +27,10 @@ interface Guest {
   payment_status: string
   paid: boolean
   paid_at_door: boolean
+  door_method?: string | null
+  door_paid_to?: string | null
+  door_ref?: string | null
+  added_by_hand?: boolean
   arrived: boolean
 }
 interface Invoice {
@@ -198,18 +203,40 @@ export class VenuePractice {
       })
     }
     if (path === "/api/venue/guests") {
-      if (method === "GET") return json({ guests: url.includes(GIG + "-2") ? [] : this.guests })
+      if (method === "GET")
+        return json({
+          guests: url.includes(GIG + "-2") ? [] : this.guests,
+          ticket_types: url.includes(GIG + "-2") ? [] : [{ id: "entry", name: "Entry", price: PRICE, left: null }],
+          company: this.base.pay_to.company,
+        })
+      if (method === "POST") {
+        const people = Number(body.tickets?.entry) || 0
+        const phone = String(body.phone ?? "").replace(/\D/g, "").slice(-10)
+        if (!String(body.name ?? "").trim() || phone.length !== 10 || people < 1) return json({ error: "Type a name, a 10-digit phone number and at least one ticket." }, 400)
+        const added: Guest = {
+          id: `practice-guest-${this.guests.length + 1}`, name: String(body.name).trim(), phone, num_people: people, total_amount: people * PRICE,
+          coupon_code: null, payment_status: "pending", paid: false, paid_at_door: false, arrived: false,
+        }
+        this.guests.push(added)
+        this.changed()
+        return json({ guest: added })
+      }
       const g = this.guests.find((x) => x.id === body.booking_id)
       if (!g) return json({ error: "Booking not found." }, 404)
       if (typeof body.arrived === "boolean") g.arrived = body.arrived
       if (typeof body.paid === "boolean" && (!g.paid || g.paid_at_door)) {
         g.paid = body.paid
         g.paid_at_door = body.paid
+        g.door_method = body.method ?? null
+        g.door_paid_to = body.paid_to ?? null
+        g.door_ref = body.ref || null
         g.payment_status = body.paid ? "paid" : "pending"
       }
       this.changed()
       return json({ guest: g })
     }
+    if (path === "/api/venue/guests/payment")
+      return json({ error: "Practice only: no payment is taken. On a real gig this shows a QR the guest scans to pay. Try Paid instead." }, 400)
     if (path === "/api/venue/invoices") {
       if (method === "GET") {
         return json({ venue, pay_to: this.base.pay_to, online_fee_percent: this.base.online_fee_percent, unconfirmed_payments: [], money: this.money(), invoices: this.invoices })

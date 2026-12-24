@@ -30,7 +30,12 @@ let admin: Page
 
 const signIn = async (page: Page, url: string, email: string) => {
   await page.goto(url)
-  await page.getByLabel("Email").fill(email)
+  // The artist sign-in shows Google first, with the email form behind a button.
+  const field = page.getByLabel("Email")
+  const byEmail = page.getByRole("button", { name: /email/i })
+  await expect(field.or(byEmail).filter({ visible: true }).first()).toBeVisible()
+  if (!(await field.isVisible())) await byEmail.first().click()
+  await field.fill(email)
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: /sign in/i }).click()
 }
@@ -180,10 +185,15 @@ test("venue signs in on venue.localhost, sees the gig and the invoice, never the
   await expect(venue).toHaveURL(`${VENUE}/login?as=venue`, FIRST_LOAD)
   await expect(venue.getByRole("tab", { name: "Artist" })).toBeHidden() // venue-only login on this host
   // Venues sign in with their phone number and PIN (the demo venue's PIN is 1234).
-  await venue.getByLabel("Phone number").fill("98765 43220")
-  await venue.getByLabel("4-digit PIN").fill("1234")
-  await venue.getByRole("button", { name: /sign in to your dashboard/i }).click()
-  await expect(venue).toHaveURL(`${VENUE}/venue`, FIRST_LOAD)
+  // Again if it was pressed before the page was ready: the browser then just reloads the form.
+  await expect(async () => {
+    await venue.getByLabel("Phone number").fill("98765 43220")
+    await venue.getByLabel("4-digit PIN").fill("1234")
+    await venue.getByRole("button", { name: /sign in to your dashboard/i }).click()
+    await expect(venue).toHaveURL(`${VENUE}/venue`, { timeout: 30_000 })
+  }).toPass(FIRST_LOAD)
+  // First time in the portal: the practice night is offered (e2e/venue-tour.spec.ts takes it).
+  await venue.getByTestId("tour-welcome").getByRole("button", { name: "Skip" }).click()
   await expect(venue.getByText("Invoices to pay")).toBeVisible()
   await expect(venue.locator("main")).toContainText("₹10,000")
 

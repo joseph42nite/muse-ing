@@ -536,6 +536,13 @@ const ADDED_COLUMNS = [
   // Door list: when the guest arrived, and when an unpaid booking was paid at the door.
   "ALTER TABLE audience_bookings ADD COLUMN arrived_at TEXT",
   "ALTER TABLE audience_bookings ADD COLUMN door_paid_at TEXT",
+  // How a payment marked by hand was made (cash, upi, bank), whose hands or account it went to (venue or company),
+  // its reference and who marked it; and who added the booking, when it was typed in at the door (lib/server/door.ts).
+  "ALTER TABLE audience_bookings ADD COLUMN door_method TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN door_paid_to TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN door_ref TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN door_marked_by TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN added_by TEXT",
   // Venue portal subscription: the price per period before GST (0 or NULL = free, set in Admin → Venues),
   // the period, and the India day the paid time runs out (exclusive).
   "ALTER TABLE users ADD COLUMN subscription_amount REAL",
@@ -666,7 +673,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 45
+const SCHEMA_VERSION = 46
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

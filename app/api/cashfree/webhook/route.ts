@@ -53,7 +53,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true })
   }
 
-  const booking = get<{ id: string }>("SELECT id FROM audience_bookings WHERE payment_link_id = ?", linkId)
+  const booking =
+    get<{ id: string }>("SELECT id FROM audience_bookings WHERE payment_link_id = ?", linkId) ??
+    // Paid through an order the door has since replaced: order ids start with the booking's id (lib/server/door.ts).
+    (next === "paid" ? get<{ id: string }>("SELECT id FROM audience_bookings WHERE id = ?", linkId.slice(0, 36)) : undefined)
   if (booking) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,?,?,?)",
       crypto.randomUUID(), booking.id, String(evt.type ?? "unknown"), raw)

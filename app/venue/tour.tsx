@@ -39,14 +39,14 @@ export const VENUE_STEPS: TourStep<Progress, VenuePractice, View>[] = [
   {
     title: "Tick a guest in",
     body: `${ARRIVING} just walked in with a friend. Find ${first(ARRIVING)} (you can search by name or phone number) and press Arrived.`,
-    target: ["guests"],
+    target: ["guest-rows"],
     view: "gigs",
     done: (p) => p.arrived,
   },
   {
     title: "Paid at the door",
-    body: `${AT_DOOR} booked but didn't pay online, so it says Not paid. When ${first(AT_DOOR)} pays you at the door, press Paid.`,
-    target: ["guests"],
+    body: `${AT_DOOR} booked but didn't pay online, so it says Not paid. ${first(AT_DOOR)} gives you cash: press Paid, choose Cash and who received it, then Save as paid. On a real gig, Show QR lets them pay online.`,
+    target: ["guest-rows"],
     view: "gigs",
     done: (p) => p.doorPaid,
   },

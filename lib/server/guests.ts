@@ -3,7 +3,15 @@
 import crypto from "node:crypto"
 import { all, get, run, transaction } from "./db"
 import { last10Digits } from "./format"
-import { linesSummary, parseLines } from "./tickets"
+import { gatewayFeeOn, linesSummary, parseLines } from "./tickets"
+
+export const DOOR_METHODS = ["cash", "upi", "bank"] as const
+/** A payment marked by hand: how it was made, whether the venue or Hyphening (the company) got it, and its reference. */
+export interface DoorPayment {
+  method: (typeof DOOR_METHODS)[number] | null
+  paid_to: "venue" | "company" | null
+  ref: string | null
+}
 
 export interface Guest {
   id: string
@@ -19,6 +27,11 @@ export interface Guest {
   payment_status: string
   paid: boolean
   paid_at_door: boolean
+  door_method: DoorPayment["method"]
+  door_paid_to: DoorPayment["paid_to"]
+  door_ref: string | null
+  /** Typed in by the venue or an admin, not booked online. */
+  added_by_hand: boolean
   arrived: boolean
   arrived_at: string | null
   created_at: string
@@ -28,7 +41,7 @@ export interface Guest {
 export function listGuests(eventId: string): Guest[] {
   const rows = all<any>(
     `SELECT b.id, b.name, b.phone, b.email, b.num_people, b.items_json, b.total_amount, b.discount_amount, b.payment_status,
-            b.door_paid_at, b.arrived_at, b.created_at, c.code AS coupon_code
+            b.door_paid_at, b.door_method, b.door_paid_to, b.door_ref, b.added_by, b.arrived_at, b.created_at, c.code AS coupon_code
        FROM audience_bookings b LEFT JOIN coupons c ON c.id = b.coupon_id
       WHERE b.event_id = ? AND b.payment_status IN ('paid', 'pending', 'failed')
         -- A guest who asked to cancel (lib/server/audience.ts) is off the list unless the team turns the request down.
@@ -55,6 +68,10 @@ export function listGuests(eventId: string): Guest[] {
     payment_status: r.payment_status,
     paid: r.payment_status === "paid",
     paid_at_door: !!r.door_paid_at,
+    door_method: r.door_method,
+    door_paid_to: r.door_paid_to,
+    door_ref: r.door_ref,
+    added_by_hand: !!r.added_by,
     arrived: !!r.arrived_at || (r.payment_status === "paid" && checkedIn.has(last10Digits(r.phone))),
     arrived_at: r.arrived_at,
     created_at: r.created_at,
@@ -66,6 +83,26 @@ const ticketsLabel = (json: string | null) => {
   return lines.length && !(lines.length === 1 && lines[0].type_id === "entry") ? linesSummary(lines) : null
 }
 
+/** Whether this venue (or an admin) runs the gig. */
+export const runsEvent = (eventId: string, user: { id: string; role: string }) =>
+  !!get("SELECT 1 FROM events WHERE id = ? AND (? = 'admin' OR venue_id = ?)", eventId, user.role, user.id)
+
+/** A booking for one of their gigs, or null. */
+export function bookingForStaff(bookingId: string, user: { id: string; role: string }) {
+  const b = get<{ id: string; event_id: string }>("SELECT id, event_id FROM audience_bookings WHERE id = ?", bookingId)
+  return b && runsEvent(b.event_id, user) ? b : null
+}
+
+/** Reads { method, paid_to, ref } from the door list. All may be missing: a page opened before they existed. */
+export function parseDoorPayment(b: Record<string, any>): { ok: true; payment: DoorPayment } | { ok: false; error: string } {
+  const method = b.method || null
+  const paid_to = b.paid_to || null
+  if (method && !DOOR_METHODS.includes(method)) return { ok: false, error: "Choose cash, UPI or bank transfer." }
+  if (paid_to && paid_to !== "venue" && paid_to !== "company") return { ok: false, error: "Choose who received the money." }
+  if (method && !paid_to) return { ok: false, error: "Choose who received the money." }
+  return { ok: true, payment: { method, paid_to, ref: String(b.ref ?? "").trim().slice(0, 80) || null } }
+}
+
 type Result = { ok: true; guest: Guest } | { ok: false; status: 400 | 404 | 409; error: string }
 
 /**
@@ -74,11 +111,11 @@ type Result = { ok: true; guest: Guest } | { ok: false; status: 400 | 404 | 409;
  */
 export function updateGuest(
   bookingId: string,
-  change: { arrived?: unknown; paid?: unknown },
+  change: { arrived?: unknown; paid?: unknown; payment?: DoorPayment },
   by: string,
 ): Result {
-  const b = get<{ id: string; event_id: string; phone: string; payment_status: string; door_paid_at: string | null }>(
-    "SELECT id, event_id, phone, payment_status, door_paid_at FROM audience_bookings WHERE id = ?",
+  const b = get<{ id: string; event_id: string; phone: string; payment_status: string; total_amount: number; door_paid_at: string | null }>(
+    "SELECT id, event_id, phone, payment_status, total_amount, door_paid_at FROM audience_bookings WHERE id = ?",
     bookingId,
   )
   if (!b) return { ok: false, status: 404, error: "Booking not found." }
@@ -87,9 +124,18 @@ export function updateGuest(
   transaction(() => {
     if (change.paid !== undefined) {
       if (change.paid && b.payment_status !== "paid") {
-        run("UPDATE audience_bookings SET payment_status = 'paid', door_paid_at = ? WHERE id = ?", now, b.id)
+        // No Cashfree fee on money taken by hand, so the guest's invoice doesn't show one.
+        run(
+          `UPDATE audience_bookings SET payment_status = 'paid', door_paid_at = ?, door_method = ?, door_paid_to = ?, door_ref = ?,
+                  door_marked_by = ?, gateway_fee = 0 WHERE id = ?`,
+          now, change.payment?.method ?? null, change.payment?.paid_to ?? null, change.payment?.ref ?? null, by, b.id,
+        )
       } else if (!change.paid && b.door_paid_at) {
-        run("UPDATE audience_bookings SET payment_status = 'pending', door_paid_at = NULL WHERE id = ?", b.id)
+        run(
+          `UPDATE audience_bookings SET payment_status = 'pending', door_paid_at = NULL, door_method = NULL, door_paid_to = NULL,
+                  door_ref = NULL, door_marked_by = NULL, gateway_fee = ? WHERE id = ?`,
+          gatewayFeeOn(b.total_amount), b.id,
+        )
       }
     }
     if (change.arrived !== undefined) {
