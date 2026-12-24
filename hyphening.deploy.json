@@ -1,0 +1,61 @@
+{
+  "client_id": 11,
+  "repo": "joseph42nite/muse-ing",
+  "branch": "main",
+  "install": ["npm ci --no-audit --no-fund"],
+  "checks": [
+    "npm run typecheck",
+    "npm run lint",
+    "PATH=\"$HOME/.nvm/versions/node/v24.21.0/bin:$PATH\" npm run build && git checkout -- next-env.d.ts"
+  ],
+  "deploy": {
+    "type": "ssh_upload_files",
+    "host_alias": "muse",
+    "dir": "/srv/muse/app",
+    "commands": [
+      "chown -R muse:muse /srv/muse/app",
+      "{ /srv/muse/deploy.sh > /srv/muse/last-deploy.log 2>&1 || { tail -40 /srv/muse/last-deploy.log; exit 1; }; }",
+      "sleep 4",
+      "systemctl is-active muse"
+    ]
+  },
+  "health_check": [
+    "https://muse-ing.in/",
+    "https://muse-ing.in/login",
+    "https://muse-ing.in/live",
+    "https://muse-ing.in/artists",
+    "https://muse-ing.in/events"
+  ],
+  "rollback": "git_revert",
+  "tooling_paths": [
+    "__tests__/", "e2e/", "scripts/", ".claude/",
+    "README.md", "DEPLOY.md", "AGENTS.md", "design.md",
+    "jest.config.js", "jest.setup.js", "playwright.config.ts", "eslint.config.mjs"
+  ],
+  "site_uses": ["scripts/bake-head.mjs"],
+  "blog": { "type": "handoff" },
+  "seo_fixes": {
+    "enabled": true,
+    "paths": [
+      "app/layout.tsx",
+      "app/page.tsx",
+      "app/not-found.tsx",
+      "app/robots.ts",
+      "app/sitemap.ts",
+      "app/manifest.ts",
+      "app/artists/",
+      "app/events/page.tsx",
+      "app/live/page.tsx",
+      "app/booking/page.tsx",
+      "app/(legal)/contact/page.tsx",
+      "public/llms.txt"
+    ],
+    "never_touch": [
+      "app/api/", "app/admin/", "app/admin-login/", "app/artist/", "app/promoter/", "app/venue/", "app/venue-checkin/",
+      "app/auth/", "app/login/", "app/book/", "app/pay/", "app/t/", "app/my-tickets/", "app/audience-booking/",
+      "app/(legal)/privacy/", "app/(legal)/refunds/", "app/(legal)/terms/",
+      "lib/", "scripts/", "proxy.ts", "instrumentation.ts", "next.config.mjs",
+      "package.json", "package-lock.json", "tsconfig.json"
+    ]
+  }
+}
