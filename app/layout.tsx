@@ -41,7 +41,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   // Makes share-image and canonical URLs absolute in production
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  metadataBase: new URL("https://www.muse-ing.in"),
   applicationName: "Muse-ing",
   title: "Muse-ing | Artist Booking Platform for Live Music",
   description:
