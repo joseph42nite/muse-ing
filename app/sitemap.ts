@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic"
 const origin = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.muse-ing.in").replace(/\/$/, "")
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages: MetadataRoute.Sitemap = ["", "/booking", "/artists", "/events"].map((p) => ({ url: `${origin}${p}` }))
+  const pages: MetadataRoute.Sitemap = ["", "/booking", "/artists", "/events", "/contact"].map((p) => ({ url: `${origin}${p}` }))
   try {
     for (const a of listPublicArtists()) pages.push({ url: `${origin}/artists/${a.slug}` })
     const events = all<{ id: string }>(
