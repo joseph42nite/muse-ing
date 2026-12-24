@@ -60,7 +60,7 @@ export function dashboardStats() {
   return {
     charts: dashboardCharts(months[0]),
     totals: {
-      events: count("SELECT COUNT(*) AS n FROM events"),
+      events: count("SELECT COUNT(*) AS n FROM events WHERE deleted_at IS NULL"),
       revenue: ticketRevenue + artistRevenue,
       platformFees,
       tipsOwed,
@@ -169,6 +169,7 @@ export function listEvents() {
        LEFT JOIN users v ON v.id = e.venue_id
        LEFT JOIN users c ON c.id = e.created_by
        LEFT JOIN audience_bookings b ON b.event_id = e.id
+      WHERE e.deleted_at IS NULL
       GROUP BY e.id
       ORDER BY e.date DESC`,
   ).map(({ settled_payout, ...e }) => ({ ...e, paid_to_artist: paidToArtist({ ...e, settled_payout }) }))
@@ -222,7 +223,8 @@ export function listTransactions(limit = 500) {
 export function listRefunds() {
   return all(
     `SELECT r.id, r.booking_id, r.user_email, r.reason, r.status, r.admin_notes, r.created_at, r.updated_at,
-            r.refund_amount, r.cancel_fee, b.gateway_fee,
+            r.refund_amount, r.cancel_fee, r.gateway_status, b.gateway_fee,
+            b.door_paid_at IS NOT NULL OR b.payment_link_id IS NULL AS by_hand, b.door_paid_to, e.deleted_at IS NOT NULL AS gig_deleted,
             b.name AS booker_name, b.phone AS booker_phone, b.total_amount AS amount,
             b.payment_status, b.payment_link_id, e.title AS event_title, e.date AS event_date
        FROM refund_requests r
@@ -388,6 +390,11 @@ export function updateRefund(id: string, action: RefundAction, notes?: string | 
     if (!row) return { ok: false, status: 404, error: "Refund request not found." }
     if (!t.from.includes(row.status)) {
       return { ok: false, status: 409, error: `Can't ${action} a refund that is ${row.status}.` }
+    }
+    if (t.to === "rejected") {
+      // Rejecting makes the ticket work again, which it can't for a gig that's gone.
+      const off = get("SELECT 1 FROM audience_bookings b JOIN events e ON e.id = b.event_id WHERE b.id = ? AND e.deleted_at IS NOT NULL", row.booking_id)
+      if (off) return { ok: false, status: 409, error: "This gig was deleted, so its guests have to be refunded." }
     }
     run(
       `UPDATE refund_requests
@@ -559,7 +566,7 @@ export function createEvent(b: EventInput, createdBy: string): WriteResult {
 }
 
 export function updateEvent(id: string, b: EventInput): WriteResult {
-  if (!get("SELECT 1 FROM events WHERE id = ?", id)) return bad("Event not found.", 404)
+  if (!get("SELECT 1 FROM events WHERE id = ? AND deleted_at IS NULL", id)) return bad("Event not found.", 404)
   const v = eventFields(b, true)
   if (!v.ok) return v
   const cols = Object.keys(v.fields)
@@ -568,21 +575,12 @@ export function updateEvent(id: string, b: EventInput): WriteResult {
   return { ok: true, id }
 }
 
-/** Deleting cascades to bookings, so an event with paid tickets can't be deleted. */
-export function deleteEvent(id: string): WriteResult {
-  if (!get("SELECT 1 FROM events WHERE id = ?", id)) return bad("Event not found.", 404)
-  const paid = get<{ n: number }>(`SELECT COUNT(*) AS n FROM audience_bookings WHERE event_id = ? AND ${PAID_TICKETS}`, id)?.n ?? 0
-  if (paid) return bad(`This event has ${paid} paid booking${paid === 1 ? "" : "s"}. Refund them before deleting it.`, 409)
-  run("DELETE FROM events WHERE id = ?", id)
-  return { ok: true, id }
-}
-
 /** Single event with every field the edit form needs. */
 export function getEvent(id: string) {
   return get(
     `SELECT id, title, description, date, ticket_price, ticket_types, poster_url, artist_id, venue_id, location_name,
             is_listed, artist_fee, advance_paid, amount_due, amount_due_gst, fee_status, gig_type, commission_percent, commission_gst,
-            outside_ticket_amount, outside_tickets_sold FROM events WHERE id = ?`,
+            outside_ticket_amount, outside_tickets_sold FROM events WHERE id = ? AND deleted_at IS NULL`,
     id,
   )
 }
@@ -992,7 +990,7 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
        FROM events e
        LEFT JOIN users a ON a.id = e.artist_id
        LEFT JOIN users v ON v.id = e.venue_id
-      WHERE e.date >= ?
+      WHERE e.date >= ? AND e.deleted_at IS NULL
       ORDER BY e.date`,
     new Date(start).toISOString(),
   ).map((r) => ({ ...r, day: istDay(r.date), clashes: [] as string[] }))

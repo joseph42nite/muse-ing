@@ -52,6 +52,8 @@ export function FormDialog({
   title,
   description,
   submitLabel,
+  submitDisabled,
+  savingLabel = "Saving…",
   onSubmit,
   children,
   extra,
@@ -63,6 +65,8 @@ export function FormDialog({
   title: string
   description?: string
   submitLabel: string
+  submitDisabled?: boolean
+  savingLabel?: string
   /** Return false to keep the dialog open (a step form moving to its next step). */
   onSubmit: () => Promise<void | false>
   children: React.ReactNode
@@ -118,8 +122,8 @@ export function FormDialog({
                   Cancel
                 </Button>
               )}
-              <Button size="sm" type="submit" disabled={saving}>
-                {saving ? "Saving…" : submitLabel}
+              <Button size="sm" type="submit" disabled={saving || submitDisabled}>
+                {saving ? savingLabel : submitLabel}
               </Button>
             </div>
           </div>

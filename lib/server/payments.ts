@@ -57,7 +57,7 @@ export function paymentGigs(artistId?: string): PaymentGig[] {
        LEFT JOIN users a ON a.id = e.artist_id
        LEFT JOIN users v ON v.id = e.venue_id
       WHERE (e.artist_fee IS NOT NULL OR e.fee_status IS NOT NULL OR e.amount_due IS NOT NULL OR e.gig_type = 'ticketed')
-        AND (? IS NULL OR e.artist_id = ?)
+        AND e.deleted_at IS NULL AND (? IS NULL OR e.artist_id = ?)
       ORDER BY e.date`,
     artistId ?? null,
     artistId ?? null,

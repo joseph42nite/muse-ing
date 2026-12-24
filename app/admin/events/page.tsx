@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Plus, Users } from "lucide-react"
+import { Plus, Trash2, Users } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { GuestList } from "@/components/guest-list"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
@@ -21,7 +21,7 @@ interface EventRow extends EditableEvent {
   paid_to_artist: number
 }
 
-const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => [
+const eventColumns = (openGuests: (e: EventRow) => void, askDelete: (e: EventRow) => void): Column<EventRow>[] => [
   {
     header: "Event",
     cell: (e) => (
@@ -36,7 +36,7 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
   {
     header: "Bookings",
     cell: (e) => (
-      <div className="flex items-center gap-3 whitespace-nowrap">
+      <div className="flex items-center gap-2 whitespace-nowrap">
         <span className="min-w-[3.5rem]">
           {e.tickets_sold + (e.outside_tickets_sold ?? 0)} <span className="text-[#F4EFE6]/78">sold</span>
         </span>
@@ -52,6 +52,18 @@ const eventColumns = (openGuests: (e: EventRow) => void): Column<EventRow>[] => 
         >
           <Users className="h-3.5 w-3.5" /> Guests{e.bookings ? ` · ${e.bookings}` : ""}
         </Button>
+        <button
+          type="button"
+          aria-label={`Delete ${e.title}`}
+          title="Delete this gig, and refund anyone who paid"
+          onClick={(ev) => {
+            ev.stopPropagation()
+            askDelete(e)
+          }}
+          className="rounded-full p-2.5 text-[#ff7a7a] hover:bg-white/10 hover:text-[#ff9a9a]"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
       </div>
     ),
   },
@@ -117,7 +129,15 @@ export default function EventsPage() {
   const [filter, setFilter] = useState<Filter>("upcoming")
   const [q, setQ] = useState("")
   const [guestsFor, setGuestsFor] = useState<EventRow | null>(null)
-  const columns = useMemo(() => eventColumns(setGuestsFor), [])
+  const [deleting, setDeleting] = useState(false)
+  const columns = useMemo(
+    () =>
+      eventColumns(setGuestsFor, (e) => {
+        setDeleting(true)
+        setEditing(e)
+      }),
+    [],
+  )
 
   const rows = useMemo(() => {
     if (!data) return null
@@ -133,7 +153,7 @@ export default function EventsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Events"
-        subtitle="Every gig on the platform. Click a row to record a payment, reassign the artist or move it."
+        subtitle="Every gig on the platform. Click a row to record a payment, reassign the artist, move it or delete it."
         actions={
           <Button onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" /> Add event
@@ -165,7 +185,10 @@ export default function EventsPage() {
         loading={loading}
         error={error}
         empty={filter === "upcoming" ? "Nothing coming up. Add an event to fill the gig list." : "No events here."}
-        onRowClick={setEditing}
+        onRowClick={(e) => {
+          setDeleting(false)
+          setEditing(e)
+        }}
       />
       <Dialog open={!!guestsFor} onOpenChange={(o) => !o && setGuestsFor(null)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto p-6 sm:max-w-2xl sm:p-8">
@@ -181,6 +204,7 @@ export default function EventsPage() {
       <EventDialog
         open={adding || !!editing}
         event={editing}
+        startDelete={deleting}
         onClose={() => {
           setAdding(false)
           setEditing(null)

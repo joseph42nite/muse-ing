@@ -61,6 +61,8 @@ export async function POST(req: Request) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,?,?,?)",
       crypto.randomUUID(), booking.id, String(evt.type ?? "unknown"), raw)
     if (next === "paid") {
+      // The order that was paid is the one a refund goes back through.
+      run("UPDATE audience_bookings SET payment_link_id = ? WHERE id = ? AND payment_status NOT IN ('paid', 'refunded')", linkId, booking.id)
       markBookingPaid(booking.id) // and emails the ticket with its QR
     } else if (next) {
       run("UPDATE audience_bookings SET payment_status = ? WHERE id = ? AND payment_status = 'pending'", next, booking.id)

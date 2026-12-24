@@ -20,8 +20,8 @@ type Fail = { ok: false; status: 400 | 404 | 409 | 502 | 503; error: string }
 type User = { id: string; role: string }
 
 const eventOf = (id: string) =>
-  get<{ id: string; title: string; date: string; ticket_price: number; ticket_types: string | null; created_by: string | null }>(
-    "SELECT id, title, date, ticket_price, ticket_types, created_by FROM events WHERE id = ?",
+  get<{ id: string; title: string; date: string; ticket_price: number; ticket_types: string | null; created_by: string | null; cancelled: number }>(
+    "SELECT id, title, date, ticket_price, ticket_types, created_by, COALESCE(fee_status, '') = 'Cancelled' AS cancelled FROM events WHERE id = ?",
     id,
   )
 const isOver = (date: string) => Date.parse(date) < Date.now() - CLOSE_HOURS * 3600e3
@@ -30,7 +30,7 @@ const guestOf = (eventId: string, bookingId: string) => listGuests(eventId).find
 /** The ticket types this person can add a guest with: none for a free gig, or for a venue once the gig is over. */
 export function doorTicketTypes(eventId: string, user: User) {
   const e = eventOf(eventId)
-  return !e || (user.role !== "admin" && isOver(e.date)) ? [] : ticketTypesWithAvailability(e)
+  return !e || e.cancelled || (user.role !== "admin" && isOver(e.date)) ? [] : ticketTypesWithAvailability(e)
 }
 
 /** Adds a guest by hand, not paid yet. The price comes from the gig's own ticket types, as online. */
@@ -44,6 +44,7 @@ export function addGuest(input: Record<string, any>, user: User): { ok: true; gu
   if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200)) return bad("That email doesn't look right. Fix it or leave it empty.")
   const event = eventOf(String(input.event_id ?? ""))
   if (!event) return { ok: false, status: 404, error: "Event not found." }
+  if (event.cancelled) return bad("This gig is cancelled.")
   if (user.role !== "admin" && isOver(event.date)) return bad("This gig is over, so guests can no longer be added.")
 
   const id = crypto.randomUUID()
@@ -139,6 +140,7 @@ export async function doorPaymentQr(bookingId: string, origin: string): Promise<
   if (!["pending", "failed"].includes(b.payment_status) || !(b.total_amount > 0))
     return { ok: false, status: 409, error: "There is nothing to pay for this booking." }
   const event = eventOf(b.event_id)!
+  if (event.cancelled) return { ok: false, status: 409, error: "This gig is cancelled." }
   const fee = gatewayFeeOn(b.total_amount)
   const amount = Math.round((b.total_amount + fee) * 100) / 100
   try {
@@ -189,7 +191,9 @@ export async function doorPaymentQr(bookingId: string, origin: string): Promise<
 }
 
 /** Before money is taken another way: is the open payment page already paid? If not, close it so nobody pays twice. */
-async function closePaymentPage(b: Row): Promise<"paid" | "closed"> {
+export async function closePaymentPage(bookingId: string): Promise<"paid" | "closed"> {
+  const b = rowOf(bookingId)
+  if (!b) return "closed"
   if (!b.payment_link_id || !cashfreeConfigured()) return "closed"
   try {
     const { link_status } = await soon(fetchPaymentLink(b.payment_link_id))
@@ -211,7 +215,7 @@ async function closePaymentPage(b: Row): Promise<"paid" | "closed"> {
 export async function markPaidAtDoor(bookingId: string, payment: DoorPayment, by: string): Promise<{ ok: true; guest: Guest } | Fail> {
   const b = rowOf(bookingId)
   if (!b) return { ok: false, status: 404, error: "Booking not found." }
-  if (b.payment_status !== "paid" && (await closePaymentPage(b)) === "paid") return { ok: true, guest: guestOf(b.event_id, b.id)! }
+  if (b.payment_status !== "paid" && (await closePaymentPage(b.id)) === "paid") return { ok: true, guest: guestOf(b.event_id, b.id)! }
   const r = updateGuest(bookingId, { paid: true, payment }, by)
   const event = eventOf(b.event_id)
   if (r.ok && b.payment_status !== "paid" && event && !isOver(event.date)) {
@@ -228,7 +232,7 @@ export async function removeGuest(bookingId: string): Promise<{ ok: true } | Fai
   if (!b) return { ok: false, status: 404, error: "Booking not found." }
   const no: Fail = { ok: false, status: 409, error: "Only a guest added by hand who hasn't paid or arrived can be removed." }
   if (!b.added_by || b.arrived_at || !["pending", "failed"].includes(b.payment_status)) return no
-  if ((await closePaymentPage(b)) === "paid") return { ok: false, status: 409, error: "This guest has just paid online, so they stay on the list." }
+  if ((await closePaymentPage(b.id)) === "paid") return { ok: false, status: 409, error: "This guest has just paid online, so they stay on the list." }
   const r = run(
     "UPDATE audience_bookings SET payment_status = 'cancelled' WHERE id = ? AND arrived_at IS NULL AND payment_status IN ('pending', 'failed')",
     b.id,

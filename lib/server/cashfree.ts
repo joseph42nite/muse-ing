@@ -134,6 +134,21 @@ export async function terminateOrder(orderId: string): Promise<void> {
   await call(`/orders/${encodeURIComponent(orderId)}`, { method: "PATCH", json: { order_status: "TERMINATED" } })
 }
 
+/** Sends money back for a paid order. Returns its status: SUCCESS, PENDING, ONHOLD, PENDING_APPROVAL, CANCELLED or REJECTED. */
+export async function createRefund(orderId: string, r: { refundId: string; amountInr: number; note: string }): Promise<string> {
+  const res = await call(`/orders/${encodeURIComponent(orderId)}/refunds`, {
+    method: "POST",
+    json: { refund_id: r.refundId, refund_amount: Number(r.amountInr.toFixed(2)), refund_note: r.note },
+  })
+  return String(res.refund_status ?? "PENDING").toUpperCase()
+}
+
+/** A refund's status at Cashfree. Throws when there is no such refund. */
+export async function fetchRefund(orderId: string, refundId: string): Promise<string> {
+  const res = await call(`/orders/${encodeURIComponent(orderId)}/refunds/${encodeURIComponent(refundId)}`)
+  return String(res.refund_status ?? "PENDING").toUpperCase()
+}
+
 export interface CheckoutOrder {
   status: string // as a link status
   paymentSessionId: string | null

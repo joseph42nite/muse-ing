@@ -12,7 +12,7 @@ export async function GET() {
             (SELECT COALESCE(SUM(num_people),0) FROM audience_bookings b
               WHERE b.event_id = e.id AND b.payment_status = 'paid') AS total_bookings
        FROM events e
-      WHERE (? = 'admin' OR e.created_by = ?)
+      WHERE (? = 'admin' OR e.created_by = ?) AND e.deleted_at IS NULL
       ORDER BY e.date DESC`,
     user.role, user.id,
   )

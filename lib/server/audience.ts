@@ -433,9 +433,13 @@ export function requestCancellation(guest: AudienceAccount, bookingId: unknown, 
 
 /* ── Emails about a cancellation ── */
 
-type Notice = "received" | "approved" | "rejected" | "refunded"
+type Notice = "gig_cancelled" | "received" | "approved" | "rejected" | "refunded"
 
 const NOTICE: Record<Notice, { subject: string; body: string }> = {
+  gig_cancelled: {
+    subject: "This gig is cancelled",
+    body: "We're sorry, this gig is cancelled, so your ticket no longer works. You don't need to do anything.",
+  },
   received: {
     subject: "We got your cancellation request",
     body: "We've got your request to cancel. Your ticket no longer works at the door. We'll reply within 2 working days, and once it's approved the refund goes back to how you paid within 5 to 7 working days.",
@@ -463,16 +467,19 @@ export async function sendCancellationEmail(bookingId: string, kind: Notice, not
     const headline = b.artist?.trim() || b.title
     const n = NOTICE[kind]
     const mine = `${siteOrigin()}/my-tickets`
-    const req = get<{ refund_amount: number | null; cancel_fee: number }>(
-      "SELECT refund_amount, cancel_fee FROM refund_requests WHERE booking_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    const req = get<{ refund_amount: number | null; cancel_fee: number; sent: number }>(
+      "SELECT refund_amount, cancel_fee, gateway_refund_id IS NOT NULL AS sent FROM refund_requests WHERE booking_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
       bookingId,
     )
     const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`
     const amount = inr(b.total_amount)
+    // A gig we cancelled gives back the payment fee as well.
+    const whole = (req?.refund_amount ?? 0) >= Math.round((b.total_amount + (b.gateway_fee ?? 0)) * 100) / 100
+    const back = !req?.refund_amount || kind !== "gig_cancelled" ? "" : req.sent ? " It goes back to how you paid within 5 to 7 working days." : " We'll be in touch about giving it back."
     const refundLine =
       kind === "rejected" || req?.refund_amount == null
         ? null
-        : `Refund: ${inr(req.refund_amount)}${req.cancel_fee > 0 ? ` (ticket price ${amount}, less a late cancellation fee of ${inr(req.cancel_fee)})` : ""}. The payment processing fee isn't refunded.`
+        : `Refund: ${inr(req.refund_amount)}${req.cancel_fee > 0 ? ` (ticket price ${amount}, less a late cancellation fee of ${inr(req.cancel_fee)})` : ""}.${whole ? "" : " The payment processing fee isn't refunded."}${back}`
     const text = [
       `Hi ${b.name},`,
       ``,

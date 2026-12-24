@@ -27,22 +27,38 @@ interface RefundRow {
   payment_status: string
   payment_link_id: string | null
   event_title: string | null
+  /** Paid by cash, UPI or bank, so Cashfree has nothing to send back. */
+  by_hand: number
+  door_paid_to: "venue" | "company" | null
+  gig_deleted: number
+  /** Cashfree's word for a refund it was sent: SUCCESS, PENDING, ONHOLD… */
+  gateway_status: string | null
 }
 
-type Action = "approve" | "reject" | "refund"
+type Action = "send" | "reject" | "refund"
 
 const COPY: Record<Action, { title: string; body: string; button: string }> = {
-  approve: {
-    title: "Approve refund request?",
-    body: "The request moves to approved and the guest is emailed. Issue the refund amount below in Cashfree, then mark it refunded here.",
-    button: "Approve",
+  send: {
+    title: "Send this refund?",
+    body: "Cashfree sends the money back to how they paid. The ticket goes back on sale and the guest is emailed. It can't be undone.",
+    button: "Send refund",
   },
   reject: { title: "Reject refund request?", body: "The request is closed as rejected, the ticket works at the door again, and the guest is emailed.", button: "Reject" },
   refund: {
     title: "Mark as refunded?",
-    body: "Do this once the refund amount below has gone back in Cashfree. The booking is marked refunded and the guest is emailed.",
+    body: "Only do this once you have given the money back yourself. The ticket goes back on sale and the guest is emailed.",
     button: "Mark refunded",
   },
+}
+
+/** Where the money is, when the status alone doesn't say. */
+function refundNote(r: RefundRow): string | null {
+  if (r.status === "pending" || r.status === "approved") {
+    if (r.by_hand) return `Paid by hand${r.door_paid_to === "venue" ? " to the venue" : ""}. Give it back yourself.`
+    return r.gateway_status === "CANCELLED" || r.gateway_status === "REJECTED" ? "Cashfree turned it down. Try again." : null
+  }
+  if (r.status !== "refunded" || !r.gateway_status || r.gateway_status === "SUCCESS") return null
+  return r.gateway_status === "ONHOLD" ? "On hold at Cashfree. Check your balance there." : "On its way from Cashfree."
 }
 
 export default function RefundsPage() {
@@ -109,7 +125,15 @@ export default function RefundsPage() {
         </div>
       ),
     },
-    { header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
+    {
+      header: "Status",
+      cell: (r) => (
+        <div>
+          <StatusBadge status={r.status} />
+          {refundNote(r) && <div className="mt-1 w-[14rem] whitespace-normal text-[14px] text-muted-foreground">{refundNote(r)}</div>}
+        </div>
+      ),
+    },
     {
       header: "Reason",
       cell: (r) => (
@@ -125,21 +149,21 @@ export default function RefundsPage() {
       className: "text-right",
       cell: (r) => (
         <div className="flex gap-2 justify-end">
-          {r.status === "pending" && (
-            <Button variant="secondary" size="sm" onClick={() => open(r, "approve")}>
-              <CheckCircle className="h-3.5 w-3.5" />
-              Approve
+          {(r.status === "pending" || r.status === "approved") && !r.by_hand && (
+            <Button size="sm" onClick={() => open(r, "send")}>
+              <CreditCard className="h-3.5 w-3.5" />
+              Refund
             </Button>
           )}
-          {(r.status === "pending" || r.status === "approved") && (
+          {(r.status === "pending" || r.status === "approved") && !r.gig_deleted && (
             <Button variant="secondary" size="sm" className="border-[#D92323]/50! text-[#ff7a7a]!" onClick={() => open(r, "reject")}>
               <XCircle className="h-3.5 w-3.5" />
               Reject
             </Button>
           )}
           {r.status === "approved" && (
-            <Button size="sm" onClick={() => open(r, "refund")}>
-              <CreditCard className="h-3.5 w-3.5" />
+            <Button variant={r.by_hand ? "primary" : "secondary"} size="sm" onClick={() => open(r, "refund")}>
+              <CheckCircle className="h-3.5 w-3.5" />
               Mark refunded
             </Button>
           )}
@@ -182,7 +206,11 @@ export default function RefundsPage() {
                   <p className="text-[14px] text-muted-foreground">
                     Ticket price {inr(selected.amount)}
                     {selected.cancel_fee > 0 && <>, late fee {inr(selected.cancel_fee)} kept</>}
-                    {selected.gateway_fee > 0 && <>. Processing fee {inr(selected.gateway_fee)} not refunded</>}
+                    {selected.gateway_fee > 0 && (
+                      <>
+                        . Processing fee {inr(selected.gateway_fee)} {(selected.refund_amount ?? 0) > selected.amount ? "included" : "not refunded"}
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="col-span-2">

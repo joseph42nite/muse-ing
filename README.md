@@ -65,6 +65,12 @@ gig; sales count for them), with code ideas built from the name. Each code takes
 and covers a set number of tickets; a booking needing more than are left gets no discount. Seats
 count when paid and are held for 30 minutes during checkout. A 100% code confirms the booking free.
 
+**Refunds and deleting a gig.** Admin → Refunds sends a refund through Cashfree and puts the ticket back
+on sale; if Cashfree refuses, it stays approved to try again. Money taken by hand has to be given back
+by hand, then marked refunded. Admin → Events → Delete removes a gig: one with paid tickets refunds
+everyone in full, including the payment fee, emails them, and keeps the bookings and refunds on record.
+A gig that sold tickets can't be deleted once it has started. The code is in `lib/server/refunds.ts`.
+
 **Door list.** The venue portal (Guests tab on each gig) and Admin → Events → Guests list every
 booking with name and phone, with **Paid** (for anyone who pays at the door) and **Arrived**
 switches. **Add guest** puts a walk-in on the list at the gig's own prices. **Show QR** opens a

@@ -1,6 +1,7 @@
 // A paid booking's ticket: the code in its QR (muse-ing.in/t/<code>), the email that carries it, and
 // checking a guest in when the venue scans it at the door.
 import crypto from "node:crypto"
+import { gigDeleted, refundLatePayment } from "./refunds"
 import { get, run } from "./db"
 import { mailConfigured, sendMail } from "./mail"
 import { qrPng } from "./qr-png"
@@ -206,9 +207,13 @@ export async function sendBookingConfirmation(bookingId: string): Promise<"sent"
   }
 }
 
-/** Marks a booking paid (from pending) and emails its ticket. Returns whether it changed. */
+/** Marks a booking paid and emails its ticket. Returns whether it changed. A refunded one stays refunded: Cashfree can repeat a webhook. */
 export function markBookingPaid(bookingId: string): boolean {
-  const r = run("UPDATE audience_bookings SET payment_status = 'paid' WHERE id = ? AND payment_status <> 'paid'", bookingId)
+  const r = run("UPDATE audience_bookings SET payment_status = 'paid' WHERE id = ? AND payment_status NOT IN ('paid', 'refunded')", bookingId)
+  if (gigDeleted(bookingId)) {
+    if (r.changes) void refundLatePayment(bookingId).catch((e) => console.error(`Booking ${bookingId}: late refund failed`, e))
+    return !!r.changes
+  }
   ensureTicketCode(bookingId)
   // The guest gets an account, so they can sign in with an emailed code to see or cancel their tickets.
   registerBookingGuest(bookingId)

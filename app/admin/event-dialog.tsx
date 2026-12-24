@@ -1,11 +1,12 @@
 "use client"
 
+import type { DeletionPreview, DeletionResult } from "@/lib/server/refunds"
 import type React from "react"
 import { useEffect, useRef, useState } from "react"
 import { ImagePlus, Plus, Trash2, X } from "lucide-react"
 import { send as sendPhoto } from "@/app/artist/photo-upload"
 import { Button } from "@/components/button"
-import { adminWrite, Field, FormDialog, toLocalInput } from "./admin-form"
+import { adminWrite, ErrorNote, Field, FormDialog, toLocalInput } from "./admin-form"
 import { FEE_STATUS_OPTIONS } from "./fee-status"
 import { inr, useAdminData } from "./use-admin-data"
 import { EventCoupons } from "./event-coupons"
@@ -96,12 +97,15 @@ const STEPS = [
 export function EventDialog({
   open,
   event,
+  startDelete = false,
   defaults,
   onClose,
   onSaved,
 }: {
   open: boolean
   event?: EditableEvent | null
+  /** Opens on the delete step. */
+  startDelete?: boolean
   defaults?: Partial<typeof blank>
   onClose: () => void
   /** Called after saving; a new event passes its id. */
@@ -112,17 +116,40 @@ export function EventDialog({
   const [types, setTypes] = useState<TypeRow[]>([])
   const [step, setStep] = useState(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deletion, setDeletion] = useState<DeletionPreview | null>(null)
+  const [deletionError, setDeletionError] = useState<string | null>(null)
+  const [deleted, setDeleted] = useState<DeletionResult | null>(null)
   // Callers pass a fresh object each render; only reset the form when its contents change.
   const defaultsKey = JSON.stringify(defaults ?? {})
 
   useEffect(() => {
     if (!open) return
-    setConfirmDelete(false)
+    setConfirmDelete(!!event && startDelete)
+    setDeleted(null)
     // Opening a gig that already has a fee is usually to record money, so it opens on Payment.
     setStep(event && event.artist_fee != null ? STEPS.length - 1 : 0)
     setTypes(event ? typeRows(event.ticket_types) : [])
     setF(event ? fromEvent(event) : { ...blank, ...(JSON.parse(defaultsKey) as Partial<typeof blank>) })
-  }, [open, event, defaultsKey])
+  }, [open, event, startDelete, defaultsKey])
+
+  // Who has paid is asked for afresh each time, so the amounts shown are the ones that go back.
+  const eventId = event?.id
+  useEffect(() => {
+    if (!open || !confirmDelete || !eventId) return
+    let stale = false
+    setDeletion(null)
+    setDeletionError(null)
+    fetch(`/api/admin/events/${encodeURIComponent(eventId)}`, { cache: "no-store" })
+      .then(async (r) => {
+        const body = await r.json().catch(() => null)
+        if (!r.ok || !body?.deletion) throw new Error(body?.error || "Couldn't check this gig's tickets. Close this and try again.")
+        if (!stale) setDeletion(body.deletion)
+      })
+      .catch((e) => !stale && setDeletionError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      stale = true
+    }
+  }, [open, confirmDelete, eventId])
 
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }))
   const last = step === STEPS.length - 1
@@ -130,10 +157,15 @@ export function EventDialog({
   const canJump = !!event || (!!f.title.trim() && !!f.date)
 
   const save = async (): Promise<void | false> => {
+    if (deleted) return
     if (confirmDelete && event) {
-      await adminWrite(`/api/admin/events/${encodeURIComponent(event.id)}`, "DELETE")
+      if (!deletion) return false
+      const r = await adminWrite<DeletionResult>(`/api/admin/events/${encodeURIComponent(event.id)}${deletion.paid ? "?refund=1" : ""}`, "DELETE")
       onSaved()
-      return
+      if (!deletion.paid) return
+      // Refunds were made: stay open to say how they went.
+      setDeleted(r)
+      return false
     }
     // Enter or Next on a new gig moves on; the last step adds it.
     if (!event && !last) {
@@ -181,6 +213,8 @@ export function EventDialog({
 
   const del =
     event &&
+    !deleted &&
+    !startDelete &&
     (confirmDelete ? (
       <button type="button" onClick={() => setConfirmDelete(false)} className="micro text-[#F4EFE6]/85 hover:text-white">
         Keep it
@@ -203,15 +237,19 @@ export function EventDialog({
     <FormDialog
       open={open}
       onClose={onClose}
-      title={confirmDelete ? "Delete event?" : event ? "Edit event" : "Add event"}
+      title={deleted ? "Gig deleted" : confirmDelete ? "Delete this gig?" : event ? "Edit event" : "Add event"}
       description={
         confirmDelete
-          ? "This removes the event, its setlist and any unpaid bookings. It can't be undone. Events with paid tickets can't be deleted."
+          ? deleted
+            ? event?.title
+            : `${event?.title}. This can't be undone.`
           : STEPS[step].intro
       }
       top={steps}
-      secondary={back}
-      submitLabel={confirmDelete ? "Delete for good" : event ? "Save changes" : last ? "Add event" : "Next"}
+      secondary={deleted ? <></> : back}
+      submitLabel={deleted ? "Done" : confirmDelete ? (deletion?.online ? `Delete and refund ${rupees(deletion.online_amount)}` : "Delete gig") : event ? "Save changes" : last ? "Add event" : "Next"}
+      submitDisabled={confirmDelete && !deleted && (!deletion || !!deletion.blocked)}
+      savingLabel={confirmDelete ? "Deleting…" : undefined}
       onSubmit={save}
       extra={
         <div className="flex items-center gap-4">
@@ -220,7 +258,9 @@ export function EventDialog({
         </div>
       }
     >
-      {confirmDelete ? null : STEPS[step].key === "gig" ? (
+      {confirmDelete ? (
+        <DeleteStep deletion={deletion} error={deletionError} result={deleted} />
+      ) : STEPS[step].key === "gig" ? (
         <>
           <Field label="Title">
             <input className="admin-field" value={f.title} onChange={set("title")} placeholder="Unplugged request night" required />
@@ -579,6 +619,52 @@ export function PaymentFields({
         </div>
       )}
     </div>
+  )
+}
+
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+const guests = (n: number) => `${n} booking${n === 1 ? "" : "s"}`
+
+/** What deleting the gig does, then how the refunds went. */
+function DeleteStep({ deletion, error, result }: { deletion: DeletionPreview | null; error: string | null; result: DeletionResult | null }) {
+  if (error) return <ErrorNote>{error}</ErrorNote>
+  if (result)
+    return (
+      <ul className="space-y-2 text-[16px]" role="status">
+        {result.refunded > 0 && <li>{guests(result.refunded)}: refund sent through Cashfree. It takes 5 to 7 working days to reach them.</li>}
+        {result.failed > 0 && (
+          <li className="text-[#ff9a9a]">
+            {guests(result.failed)} not refunded yet: Cashfree didn&apos;t send the money. Try again in{" "}
+            <a href="/admin/refunds" className="underline underline-offset-4">Refunds</a>.
+          </li>
+        )}
+        {result.by_hand > 0 && (
+          <li>
+            {guests(result.by_hand)} paid by hand. Give the money back, then mark each one in{" "}
+            <a href="/admin/refunds" className="underline underline-offset-4">Refunds</a>.
+          </li>
+        )}
+        {result.no_email > 0 && <li>{guests(result.no_email)} had no email address, so call them to say the gig is off.</li>}
+      </ul>
+    )
+  if (!deletion) return <p className="text-[16px]">Checking tickets…</p>
+  if (deletion.blocked) return <ErrorNote>{deletion.blocked}</ErrorNote>
+  if (!deletion.paid) return <p className="text-[16px]">Nobody has paid for this gig. It comes off the website, and any unpaid bookings are cancelled.</p>
+  return (
+    <ul className="space-y-2 text-[16px]">
+      <li>{guests(deletion.paid)} paid. Their tickets stop working and they&apos;re emailed that the gig is cancelled.</li>
+      {deletion.online > 0 && (
+        <li>
+          {rupees(deletion.online_amount)} goes back to {guests(deletion.online)} through Cashfree now, including the payment fee.
+        </li>
+      )}
+      {deletion.by_hand > 0 && (
+        <li>
+          {guests(deletion.by_hand)} paid by hand ({rupees(deletion.by_hand_amount)}). You&apos;ll need to give that back yourself.
+        </li>
+      )}
+      <li>The artist and venue see it as cancelled.</li>
+    </ul>
   )
 }
 

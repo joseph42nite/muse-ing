@@ -45,11 +45,12 @@ async function placeBooking(req: Request, body: any) {
     return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 })
   }
 
-  const event = get<{ id: string; title: string; date: string; ticket_price: number; ticket_types: string | null; created_by: string | null }>(
-    "SELECT id, title, date, ticket_price, ticket_types, created_by FROM events WHERE id = ?",
+  const event = get<{ id: string; title: string; date: string; ticket_price: number; ticket_types: string | null; created_by: string | null; cancelled: number }>(
+    "SELECT id, title, date, ticket_price, ticket_types, created_by, COALESCE(fee_status, '') = 'Cancelled' AS cancelled FROM events WHERE id = ?",
     eventId,
   )
   if (!event) return NextResponse.json({ error: "Event not found." }, { status: 404 })
+  if (event.cancelled) return NextResponse.json({ error: "This gig is cancelled, so tickets are no longer on sale." }, { status: 400 })
   // Tickets stay on sale through the night of the gig, and stop the morning after.
   if (Date.parse(event.date) < Date.now() - SALES_CLOSE_HOURS * 3600e3) {
     return NextResponse.json({ error: "This gig is over, so tickets are no longer on sale." }, { status: 400 })

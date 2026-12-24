@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { cancelPolicy } from "@/lib/server/audience"
 import { policyText } from "@/lib/cancel-policy"
 import { get } from "@/lib/server/db"
-import { deleteEvent } from "@/lib/server/admin"
+import { deleteGig } from "@/lib/server/refunds"
 import { requireRole, forbidden } from "@/lib/server/auth"
 import { gatewayFeePercent, ticketTypesWithAvailability } from "@/lib/server/tickets"
 import { gigMedia } from "@/lib/server/gig-media"
@@ -13,12 +13,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
   const { eventId } = await params
   const e = get<any>(
     `SELECT e.id, e.title, e.description, e.date, e.ticket_price, e.ticket_types, e.location_name, e.poster_url,
-            v.name AS venue_name, v.address AS venue_address, v.map_link AS venue_map, a.name AS artist_name
+            v.name AS venue_name, v.address AS venue_address, v.map_link AS venue_map, a.name AS artist_name,
+            COALESCE(e.fee_status, '') = 'Cancelled' AS cancelled
        FROM events e LEFT JOIN users v ON v.id = e.venue_id LEFT JOIN users a ON a.id = e.artist_id
       WHERE e.id = ?`,
     eventId,
   )
   if (!e) return NextResponse.json({ error: "Event not found." }, { status: 404 })
+  if (e.cancelled) return NextResponse.json({ error: "This gig is cancelled." }, { status: 410 })
   const media = gigMedia(e.id)
   return NextResponse.json({
     id: e.id,
@@ -49,8 +51,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ even
   if (!get("SELECT 1 FROM events WHERE id = ? AND (? = 'admin' OR created_by = ?)", eventId, user.role, user.id)) {
     return NextResponse.json({ error: "Event not found." }, { status: 404 })
   }
-  // Refuses while the event has paid bookings: deleting it would take their records with it.
-  const res = deleteEvent(eventId)
+  // Refuses while the event has paid bookings: only an admin can delete it and refund them.
+  const res = await deleteGig(eventId)
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status })
   return NextResponse.json({ ok: true })
 }

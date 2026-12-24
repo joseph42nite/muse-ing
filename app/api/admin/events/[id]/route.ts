@@ -1,4 +1,5 @@
-import { deleteEvent, getEvent, updateEvent } from "@/lib/server/admin"
+import { getEvent, updateEvent } from "@/lib/server/admin"
+import { deleteGig, deletionPreview } from "@/lib/server/refunds"
 import { forbidden, requireRole } from "@/lib/server/auth"
 import { readJson, respond } from "@/lib/server/respond"
 
@@ -6,8 +7,10 @@ type Ctx = { params: Promise<{ id: string }> }
 
 export async function GET(_req: Request, { params }: Ctx) {
   if (!(await requireRole("admin"))) return forbidden()
-  const event = getEvent((await params).id)
-  return event ? Response.json(event) : Response.json({ error: "Event not found." }, { status: 404 })
+  const { id } = await params
+  const event = getEvent(id)
+  // `deletion`: who would be refunded if it were deleted, for the confirm step.
+  return event ? Response.json({ ...event, deletion: deletionPreview(id) }) : Response.json({ error: "Event not found." }, { status: 404 })
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {
@@ -15,7 +18,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
   return respond(updateEvent((await params).id, await readJson(req)))
 }
 
-export async function DELETE(_req: Request, { params }: Ctx) {
+/** ?refund=1 refunds everyone who paid; without it a gig with paid tickets is refused. */
+export async function DELETE(req: Request, { params }: Ctx) {
   if (!(await requireRole("admin"))) return forbidden()
-  return respond(deleteEvent((await params).id))
+  return respond(await deleteGig((await params).id, { refund: new URL(req.url).searchParams.get("refund") === "1" }))
 }

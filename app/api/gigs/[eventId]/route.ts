@@ -35,7 +35,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eventId:
        u.bio AS artist_bio
      FROM events e
      LEFT JOIN users u ON u.id = e.artist_id
-     WHERE e.id = ?`,
+     WHERE e.id = ? AND e.deleted_at IS NULL`,
     eventId
   )
 
@@ -136,7 +136,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ eventId
   if (!body) return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
 
   const event = get<{ id: string; title: string; artist_id: string }>(
-    "SELECT id, title, artist_id FROM events WHERE id = ?",
+    "SELECT id, title, artist_id FROM events WHERE id = ? AND deleted_at IS NULL",
     eventId
   )
   if (!event) return NextResponse.json({ error: "Gig not found." }, { status: 404 })

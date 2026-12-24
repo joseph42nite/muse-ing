@@ -661,6 +661,11 @@ const ADDED_COLUMNS = [
   // The cancellation rules the ticket was bought under, as JSON (lib/cancel-policy.ts). NULL: today's rules.
   "ALTER TABLE audience_bookings ADD COLUMN cancel_policy TEXT",
   // What a guest's cancellation refunds (ticket price minus any late cancellation fee) and the fee kept.
+  // Set when a gig with bookings is deleted: it leaves the lists, its bookings and refunds stay (lib/server/refunds.ts).
+  "ALTER TABLE events ADD COLUMN deleted_at TEXT",
+  // The refund at Cashfree, once sent: our id for it and its status there.
+  "ALTER TABLE refund_requests ADD COLUMN gateway_refund_id TEXT",
+  "ALTER TABLE refund_requests ADD COLUMN gateway_status TEXT",
   "ALTER TABLE refund_requests ADD COLUMN refund_amount REAL",
   "ALTER TABLE refund_requests ADD COLUMN cancel_fee REAL NOT NULL DEFAULT 0",
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_sent_at TEXT",
@@ -673,7 +678,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 46
+const SCHEMA_VERSION = 47
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
