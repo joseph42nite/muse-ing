@@ -5,6 +5,7 @@ import Link from "next/link"
 import { AlertTriangle, ArrowUpRight } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { PageHeader } from "./admin-table"
+import { StuckBookings } from "./stuck-bookings"
 import { ArtistPaymentsDialog } from "./artist-payments-dialog"
 import { dateTime, inr, useAdminData } from "./use-admin-data"
 
@@ -145,6 +146,8 @@ export default function AdminOverview() {
           </Link>
         ))}
       </div>
+
+      <StuckBookings />
 
       <AtAGlance c={data.charts} />
 

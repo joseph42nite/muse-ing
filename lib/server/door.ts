@@ -103,12 +103,17 @@ export async function refreshBookingPayment(bookingId: string): Promise<string |
   if (!b) return null
   if (b.payment_status !== "pending" || !b.payment_link_id) return b.payment_status
   try {
-    const next = bookingStatusFor((await fetchPaymentLink(b.payment_link_id)).link_status)
+    const next = bookingStatusFor((await soon(fetchPaymentLink(b.payment_link_id))).link_status)
+    run("UPDATE audience_bookings SET payment_checked_at = ?, payment_check_error = NULL WHERE id = ?", new Date().toISOString(), b.id)
     if (next === "paid") markBookingPaid(b.id)
     // Only while this is still the booking's link: the door may have replaced it with a new one meanwhile.
     else if (next) run("UPDATE audience_bookings SET payment_status = ? WHERE id = ? AND payment_status = 'pending' AND payment_link_id = ?", next, b.id, b.payment_link_id)
-  } catch {
-    /* keep pending; the webhook will settle it */
+  } catch (e) {
+    // Keep it pending: the webhook or the next check (ticket-sweep.ts) will settle it.
+    run(
+      "UPDATE audience_bookings SET payment_checked_at = ?, payment_check_error = ? WHERE id = ?",
+      new Date().toISOString(), String(e instanceof Error ? e.message : e).slice(0, 300), b.id,
+    )
   }
   return rowOf(b.id)?.payment_status ?? null
 }

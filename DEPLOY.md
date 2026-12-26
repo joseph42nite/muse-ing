@@ -167,7 +167,14 @@ MAIL_FROM="Muse-ing <tickets@muse-ing.in>"
 
 For Gmail or Google Workspace, SMTP_PASS is an app password (Google Account → Security → App passwords), not the
 account password. Without these settings bookings still work but no email goes: the booking records why
-(`audience_bookings.confirmation_error`), and the next time the buyer opens the thanks page it is tried again.
+(`audience_bookings.confirmation_error`).
+
+Every 5 minutes the live server (`lib/server/ticket-sweep.ts`) sends again what failed, up to 6 tries over about 10
+hours, and asks Cashfree about unpaid bookings in case its webhook never arrived. Whatever still doesn't work is listed on
+Admin → Overview under **Bookings that need you**, with a Try again button. The panel is hidden when there is nothing in it.
+
+Changing a gig's date, time, place or artist in the admin panel asks first whether to email the guests who have paid.
+Dates changed by `scripts/import-hyphening.mjs` don't: tell those guests yourself.
 
 ## Meta tracking for ticket sales
 

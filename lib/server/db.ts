@@ -459,6 +459,23 @@ CREATE TABLE IF NOT EXISTS audience_accounts (
   last_login_at TEXT
 );
 
+-- Emails telling paid guests that their gig's time, place or artist changed (lib/server/gig-changes.ts). old_* is what
+-- the guest was last told. One waits per booking; done_at is set once it has gone or is no longer needed.
+CREATE TABLE IF NOT EXISTS gig_change_notices (
+  id TEXT PRIMARY KEY,
+  booking_id TEXT NOT NULL REFERENCES audience_bookings(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  old_date TEXT NOT NULL,
+  old_place TEXT,
+  old_artist TEXT,
+  created_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_try_at TEXT,
+  last_error TEXT,
+  done_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS gig_change_waiting_idx ON gig_change_notices (booking_id) WHERE done_at IS NULL;
+
 -- Kept apart from staff sessions, so a guest's sign-in never opens a portal.
 CREATE TABLE IF NOT EXISTS audience_sessions (
   token_hash TEXT PRIMARY KEY,
@@ -675,10 +692,16 @@ const ADDED_COLUMNS = [
   // The checkout attempt that made the booking (checkout_attempts.id), to see where buyers leave.
   "ALTER TABLE audience_bookings ADD COLUMN checkout_id TEXT",
   "CREATE INDEX IF NOT EXISTS bookings_checkout_idx ON audience_bookings (checkout_id)",
+  // Retries of a ticket email that failed, and the last time Cashfree was asked about an unpaid booking and why
+  // it couldn't say (lib/server/ticket-sweep.ts).
+  "ALTER TABLE audience_bookings ADD COLUMN confirmation_attempts INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE audience_bookings ADD COLUMN confirmation_next_try_at TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN payment_checked_at TEXT",
+  "ALTER TABLE audience_bookings ADD COLUMN payment_check_error TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 47
+const SCHEMA_VERSION = 48
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
