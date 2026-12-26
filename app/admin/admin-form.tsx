@@ -5,6 +5,13 @@ import { useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/button"
 
+/** A refused write, with what the server sent along with its error. */
+export class AdminWriteError extends Error {
+  constructor(message: string, readonly data: Record<string, unknown> | null) {
+    super(message)
+  }
+}
+
 /** Sends a JSON write to an admin route. Signed-out sessions go to /login. */
 export async function adminWrite<T = unknown>(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -17,7 +24,7 @@ export async function adminWrite<T = unknown>(url: string, method: "POST" | "PAT
     throw new Error("Signed out.")
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`)
+  if (!res.ok) throw new AdminWriteError(data?.error || `Request failed (${res.status})`, data)
   return data as T
 }
 
