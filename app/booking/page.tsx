@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "Book Live Music | Muse-ing",
   description:
     "Book a live artist for a private party, wedding or corporate event, host a crowd-setlist night at your venue, or join the Muse-ing roster.",
+  alternates: { canonical: "/booking" },
 }
 
 export const viewport: Viewport = { themeColor: "#070709" }

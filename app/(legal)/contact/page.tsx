@@ -6,6 +6,7 @@ import { LEGAL } from "@/lib/legal"
 export const metadata: Metadata = {
   title: "Contact Us | Muse-ing",
   description: "How to reach Muse-ing about bookings, payments, refunds or hosting a gig.",
+  alternates: { canonical: "/contact" },
 }
 
 export default function ContactPage() {

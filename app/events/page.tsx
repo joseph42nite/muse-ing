@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "Explore Live Events | Muse-ing",
   description:
     "Browse live gigs across cities, filter by date and price, and book your table or tickets in a few taps.",
+  alternates: { canonical: "/events" },
 }
 
 export const viewport: Viewport = { themeColor: "#070709" }
