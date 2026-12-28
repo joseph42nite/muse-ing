@@ -36,7 +36,8 @@ interface BookingEnquiry {
   venue: string | null
   message: string | null
   page_url: string | null
-  added_by: "artist" | null
+  added_by: "artist" | "meta" | null
+  ad_campaign: string | null
   created_at: string
   status: EnquiryStatus
   quoted_amount: number | null
@@ -90,7 +91,7 @@ const inProgress = (e: { status: EnquiryStatus }) => e.status === "contacted" ||
 
 /** What the team does next for an enquiry, until it's converted into an event or not converted. */
 function nextStep(e: BookingEnquiry, canCreateEvent: boolean) {
-  if (e.status === "pending") return `Call ${e.name.split(/\s+/)[0]}`
+  if (e.status === "pending") return `${e.phone ? "Call" : "Email"} ${e.name.split(/\s+/)[0]}`
   if (e.status === "contacted") return "Send a quote"
   if (e.status === "quoted") return "Get their answer"
   if (e.status === "lost" || e.event_id) return null
@@ -327,7 +328,7 @@ export default function InquiriesPage() {
       .filter((e) => statusPick === ANY_STATUS || (statusPick === DUE ? followUpDue(e) : statusPick === IN_PROGRESS ? inProgress(e) : e.status === statusPick))
       .filter((e) =>
         matches(q, [
-          e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title,
+          e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title, e.ad_campaign,
           e.artist_id ? artistById.get(e.artist_id)?.name : "general",
         ]),
       )
@@ -347,15 +348,22 @@ export default function InquiriesPage() {
             header: "For",
             cell: (e: BookingEnquiry) => {
               const a = e.artist_id ? artistById.get(e.artist_id) : null
+              const fromAd = e.added_by === "meta" && (
+                <div className="max-w-[220px] text-[14px] text-[#F4EFE6]/78">Meta ad{e.ad_campaign ? `: ${e.ad_campaign}` : ""}</div>
+              )
               return a ? (
                 <div>
                   <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setPick(a.id)}>
                     {a.name}
                   </button>
                   {e.added_by === "artist" && <div className="text-[14px] text-[#F4EFE6]/78">Added by the artist</div>}
+                  {fromAd}
                 </div>
               ) : (
-                <Muted>General enquiry</Muted>
+                <div>
+                  <Muted>{fromAd ? "No artist yet" : "General enquiry"}</Muted>
+                  {fromAd}
+                </div>
               )
             },
           },
@@ -366,14 +374,14 @@ export default function InquiriesPage() {
       cell: (e) => (
         <div className="space-y-1">
           <div className="font-medium">{e.name}</div>
-          <div className="flex flex-wrap items-center gap-2">
+          {e.phone && <div className="flex flex-wrap items-center gap-2">
             <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 underline underline-offset-4">
               <Phone className="h-3 w-3" /> {e.phone}
             </a>
             <a href={whatsapp(e.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#F4EFE6]/70 underline underline-offset-4">
               <MessageCircle className="h-3 w-3" /> WhatsApp
             </a>
-          </div>
+          </div>}
           {e.email && (
             <a href={`mailto:${e.email}`} className="block text-[#F4EFE6]/85 underline underline-offset-4">
               {e.email}

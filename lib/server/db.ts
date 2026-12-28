@@ -634,8 +634,12 @@ const ADDED_COLUMNS = [
   // The day we said we'd get back to the client (YYYY-MM-DD), set in Admin → Enquiries.
   "ALTER TABLE booking_enquiries ADD COLUMN follow_up_on TEXT",
   // 'artist' when the artist added the enquiry in their portal (a client who contacted them directly).
-  // NULL: it came from a booking form.
+  // 'meta' when it came from a Meta ad's own form (lib/server/meta-leads.ts). NULL: it came from a booking form.
   "ALTER TABLE booking_enquiries ADD COLUMN added_by TEXT",
+  // Meta's ID for that lead, so it's only filed once, and the ad campaign it came from.
+  "ALTER TABLE booking_enquiries ADD COLUMN meta_lead_id TEXT",
+  "CREATE UNIQUE INDEX IF NOT EXISTS booking_enquiries_meta_lead_idx ON booking_enquiries (meta_lead_id)",
+  "ALTER TABLE booking_enquiries ADD COLUMN ad_campaign TEXT",
   // 'enquiries' on an admin login limits it to Admin → Enquiries (auth.ts reports its role as "enquiries").
   // NULL: a full admin.
   "ALTER TABLE users ADD COLUMN admin_access TEXT",
