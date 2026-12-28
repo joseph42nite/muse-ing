@@ -79,8 +79,22 @@ export default async function ArtistPage({ params }: Props) {
     ...(ig ? { sameAs: [`https://instagram.com/${ig}`] } : {}),
   }
 
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.muse-ing.in/" },
+      { "@type": "ListItem", position: 2, name: "Artists", item: "https://www.muse-ing.in/artists" },
+      { "@type": "ListItem", position: 3, name: a.name, item: `https://www.muse-ing.in/artists/${a.slug}` },
+    ],
+  }
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c") }}
+      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
