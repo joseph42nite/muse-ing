@@ -69,9 +69,22 @@ export default async function ArtistPage({ params }: Props) {
   const youtube = a.videos.filter((v) => v.youtube)
   const instagram = a.videos.filter((v) => !v.youtube && v.instagram)
   const other = a.videos.filter((v) => !v.youtube && !v.instagram)
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: a.name,
+    url: `https://www.muse-ing.in/artists/${a.slug}`,
+    ...(a.bio ? { description: a.bio.replace(/\s+/g, " ").trim() } : {}),
+    ...(a.avatar_url ? { image: a.avatar_url } : {}),
+    ...(ig ? { sameAs: [`https://instagram.com/${ig}`] } : {}),
+  }
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
       {/* artist-clear: the portals' larger, brighter reading size, in the full Figtree */}
       <main className="artist-clear relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6] selection:bg-[#F4EFE6] selection:text-[#070709]">
         <div
