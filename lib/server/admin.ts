@@ -10,6 +10,8 @@ import { SEALED_COLUMNS, seal, unseal, vaultReady } from "./vault"
 import { payoutComplete } from "./payout-details"
 import { artistSetup } from "./artist-setup"
 import { addUrl, splitInstagramInput } from "./artists"
+import { ENQUIRY_STATUS_LABELS } from "@/lib/booking"
+import { isDay, logEnquiry } from "./enquiries"
 import { NO_EMAIL_DOMAIN, clearPinLock, hashPin, isPin, normPhone, phoneTakenBy } from "./venue-login"
 
 // Read models for the admin panel. Every function here is reached only through
@@ -264,11 +266,20 @@ export interface EnquiryInput {
   admin_notes?: unknown
   follow_up_on?: unknown
   event_id?: unknown
+  /** We tried the client and couldn't reach them. */
+  no_answer?: unknown
 }
 
-/** Admin follow-up on a booking enquiry: the artist, status, our quote, notes, and the event it became. */
-export function updateBookingEnquiry(id: string, b: EnquiryInput): WriteResult {
-  if (!get("SELECT 1 FROM booking_enquiries WHERE id = ?", id)) return bad("Enquiry not found.", 404)
+/**
+ * Follow-up on a booking enquiry: the artist, status, our quote, notes, and the event it became. What
+ * changed goes in its history under `by`, the name of whoever did it.
+ */
+export function updateBookingEnquiry(id: string, b: EnquiryInput, by: string | null = null): WriteResult {
+  const was = get<{ artist_id: string | null; status: EnquiryStatus; quoted_amount: number | null; admin_notes: string | null; follow_up_on: string | null; event_id: string | null }>(
+    "SELECT artist_id, COALESCE(status, 'pending') AS status, quoted_amount, admin_notes, follow_up_on, event_id FROM booking_enquiries WHERE id = ?",
+    id,
+  )
+  if (!was) return bad("Enquiry not found.", 404)
   const out: Record<string, string | number | null> = {}
   if (b.artist_id !== undefined) {
     const a = text(b.artist_id, 100)
@@ -292,7 +303,7 @@ export function updateBookingEnquiry(id: string, b: EnquiryInput): WriteResult {
   if (b.admin_notes !== undefined) out.admin_notes = text(b.admin_notes, 2000)
   if (b.follow_up_on !== undefined) {
     const d = text(b.follow_up_on, 10)
-    if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)))) return bad("Pick a follow-up date.")
+    if (d && !isDay(d)) return bad("Pick a follow-up date.")
     out.follow_up_on = d
   }
   if (b.event_id !== undefined) {
@@ -301,9 +312,28 @@ export function updateBookingEnquiry(id: string, b: EnquiryInput): WriteResult {
     out.event_id = e
   }
   const cols = Object.keys(out)
-  if (!cols.length) return bad("Nothing to update.")
+  const noAnswer = b.no_answer === true
+  if (!cols.length && !noAnswer) return bad("Nothing to update.")
+
+  const did: string[] = noAnswer ? ["Tried them, no answer"] : []
+  const changed = (k: keyof typeof was) => out[k] !== undefined && out[k] !== was[k]
+  if (changed("status")) did.push(`Marked “${ENQUIRY_STATUS_LABELS[out.status as EnquiryStatus]}”`)
+  if (changed("artist_id")) did.push(out.artist_id ? `Artist: ${get<{ name: string }>("SELECT name FROM users WHERE id = ?", out.artist_id)?.name}` : "Artist removed")
+  if (changed("quoted_amount")) did.push(out.quoted_amount == null ? "Quote removed" : `Quoted ₹${Number(out.quoted_amount).toLocaleString("en-IN")}`)
+  if (changed("follow_up_on"))
+    did.push(
+      out.follow_up_on
+        ? `Follow up on ${new Date(`${out.follow_up_on}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
+        : "Follow-up date removed",
+    )
+  if (changed("event_id")) did.push(out.event_id ? "Event created" : "Event unlinked")
+  if (changed("admin_notes")) did.push(out.admin_notes ? `Notes: ${out.admin_notes}` : "Notes cleared")
+
   out.updated_at = new Date().toISOString()
-  run(`UPDATE booking_enquiries SET ${Object.keys(out).map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, ...Object.values(out), id)
+  transaction(() => {
+    run(`UPDATE booking_enquiries SET ${Object.keys(out).map((c) => `${c} = ?`).join(", ")} WHERE id = ?`, ...Object.values(out), id)
+    if (did.length) logEnquiry(id, by, did.join("\n"))
+  })
   return { ok: true, id }
 }
 
@@ -322,8 +352,11 @@ export function listBookingEnquiries() {
     venue: string | null
     message: string | null
     page_url: string | null
-    added_by: "artist" | "meta" | null
+    added_by: "artist" | "meta" | "team" | null
+    source: string | null
     ad_campaign: string | null
+    /** When someone on our team last did something on it. */
+    last_worked_at: string | null
     created_at: string
     status: EnquiryStatus
     quoted_amount: number | null
@@ -335,8 +368,9 @@ export function listBookingEnquiries() {
     event_date_at: string | null
   }>(
     `SELECT b.id, b.artist_id, b.name, b.phone, b.email, b.booking_type, b.city, b.event_date, b.guests, b.budget, b.venue,
-            b.message, b.page_url, b.added_by, b.ad_campaign, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
-            b.follow_up_on, b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at
+            b.message, b.page_url, b.added_by, b.source, b.ad_campaign, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
+            b.follow_up_on, b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at,
+            (SELECT MAX(l.created_at) FROM enquiry_log l WHERE l.enquiry_id = b.id AND l.kind = 'update') AS last_worked_at
        FROM booking_enquiries b LEFT JOIN events e ON e.id = b.event_id
       ORDER BY b.created_at DESC LIMIT 2000`,
   )
@@ -1022,14 +1056,14 @@ export function pickers() {
   }
 }
 
-/** Logins that can only open Admin → Enquiries (users.admin_access = 'enquiries'). */
+/** Logins that can only open Admin → Today and Enquiries (users.admin_access = 'enquiries'). */
 export function listEnquiryLogins() {
   return all<{ id: string; name: string; email: string; created_at: string }>(
     "SELECT id, name, email, created_at FROM users WHERE role = 'admin' AND admin_access = 'enquiries' ORDER BY created_at",
   )
 }
 
-/** Adds a login for the Enquiries page only. The admin chooses its password. */
+/** Adds a login for Today and Enquiries only. The admin chooses its password. */
 export function createEnquiryLogin(b: { name?: unknown; email?: unknown; password?: unknown }): WriteResult {
   const name = text(b.name, 100)
   const email = String(b.email ?? "").trim().toLowerCase()

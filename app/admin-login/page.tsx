@@ -5,6 +5,7 @@ import { useState } from "react"
 import { ShieldCheck } from "lucide-react"
 import { Button } from "@/components/button"
 import { PasswordInput } from "@/components/password-input"
+import { homeFor } from "@/lib/roles"
 
 // Served at /login on the admin host (see proxy.ts). Only admins get past it.
 export default function AdminLoginPage() {
@@ -29,7 +30,7 @@ export default function AdminLoginPage() {
         await fetch("/api/auth/logout", { method: "POST" })
         throw new Error("This login isn't an admin. Artists sign in at muse-ing.in/login.")
       }
-      window.location.href = body.role === "enquiries" ? "/admin/inquiries" : "/admin"
+      window.location.href = homeFor(body.role)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setBusy(false)

@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { createContext, useContext } from "react"
-import { Activity, Building2, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
+import { Activity, Building2, CalendarCheck, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 import { ActivityToasts, useAdminActivity } from "./admin-activity"
 
@@ -18,7 +18,7 @@ export interface AdminMenuCounts {
 
 const count = (n: number) => (n ? String(n) : null)
 
-/** "enquiries": a login limited to the Enquiries page. */
+/** "enquiries": a login limited to Today and Enquiries. */
 export type AdminAccess = "full" | "enquiries"
 const AccessContext = createContext<AdminAccess>("full")
 export const useAdminAccess = () => useContext(AccessContext)
@@ -73,16 +73,21 @@ export default function AdminShell({
       badge: count(counts.enquiries + counts.feedback),
       tabs: [
         { href: "/admin/inquiries", label: "Enquiries", badge: count(counts.enquiries) },
+        { href: "/admin/today", label: "Today" },
         { href: "/admin/feedback", label: "Complaints & suggestions", badge: count(counts.feedback) },
       ],
     },
     { href: "/admin/settings", label: "Settings", icon: Settings },
   ]
+  const enquiriesNav: PortalNavItem[] = [
+    { href: "/admin/today", label: "Today", icon: CalendarCheck },
+    { href: "/admin/inquiries", label: "Enquiries", icon: Inbox, badge: count(counts.enquiries) },
+  ]
   return (
     <AccessContext.Provider value={access}>
       <PortalShell
         label="Muse-ing admin"
-        nav={access === "enquiries" ? [{ href: "/admin/inquiries", label: "Enquiries", icon: Inbox, badge: count(counts.enquiries) }] : nav}
+        nav={access === "enquiries" ? enquiriesNav : nav}
         user={user}
         clear
       >
