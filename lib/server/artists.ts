@@ -2,6 +2,7 @@
 // public leave here: never fees, ratings, notes, contact details or payout data.
 import crypto from "node:crypto"
 import { ENQUIRY_EVENT_TYPES } from "@/lib/booking"
+import { DRIVE_FIELDS, driveLink } from "@/lib/drive-link"
 import { all, get, run } from "@/lib/server/db"
 
 const NOT_CANCELLED = "COALESCE(e.fee_status, '') <> 'Cancelled'"
@@ -116,6 +117,8 @@ export interface ArtistProfile {
   song_count: number
   videos: { url: string; youtube: string | null; instagram: string | null }[]
   photos: string[]
+  /** Their portfolio and tech rider on Google Drive, whichever they've added. */
+  documents: { label: string; url: string }[]
   /** The artist's fee options from their portal, one per line: the booking form's budget choices. */
   fees: string[]
   /** The Meta Pixel for ads to their page, if they have one. Public: it's in the page for Meta anyway. */
@@ -139,11 +142,13 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     total_performances: number | null
     portfolio_videos: string | null
     portfolio_photos: string | null
+    portfolio_link: string | null
+    tech_rider_link: string | null
     booking_fees: string | null
     meta_pixel_id: string | null
   }>(
     `SELECT id, slug, name, bio, avatar_url, instagram_handle, category, city, instruments, total_performances,
-            portfolio_videos, portfolio_photos, booking_fees, meta_pixel_id
+            portfolio_videos, portfolio_photos, portfolio_link, tech_rider_link, booking_fees, meta_pixel_id
        FROM users WHERE role = 'artist' AND slug = ? AND COALESCE(site_listed, 1) = 1`,
     slug.toLowerCase(),
   )
@@ -200,6 +205,10 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     song_count: songCount,
     videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url), instagram: instagramPath(url) })),
     photos: photoList(a.portfolio_photos),
+    documents: DRIVE_FIELDS.flatMap(({ key, label }) => {
+      const url = driveLink(a[key])
+      return url ? [{ label, url }] : []
+    }),
     fees: (a.booking_fees ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 12),
     meta_pixel_id: a.meta_pixel_id,
     upcoming,

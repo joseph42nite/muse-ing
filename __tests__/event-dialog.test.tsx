@@ -80,4 +80,54 @@ describe("the event form, one step at a time", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(writes).toEqual([{ url: "/api/admin/events/ev1", method: "PATCH", body: expect.objectContaining({ title: "Rangmanch", artist_fee: "10000" }) }])
   })
+
+  it("asks before saving a change guests need to know about, then shows who to call", async () => {
+    const event: EditableEvent = {
+      id: "ev1", title: "Rangmanch", date: "2026-12-20T14:30:00.000Z", ticket_price: 500, artist_id: "a1", venue_id: "v1", location_name: "Toit • Bengaluru",
+    }
+    const confirm = { changes: [{ label: "When", from: "Sun, 8:00 pm", to: "Sun, 9:00 pm" }], guests: 3, no_email: 1 }
+    const plain = global.fetch
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "PATCH") return plain(url, init)
+      const body = JSON.parse(String(init.body))
+      writes.push({ url, method: "PATCH", body })
+      return body.tell_guests === undefined
+        ? { ok: false, status: 409, json: async () => ({ error: "People have tickets.", confirm }) }
+        : { ok: true, status: 200, json: async () => ({ id: "ev1", told: { emailed: 2, mail_ready: true, call: [{ name: "Ravi", phone: "9000000001" }] } }) }
+    }) as unknown as typeof fetch
+    const onSaved = jest.fn()
+    const onClose = jest.fn()
+    render(<EventDialog open event={event} onClose={onClose} onSaved={onSaved} />)
+    await press("Save changes")
+    expect(screen.getByText(/3 guests already have tickets/)).toBeTruthy()
+    expect(screen.getByText("Sun, 9:00 pm")).toBeTruthy()
+    expect(onSaved).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("checkbox"))
+    expect(screen.getByRole("button", { name: "Save without emailing" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("checkbox"))
+    await press("Save and email 2 guests")
+    expect(writes[1].body).toMatchObject({ tell_guests: true, title: "Rangmanch" })
+    expect(onSaved).toHaveBeenCalled()
+    expect(screen.getByText("9000000001")).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    await press("Done")
+    expect(onClose).toHaveBeenCalled()
+    expect(writes).toHaveLength(2)
+  })
+
+  it("moves the public location along when another venue is picked", async () => {
+    const plain = global.fetch
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) =>
+      url.startsWith("/api/admin/pickers") ? reply({ artists: [], venues: [{ id: "v1", name: "Toit" }, { id: "v2", name: "Windmills" }] }) : plain(url, init),
+    ) as unknown as typeof fetch
+    const event: EditableEvent = { id: "ev1", title: "R", date: "2026-12-20T14:30:00.000Z", ticket_price: 0, artist_id: null, venue_id: "v1", location_name: "Toit • Bengaluru" }
+    render(<EventDialog open event={event} onClose={() => {}} onSaved={() => {}} />)
+    await waitFor(() => expect(screen.getByRole("option", { name: "Windmills" })).toBeTruthy())
+    fireEvent.change(screen.getByLabelText("Venue account"), { target: { value: "v2" } })
+    expect((screen.getByPlaceholderText(/Toit Brewhouse/) as HTMLInputElement).value).toBe("Windmills • Bengaluru")
+    fireEvent.change(screen.getByPlaceholderText(/Toit Brewhouse/), { target: { value: "The back lawn" } })
+    fireEvent.change(screen.getByLabelText("Venue account"), { target: { value: "v1" } })
+    expect((screen.getByPlaceholderText(/Toit Brewhouse/) as HTMLInputElement).value).toBe("The back lawn")
+  })
 })

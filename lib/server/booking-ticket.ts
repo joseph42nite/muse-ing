@@ -5,6 +5,7 @@ import { gigDeleted, refundLatePayment } from "./refunds"
 import { get, run } from "./db"
 import { mailConfigured, sendMail } from "./mail"
 import { qrPng } from "./qr-png"
+import { retryAt } from "./retry"
 import { companyName } from "./settings"
 import { linesSummary, parseLines, type OrderLine } from "./tickets"
 import { ticketPaid } from "./ticket-ads"
@@ -164,7 +165,7 @@ export function confirmationEmail(t: TicketView) {
 /**
  * Emails a paid booking its ticket, once. Safe to call from every place that learns a booking is paid
  * (webhook, the thanks page's status check, a 100% coupon): only the first call sends. A failure is
- * stored on the booking (confirmation_error) and a later call tries again.
+ * stored on the booking (confirmation_error) and tried again every so often (ticket-sweep.ts).
  */
 export async function sendBookingConfirmation(bookingId: string): Promise<"sent" | "skipped" | "failed"> {
   const b = get<{ email: string | null; payment_status: string; confirmation_sent_at: string | null }>(
@@ -194,12 +195,15 @@ export async function sendBookingConfirmation(bookingId: string): Promise<"sent"
       html: m.html,
       attachments: [{ filename: `ticket-${t.code}.png`, content: m.qr, cid: "ticket-qr", contentType: "image/png" }],
     })
-    run("UPDATE audience_bookings SET confirmation_error = NULL WHERE id = ?", bookingId)
+    run("UPDATE audience_bookings SET confirmation_error = NULL, confirmation_attempts = 0, confirmation_next_try_at = NULL WHERE id = ?", bookingId)
     return "sent"
   } catch (e) {
+    const tries = get<{ n: number }>("SELECT confirmation_attempts AS n FROM audience_bookings WHERE id = ?", bookingId)!.n + 1
     run(
-      "UPDATE audience_bookings SET confirmation_sent_at = NULL, confirmation_error = ? WHERE id = ?",
+      "UPDATE audience_bookings SET confirmation_sent_at = NULL, confirmation_error = ?, confirmation_attempts = ?, confirmation_next_try_at = ? WHERE id = ?",
       String(e instanceof Error ? e.message : e).slice(0, 300),
+      tries,
+      retryAt(tries),
       bookingId,
     )
     console.error(`Booking ${bookingId}: confirmation email failed`, e)
@@ -289,7 +293,8 @@ export async function changeBookingEmail(bookingId: string, input: unknown): Pro
   if (b.email_changes >= EMAIL_FIX_LIMIT)
     return { ok: false, status: 429, error: "The email has been changed too many times. Write to us and we'll fix it." }
   run(
-    `UPDATE audience_bookings SET email = ?, email_changes = email_changes + 1, confirmation_sent_at = NULL, confirmation_error = NULL
+    `UPDATE audience_bookings SET email = ?, email_changes = email_changes + 1, confirmation_sent_at = NULL, confirmation_error = NULL,
+            confirmation_attempts = 0, confirmation_next_try_at = NULL
      WHERE id = ?`,
     email,
     bookingId,
