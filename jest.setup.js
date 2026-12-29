@@ -11,3 +11,12 @@ if (typeof globalThis.window !== 'undefined' && !globalThis.window.matchMedia) {
     removeListener() {},
   });
 }
+
+// Nor ResizeObserver, which the landing measures itself with. Nothing resizes in a test.
+if (typeof globalThis.window !== 'undefined' && !globalThis.window.ResizeObserver) {
+  globalThis.window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
