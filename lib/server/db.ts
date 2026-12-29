@@ -388,6 +388,17 @@ CREATE TABLE IF NOT EXISTS booking_enquiries (
 );
 CREATE INDEX IF NOT EXISTS booking_enquiries_artist_idx ON booking_enquiries (artist_id, created_at);
 
+-- What our team did on each enquiry, and who did it (lib/server/enquiries.ts). kind is 'added' or 'update'.
+CREATE TABLE IF NOT EXISTS enquiry_log (
+  id INTEGER PRIMARY KEY,
+  enquiry_id TEXT NOT NULL REFERENCES booking_enquiries(id) ON DELETE CASCADE,
+  by_name TEXT,
+  kind TEXT NOT NULL DEFAULT 'update',
+  what TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS enquiry_log_enquiry_idx ON enquiry_log (enquiry_id, created_at);
+
 CREATE TABLE IF NOT EXISTS inquiries (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -651,8 +662,10 @@ const ADDED_COLUMNS = [
   // The day we said we'd get back to the client (YYYY-MM-DD), set in Admin → Enquiries.
   "ALTER TABLE booking_enquiries ADD COLUMN follow_up_on TEXT",
   // 'artist' when the artist added the enquiry in their portal (a client who contacted them directly).
-  // 'meta' when it came from a Meta ad's own form (lib/server/meta-leads.ts). NULL: it came from a booking form.
+  // 'meta' when it came from a Meta ad's own form (lib/server/meta-leads.ts). 'team' when we typed it in on
+  // Admin → Enquiries, with where the client came from in source. NULL: it came from a booking form.
   "ALTER TABLE booking_enquiries ADD COLUMN added_by TEXT",
+  "ALTER TABLE booking_enquiries ADD COLUMN source TEXT",
   // Meta's ID for that lead, so it's only filed once, and the ad campaign it came from.
   "ALTER TABLE booking_enquiries ADD COLUMN meta_lead_id TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS booking_enquiries_meta_lead_idx ON booking_enquiries (meta_lead_id)",
@@ -708,7 +721,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 49
+const SCHEMA_VERSION = 50
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

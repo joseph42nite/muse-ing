@@ -12,7 +12,7 @@ const ADMIN_EMAIL = "e2e-admin@museing.com"
 const FIRST_LOAD = { timeout: 120_000 }
 const WARM = [
   "/api/public/events", "/login", "/admin-login", "/admin", "/artist", "/admin/inquiries", "/api/auth/login", "/api/auth/me",
-  "/api/artist/dashboard", "/api/artist/playlists", "/api/admin/inquiries", "/api/admin/inquiries/x", "/api/admin/pickers", "/api/admin/activity",
+  "/api/artist/dashboard", "/api/artist/playlists", "/api/admin/inquiries", "/api/admin/inquiries/x", "/api/admin/pickers", "/api/admin/activity", "/admin/today",
 ]
 
 test.use({ actionTimeout: 60_000 })
@@ -26,10 +26,14 @@ const signIn = async (page: Page, url: string, email: string) => {
     await page.goto(url, { waitUntil: "load" })
     if (await unfold.isVisible()) await unfold.click()
     await expect(emailField).toBeVisible({ timeout: 5_000 })
+    await emailField.fill(email)
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
+    // Pressed before the page is interactive, the button just reloads the form: try again until it signs in.
+    const signedIn = page.waitForResponse((r) => r.url().endsWith("/api/auth/login"), { timeout: 15_000 })
+    signedIn.catch(() => {})
+    await page.getByRole("button", { name: /sign in/i }).click()
+    expect((await signedIn).ok()).toBe(true)
   }).toPass({ timeout: 180_000 })
-  await emailField.fill(email)
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
-  await page.getByRole("button", { name: /sign in/i }).click()
 }
 
 test("an artist's enquiry is followed up in the admin portal", async ({ browser, request }, info) => {
@@ -107,4 +111,66 @@ test("an artist's enquiry is followed up in the admin portal", async ({ browser,
   await expect(artist.locator("[data-tour=enquiries] li").filter({ hasText: "Vikram" })).toContainText(/not converted/i)
   await expect(artist.locator("main")).not.toContainText("45,000")
   await artist.screenshot({ path: info.outputPath("artist-outcome.png") })
+})
+
+test("an Enquiries-only login works from Today, adds a lead by hand and sees nothing else", async ({ browser, request }, info) => {
+  test.setTimeout(600_000)
+  const headers = { "user-agent": "e2e-warmup-bot" }
+  for (const path of WARM) await request.get(path, { headers, maxRedirects: 0, timeout: 180_000 }).catch(() => null)
+  const db = new DatabaseSync(DB_PATH)
+  db.exec("PRAGMA busy_timeout = 5000")
+  db.prepare("INSERT OR IGNORE INTO users (id, name, email, role, admin_access, password_hash) VALUES ('e2e-leads', 'E2E Leads', 'e2e-leads@museing.com', 'admin', 'enquiries', ?)").run(hashPassword(PASSWORD))
+  db.close()
+
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  await signIn(page, `${ADMIN}/login`, "e2e-leads@museing.com")
+  await expect(page).toHaveURL(`${ADMIN}/admin/today`, FIRST_LOAD)
+  await expect(page.locator("aside nav").getByRole("link")).toHaveText([/Today/, /Enquiries/])
+  for (const path of ["/", "/admin/events", "/admin/settings", "/admin/invoices"]) {
+    await page.goto(`${ADMIN}${path}`)
+    await expect(page).toHaveURL(`${ADMIN}/admin/today`)
+  }
+  // Clicks before the list has loaded can land before the page is interactive.
+  await expect(page.getByText("All done for today.")).toBeVisible()
+
+  await page.getByRole("button", { name: "Add enquiry" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Client's name").fill("Meera Iyer")
+  await dialog.getByRole("button", { name: "Add enquiry" }).click()
+  await expect(dialog).toContainText("Enter a phone number or an email.")
+  await dialog.getByLabel("Phone or WhatsApp").fill("9000000041")
+  await dialog.getByLabel("Where they came from").selectOption("Instagram")
+  await page.screenshot({ path: info.outputPath("add.png") })
+  await dialog.getByRole("button", { name: "Add enquiry" }).click()
+  await expect(dialog).toBeHidden()
+
+  const item = (section: string) => page.getByRole("region", { name: section }).getByRole("listitem").filter({ hasText: "Meera Iyer" })
+  await expect(item("New, to call")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("today.png"), fullPage: true })
+  await item("New, to call").getByRole("button", { name: "No answer" }).click()
+  await expect(item("New, to call")).toBeHidden()
+  await expect(item("Done today")).toContainText("Tomorrow")
+
+  // Reached them: contacted, with a date a week out, and the history says who did it.
+  await item("Done today").getByRole("button").click()
+  await expect(dialog.getByRole("region", { name: "History" })).toContainText("Tried them, no answer")
+  await dialog.getByLabel("Status").selectOption("contacted")
+  await dialog.getByRole("button", { name: "Next week" }).click()
+  await dialog.getByLabel("Notes").fill("Wants an acoustic set")
+  await dialog.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(dialog).toBeHidden()
+
+  await page.locator("aside").getByRole("link", { name: /Enquiries/ }).click()
+  const row = page.getByRole("row").filter({ hasText: "Meera Iyer" })
+  await expect(row).toContainText("Added by hand: Instagram", FIRST_LOAD)
+  await row.getByText("Meera Iyer").click()
+  const history = dialog.getByRole("region", { name: "History" })
+  await expect(history.getByRole("listitem")).toHaveCount(3)
+  await expect(history).toContainText("E2E Leads")
+  await history.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("history.png") })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${ADMIN}/admin/today`)
+  await expect(page.getByRole("region", { name: "Done today" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("today-phone.png"), fullPage: true })
 })
