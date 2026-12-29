@@ -542,6 +542,36 @@ describe("enquiries added by hand, and their history", () => {
   })
 })
 
+describe("deleting an enquiry", () => {
+  it("is for full admins, takes its history with it, and a deleted Meta lead stays deleted", async () => {
+    const { saveMetaLead } = require("../lib/server/meta-leads") as typeof import("../lib/server/meta-leads")
+    const lead = { meta_lead_id: "778899001122", name: "Tara", phone: "9000000061" }
+    const saved = saveMetaLead(lead)
+    if (!saved.ok) throw new Error(saved.error)
+    const { id } = saved
+    const del = (which: string) => enquiryById.DELETE(json("/q", "DELETE"), ctx(which)) as Promise<Response>
+    const there = () => admin.listBookingEnquiries().enquiries.some((e) => e.id === id)
+    token = adminToken
+    await enquiryById.PATCH(json("/q", "PATCH", { status: "contacted" }), ctx(id))
+
+    run("INSERT INTO users (id, name, email, role, admin_access, password_hash) VALUES ('leads-del', 'L', 'leads-del@test.local', 'admin', 'enquiries', 'x')")
+    for (const t of [tokens.venue, sessionFor("leads-del", "admin")]) {
+      token = t
+      expect((await del(id)).status).toBe(403)
+    }
+    expect(there()).toBe(true)
+
+    token = adminToken
+    expect((await del("nope")).status).toBe(404)
+    expect((await del(id)).status).toBe(200)
+    expect(there()).toBe(false)
+    expect(get<{ n: number }>("SELECT COUNT(*) AS n FROM enquiry_log WHERE enquiry_id = ?", id)!.n).toBe(0)
+    expect(saveMetaLead(lead)).toEqual({ ok: true, id, duplicate: true })
+    expect(there()).toBe(false)
+    run("DELETE FROM users WHERE id = 'leads-del'")
+  })
+})
+
 describe("Enquiries-only logins", () => {
   it("are added and removed by admins only, sign in as 'enquiries' and reach only the Enquiries routes", async () => {
     const add = (body: unknown) => enquiryLogins.POST(json("/l", "POST", body)) as Promise<Response>

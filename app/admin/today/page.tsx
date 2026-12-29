@@ -155,6 +155,10 @@ export default function TodayPage() {
           setNotice(null)
           void reload()
         }}
+        onDeleted={(name) => {
+          setNotice(`${name}'s enquiry was deleted.`)
+          void reload()
+        }}
         // Creating the event needs the full event form, which is on Enquiries.
         canCreateEvent={false}
         onCreateEvent={() => {}}
