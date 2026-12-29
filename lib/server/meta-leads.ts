@@ -26,11 +26,16 @@ export function artistNamedIn(...names: string[]): string | null {
 
 export type MetaLeadResult = { ok: true; id: string; duplicate: boolean } | { ok: false; error: string }
 
-/** Files one lead, once: sending the same Meta lead again changes nothing. */
+/** Files one lead, once: sending the same Meta lead again changes nothing, even after it was deleted. */
 export function saveMetaLead(b: Record<string, unknown>): MetaLeadResult {
   const metaId = str(b.meta_lead_id, 40)
   if (!/^\d{5,40}$/.test(metaId)) return { ok: false, error: "meta_lead_id is missing or not a Meta lead ID." }
-  const seen = () => get<{ id: string }>("SELECT id FROM booking_enquiries WHERE meta_lead_id = ?", metaId)
+  const seen = () => 
+    get<{ id: string }>(
+      "SELECT id FROM booking_enquiries WHERE meta_lead_id = ? UNION ALL SELECT enquiry_id FROM deleted_meta_leads WHERE meta_lead_id = ?",
+      metaId,
+      metaId,
+    )
   const before = seen()
   if (before) return { ok: true, id: before.id, duplicate: true }
 

@@ -46,6 +46,8 @@ test("an artist's enquiry is followed up in the admin portal", async ({ browser,
   db.prepare("UPDATE users SET tour_seen_at = '2026-01-01' WHERE email = 'artist@museing.com'").run()
   // One from the booking form too, to mark as not converted.
   db.prepare("INSERT INTO booking_enquiries (id, artist_id, name, phone) VALUES ('e2e-form', 'artist-arjun-01', 'Vikram Shah', '9000000021')").run()
+  // And one to delete, already called so it isn't counted as new.
+  db.prepare("INSERT INTO booking_enquiries (id, name, phone, status) VALUES ('e2e-spare', 'Spare Lead', '9000000022', 'contacted')").run()
   db.close()
 
   const artist = await (await browser.newContext()).newPage()
@@ -103,6 +105,30 @@ test("an artist's enquiry is followed up in the admin portal", async ({ browser,
   await stage(/^Converted/).click()
   await expect(row).toBeVisible()
   await expect(other).toBeHidden()
+
+  // A click outside the pop-up doesn't lose what was typed; Cancel closes it.
+  await stage(/^Converted/).click()
+  await row.getByText("Nisha Rao").click()
+  await dialog.getByLabel("Notes").fill("Half-typed")
+  await admin.mouse.click(5, 5)
+  await admin.waitForTimeout(500)
+  await expect(dialog.getByLabel("Notes")).toHaveValue("Half-typed")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toBeHidden()
+
+  // Deleting asks first.
+  const spare = admin.getByRole("row").filter({ hasText: "Spare Lead" })
+  await spare.getByText("Spare Lead").click()
+  admin.once("dialog", (d) => void d.dismiss())
+  await dialog.getByRole("button", { name: "Delete enquiry" }).click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Delete enquiry" }).scrollIntoViewIfNeeded()
+  await admin.screenshot({ path: info.outputPath("delete.png") })
+  admin.once("dialog", (d) => void d.accept())
+  await dialog.getByRole("button", { name: "Delete enquiry" }).click()
+  await expect(admin.getByText("Spare Lead's enquiry was deleted.")).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await expect(spare).toBeHidden()
 
   // The artist sees how each one ended, without the quote.
   await artist.reload()
@@ -167,6 +193,7 @@ test("an Enquiries-only login works from Today, adds a lead by hand and sees not
   const history = dialog.getByRole("region", { name: "History" })
   await expect(history.getByRole("listitem")).toHaveCount(3)
   await expect(history).toContainText("E2E Leads")
+  await expect(dialog.getByRole("button", { name: "Delete enquiry" })).toHaveCount(0) // full admins only
   await history.scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("history.png") })
   await page.setViewportSize({ width: 390, height: 844 })

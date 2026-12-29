@@ -401,6 +401,10 @@ export default function InquiriesPage() {
         artists={pickers?.artists ?? []}
         onClose={() => setEditing(null)}
         onSaved={() => void reload()}
+        onDeleted={(name) => {
+          setNotice(`${name}'s enquiry was deleted.`)
+          void reload()
+        }}
         canCreateEvent={canCreateEvent}
         onCreateEvent={(e) => {
           setEditing(null)

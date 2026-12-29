@@ -3,11 +3,12 @@
 // What the Today and Enquiries pages share: an enquiry's shape, its stages, and the dialogs to add and update one.
 import type React from "react"
 import { useEffect, useState } from "react"
-import { CalendarPlus, MessageCircle, Phone } from "lucide-react"
+import { CalendarPlus, MessageCircle, Phone, Trash2 } from "lucide-react"
 import { Button } from "@/components/button"
 import { ENQUIRY_EVENT_TYPES, ENQUIRY_SOURCES, ENQUIRY_STATUS_LABELS } from "@/lib/booking"
 import { dateTime, shortDate, useAdminData } from "../use-admin-data"
 import { adminWrite, Field, FormDialog } from "../admin-form"
+import { useAdminAccess } from "../admin-shell"
 
 export interface BookingEnquiry {
   id: string
@@ -189,6 +190,7 @@ export function EnquiryDialog({
   artists,
   onClose,
   onSaved,
+  onDeleted,
   onCreateEvent,
   canCreateEvent,
 }: {
@@ -196,6 +198,7 @@ export function EnquiryDialog({
   artists: { id: string; name: string }[]
   onClose: () => void
   onSaved: () => void
+  onDeleted: (name: string) => void
   onCreateEvent: (e: BookingEnquiry) => void
   canCreateEvent: boolean
 }) {
@@ -216,10 +219,29 @@ export function EnquiryDialog({
     await adminWrite(`/api/admin/inquiries/${encodeURIComponent(enquiry.id)}`, "PATCH", f)
     onSaved()
   }
+  // Only full admins delete: an Enquiries-only login marks a lead not converted instead.
+  const canDelete = useAdminAccess() === "full"
+  const [deleting, setDeleting] = useState(false)
+  const remove = async () => {
+    if (!enquiry) return
+    const from = enquiry.artist_id ? " The artist won't see it any more either." : ""
+    if (!window.confirm(`Delete ${enquiry.name}'s enquiry, with its notes and history? This can't be undone.${from}`)) return
+    setDeleting(true)
+    try {
+      await adminWrite(`/api/admin/inquiries/${encodeURIComponent(enquiry.id)}`, "DELETE")
+      onClose()
+      onDeleted(enquiry.name)
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Couldn't delete the enquiry.")
+    } finally {
+      setDeleting(false)
+    }
+  }
   const canConvert = canCreateEvent && !!enquiry && !enquiry.event_id && f.status === "confirmed"
 
   return (
     <FormDialog
+      keepOpen
       open={!!enquiry}
       onClose={onClose}
       title={enquiry ? enquiry.name : "Enquiry"}
@@ -301,6 +323,11 @@ export function EnquiryDialog({
         <p className="text-[14px] text-[#F4EFE6]/78">Converted: use “Save and create event” to add the gig, filled in from this enquiry.</p>
       )}
       {enquiry && <History key={enquiry.id} id={enquiry.id} />}
+      {canDelete && (
+        <Button variant="secondary" size="sm" type="button" disabled={deleting} onClick={() => void remove()}>
+          <Trash2 className="h-3.5 w-3.5" /> {deleting ? "Deleting…" : "Delete enquiry"}
+        </Button>
+      )}
     </FormDialog>
   )
 }
@@ -337,6 +364,7 @@ export function AddEnquiryDialog({
   )
   return (
     <FormDialog
+      keepOpen
       open={open}
       onClose={onClose}
       title="Add an enquiry"

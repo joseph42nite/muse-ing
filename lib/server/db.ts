@@ -399,6 +399,13 @@ CREATE TABLE IF NOT EXISTS enquiry_log (
 );
 CREATE INDEX IF NOT EXISTS enquiry_log_enquiry_idx ON enquiry_log (enquiry_id, created_at);
 
+-- Meta leads an admin deleted, so Hyphening sending one again doesn't bring it back.
+CREATE TABLE IF NOT EXISTS deleted_meta_leads (
+  meta_lead_id TEXT PRIMARY KEY,
+  enquiry_id TEXT NOT NULL,
+  deleted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 CREATE TABLE IF NOT EXISTS inquiries (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -721,7 +728,7 @@ const ADDED_COLUMNS = [
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 50
+const SCHEMA_VERSION = 51
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

@@ -66,6 +66,7 @@ export function FormDialog({
   extra,
   top,
   secondary,
+  keepOpen = false,
 }: {
   open: boolean
   onClose: () => void
@@ -82,6 +83,8 @@ export function FormDialog({
   top?: React.ReactNode
   /** In place of Cancel, such as a step form's Back. */
   secondary?: React.ReactNode
+  /** A click outside doesn't close it, so a stray tap can't lose what was typed. Cancel, the X and Esc still do. */
+  keepOpen?: boolean
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -109,7 +112,10 @@ export function FormDialog({
         }
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-6 sm:max-w-lg sm:p-8">
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto p-6 sm:max-w-lg sm:p-8"
+        onInteractOutside={keepOpen ? (e) => e.preventDefault() : undefined}
+      >
         <DialogHeader>
           <div className="dots">
             <i />

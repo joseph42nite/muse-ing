@@ -70,3 +70,18 @@ export function addTeamEnquiry(b: Record<string, unknown>, by: string): WriteRes
   })
   return { ok: true, id }
 }
+
+/**
+ * Deletes an enquiry and its history for good. An event made from it stays. A Meta lead's ID is kept, without
+ * the client's details, so the same lead sent again isn't filed again (meta-leads.ts).
+ */
+export function deleteEnquiry(id: string): WriteResult {
+  const row = get<{ meta_lead_id: string | null }>("SELECT meta_lead_id FROM booking_enquiries WHERE id = ?", id)
+  if (!row) return { ok: false, status: 404, error: "Enquiry not found." }
+  transaction(() => {
+    if (row.meta_lead_id) run("INSERT OR IGNORE INTO deleted_meta_leads (meta_lead_id, enquiry_id) VALUES (?, ?)", row.meta_lead_id, id)
+    run("DELETE FROM enquiry_log WHERE enquiry_id = ?", id)
+    run("DELETE FROM booking_enquiries WHERE id = ?", id)
+  })
+  return { ok: true, id }
+}
