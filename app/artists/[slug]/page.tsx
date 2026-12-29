@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
-import { ArrowUpRight, Instagram, MapPin, Mic2, Music } from "lucide-react"
+import { ArrowUpRight, FileText, Instagram, MapPin, Mic2, Music } from "lucide-react"
 import Footer from "@/components/monkey/footer"
 import SiteHeader from "@/components/site-header"
 import BookingForm from "@/app/booking/booking-form"
@@ -144,6 +144,15 @@ export default async function ArtistPage({ params }: Props) {
                   </div>
                 ))}
               </dl>
+            )}
+            {a.documents.length > 0 && (
+              <div className="mt-8 flex flex-wrap gap-3 first:mt-0 lg:first:mt-8">
+                {a.documents.map((d) => (
+                  <a key={d.label} href={d.url} target="_blank" rel="noreferrer" className="pill-dark micro">
+                    <FileText className="h-3.5 w-3.5" /> {d.label} <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                ))}
+              </div>
             )}
             <p className="mt-8 max-w-md first:mt-0 lg:first:mt-8 text-[16px] text-[#F4EFE6]/82">
               Available for private parties, weddings, corporate evenings and venue residencies. Send the form and

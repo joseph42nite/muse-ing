@@ -604,3 +604,37 @@ describe("an artist's own Meta Pixel", () => {
     expect(artistBySlug(slug())?.meta_pixel_id).toBeNull()
   })
 })
+
+describe("an artist's portfolio and tech rider links", () => {
+  const { artistBySlug } = require("../lib/server/artists") as typeof import("../lib/server/artists")
+  const dashboard = require("../app/api/artist/dashboard/route")
+  const rider = "https://drive.google.com/file/d/abc123/view?usp=sharing"
+  const folder = "https://drive.google.com/drive/folders/xyz789"
+
+  it("are saved by the artist, shown on their page, and can be cleared", async () => {
+    token = sessionFor("artist-drive", "artist")
+    const save = (body: object) =>
+      dashboard.POST(json("/d", "POST", { action: "update_profile", name: "Drive Artist", ...body })) as Promise<Response>
+    artistBySlug("anyone")
+    const { slug } = get<{ slug: string }>("SELECT slug FROM users WHERE id = 'artist-drive'")!
+    const documents = () => artistBySlug(slug)!.documents
+    expect(documents()).toEqual([])
+
+    // Typed without https:// is fine; anything that isn't Google Drive is refused and changes nothing.
+    expect((await save({ portfolio_link: folder.replace("https://", ""), tech_rider_link: rider })).status).toBe(200)
+    const both = [{ label: "Portfolio", url: folder }, { label: "Tech rider", url: rider }]
+    expect(documents()).toEqual(both)
+    for (const wrong of ["https://example.com/rider.pdf", "javascript:alert(1)", "https://drive.google.com.evil.example/x", "my rider"])
+      expect((await save({ tech_rider_link: wrong })).status).toBe(400)
+    expect((await save({})).status).toBe(200) // not sent: left alone
+    expect(documents()).toEqual(both)
+    expect((await save({ portfolio_link: "" })).status).toBe(200)
+    expect(documents()).toEqual([both[1]])
+  })
+
+  it("can be set by an admin too", () => {
+    expect(admin.updateAccount("artist-drive", { portfolio_link: "https://example.com/x" })).toMatchObject({ ok: false })
+    expect(admin.updateAccount("artist-drive", { portfolio_link: folder }).ok).toBe(true)
+    expect(admin.listArtists().find((a: any) => a.id === "artist-drive")).toMatchObject({ portfolio_link: folder, tech_rider_link: rider })
+  })
+})

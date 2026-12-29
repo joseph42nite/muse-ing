@@ -1,3 +1,4 @@
+import { DRIVE_FIELDS, driveLink, driveLinkError } from "@/lib/drive-link"
 import crypto from "node:crypto"
 import { NextResponse } from "next/server"
 import { addArtistEnquiry, addUrl, artistEnquiries, photoList, ensureArtistSlugs, instagramPath, instagramUser, splitInstagramInput, urlList, youtubeId } from "@/lib/server/artists"
@@ -39,6 +40,7 @@ export async function GET(req: Request) {
   const artist = sessionUser
     ? get<any>(
           `SELECT id, name, email, phone, role, instagram_handle, avatar_url, bio, slug, portfolio_videos, portfolio_photos,
+                  portfolio_link, tech_rider_link,
                   category, city, instruments, booking_fees, google_sub IS NOT NULL AS google_linked,
                   role = 'artist' AND tour_seen_at IS NULL AS tour_due
              FROM users WHERE id = ?`,
@@ -386,6 +388,8 @@ export async function POST(req: Request) {
     if (!name) {
       return NextResponse.json({ error: "Artist name cannot be empty." }, { status: 400 })
     }
+    const driveError = driveLinkError(body)
+    if (driveError) return NextResponse.json({ error: driveError }, { status: 400 })
 
     const sets = ["name = ?", "avatar_url = ?", "bio = ?"]
     const params: unknown[] = [name, avatarUrl || null, bio || null]
@@ -395,6 +399,9 @@ export async function POST(req: Request) {
     // Shown on their booking page; left alone when not sent.
     for (const [k, max] of [["category", 160], ["city", 60], ["instruments", 200], ["booking_fees", 1500]] as const) {
       if (body[k] !== undefined) sets.push(`${k} = ?`), params.push(String(body[k] ?? "").trim().slice(0, max) || null)
+    }
+    for (const { key } of DRIVE_FIELDS) {
+      if (body[key] !== undefined) sets.push(`${key} = ?`), params.push(driveLink(body[key]) ?? null)
     }
     const old = get<{ a: string | null; p: string | null }>("SELECT avatar_url AS a, portfolio_photos AS p FROM users WHERE id = ?", sessionUser.id)
     run(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, ...params, sessionUser.id)

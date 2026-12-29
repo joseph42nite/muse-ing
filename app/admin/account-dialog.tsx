@@ -62,6 +62,14 @@ const SECTIONS: Record<AccountKind, { title: string; fields: Extra[] }[]> = {
           hint: "One link per line. YouTube videos and Instagram reels/posts play on the page; others show as links.",
         },
         { key: "portfolio_photos", label: "Photos", type: "textarea", wide: true, placeholder: "https://…/photo.jpg", hint: "One image URL per line." },
+        { key: "portfolio_link", label: "Portfolio (Google Drive link)", wide: true, placeholder: "https://drive.google.com/…" },
+        {
+          key: "tech_rider_link",
+          label: "Tech rider (Google Drive link)",
+          wide: true,
+          placeholder: "https://drive.google.com/…",
+          hint: "Both links show on the page. In Drive, sharing must be “Anyone with the link”.",
+        },
         {
           key: "meta_pixel_id",
           label: "Artist's Meta Pixel ID",

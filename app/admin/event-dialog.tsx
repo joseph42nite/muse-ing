@@ -1,12 +1,13 @@
 "use client"
 
+import type { ChangeConfirm, ChangeResult } from "@/lib/server/gig-changes"
 import type { DeletionPreview, DeletionResult } from "@/lib/server/refunds"
 import type React from "react"
 import { useEffect, useRef, useState } from "react"
 import { ImagePlus, Plus, Trash2, X } from "lucide-react"
 import { send as sendPhoto } from "@/app/artist/photo-upload"
 import { Button } from "@/components/button"
-import { adminWrite, ErrorNote, Field, FormDialog, toLocalInput } from "./admin-form"
+import { adminWrite, AdminWriteError, ErrorNote, Field, FormDialog, toLocalInput } from "./admin-form"
 import { FEE_STATUS_OPTIONS } from "./fee-status"
 import { inr, useAdminData } from "./use-admin-data"
 import { EventCoupons } from "./event-coupons"
@@ -119,6 +120,10 @@ export function EventDialog({
   const [deletion, setDeletion] = useState<DeletionPreview | null>(null)
   const [deletionError, setDeletionError] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<DeletionResult | null>(null)
+  // An edit that people with tickets need to know about: asked first, then how it went.
+  const [change, setChange] = useState<ChangeConfirm | null>(null)
+  const [tell, setTell] = useState(true)
+  const [told, setTold] = useState<ChangeResult | null>(null)
   // Callers pass a fresh object each render; only reset the form when its contents change.
   const defaultsKey = JSON.stringify(defaults ?? {})
 
@@ -126,6 +131,8 @@ export function EventDialog({
     if (!open) return
     setConfirmDelete(!!event && startDelete)
     setDeleted(null)
+    setChange(null)
+    setTold(null)
     // Opening a gig that already has a fee is usually to record money, so it opens on Payment.
     setStep(event && event.artist_fee != null ? STEPS.length - 1 : 0)
     setTypes(event ? typeRows(event.ticket_types) : [])
@@ -157,7 +164,7 @@ export function EventDialog({
   const canJump = !!event || (!!f.title.trim() && !!f.date)
 
   const save = async (): Promise<void | false> => {
-    if (deleted) return
+    if (deleted || told) return
     if (confirmDelete && event) {
       if (!deletion) return false
       const r = await adminWrite<DeletionResult>(`/api/admin/events/${encodeURIComponent(event.id)}${deletion.paid ? "?refund=1" : ""}`, "DELETE")
@@ -175,15 +182,43 @@ export function EventDialog({
     if (!f.date) throw new Error("Pick a date and time.")
     const body = { ...f, date: new Date(f.date).toISOString(), ticket_types: types }
     if (event) {
-      await adminWrite(`/api/admin/events/${encodeURIComponent(event.id)}`, "PATCH", body)
-      onSaved()
+      try {
+        const r = await adminWrite<{ told?: ChangeResult }>(
+          `/api/admin/events/${encodeURIComponent(event.id)}`, "PATCH", change ? { ...body, tell_guests: tell } : body,
+        )
+        onSaved()
+        // Stay open when there's something left for a person to do.
+        if (r?.told && (r.told.call.length || !r.told.mail_ready)) {
+          setTold(r.told)
+          return false
+        }
+      } catch (e) {
+        const confirm = e instanceof AdminWriteError ? (e.data?.confirm as ChangeConfirm | undefined) : undefined
+        if (!confirm) throw e
+        setTell(true)
+        setChange(confirm)
+        return false
+      }
     } else {
       const r = await adminWrite<{ id?: string }>("/api/admin/events", "POST", body)
       onSaved(r?.id)
     }
   }
 
-  const steps = !confirmDelete && (
+  // Picking another venue moves the public location with it, when that was just the old venue's name (and city).
+  const pickVenue = (e: { target: { value: string } }) => {
+    const id = e.target.value
+    const nameOf = (v: string) => pickers?.venues.find((x) => x.id === v)?.name
+    setF((s) => {
+      const [from, to] = [nameOf(s.venue_id), nameOf(id)]
+      const rest = from && s.location_name.startsWith(from) ? s.location_name.slice(from.length) : null
+      const follows = !!to && rest !== null && /^\s*(•.*)?$/.test(rest)
+      return { ...s, venue_id: id, location_name: follows ? `${to}${rest}` : s.location_name }
+    })
+  }
+
+  const asking = !!change && !told
+  const steps = !confirmDelete && !change && (
     <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Steps">
       {STEPS.map((s, i) => (
         <li key={s.key}>
@@ -205,7 +240,11 @@ export function EventDialog({
   )
 
   const back =
-    !confirmDelete && step > 0 ? (
+    asking ? (
+      <Button variant="secondary" size="sm" type="button" onClick={() => setChange(null)}>
+        Back
+      </Button>
+    ) : !confirmDelete && step > 0 ? (
       <Button variant="secondary" size="sm" type="button" onClick={() => setStep(step - 1)}>
         Back
       </Button>
@@ -214,6 +253,7 @@ export function EventDialog({
   const del =
     event &&
     !deleted &&
+    !change &&
     !startDelete &&
     (confirmDelete ? (
       <button type="button" onClick={() => setConfirmDelete(false)} className="micro text-[#F4EFE6]/85 hover:text-white">
@@ -227,7 +267,7 @@ export function EventDialog({
 
   // An edit can also step through with Next, beside Save.
   const next =
-    event && !last && !confirmDelete ? (
+    event && !last && !confirmDelete && !change ? (
       <Button variant="secondary" size="sm" type="button" onClick={() => setStep(step + 1)}>
         Next
       </Button>
@@ -237,17 +277,19 @@ export function EventDialog({
     <FormDialog
       open={open}
       onClose={onClose}
-      title={deleted ? "Gig deleted" : confirmDelete ? "Delete this gig?" : event ? "Edit event" : "Add event"}
+      title={told ? "Gig saved" : asking ? "Tell your guests?" : deleted ? "Gig deleted" : confirmDelete ? "Delete this gig?" : event ? "Edit event" : "Add event"}
       description={
-        confirmDelete
+        change
+          ? event?.title
+          : confirmDelete
           ? deleted
             ? event?.title
             : `${event?.title}. This can't be undone.`
           : STEPS[step].intro
       }
       top={steps}
-      secondary={deleted ? <></> : back}
-      submitLabel={deleted ? "Done" : confirmDelete ? (deletion?.online ? `Delete and refund ${rupees(deletion.online_amount)}` : "Delete gig") : event ? "Save changes" : last ? "Add event" : "Next"}
+      secondary={deleted || told ? <></> : back}
+      submitLabel={deleted || told ? "Done" : change ? (tell && change.guests > change.no_email ? `Save and email ${people(change.guests - change.no_email)}` : "Save without emailing") : confirmDelete ? (deletion?.online ? `Delete and refund ${rupees(deletion.online_amount)}` : "Delete gig") : event ? "Save changes" : last ? "Add event" : "Next"}
       submitDisabled={confirmDelete && !deleted && (!deletion || !!deletion.blocked)}
       savingLabel={confirmDelete ? "Deleting…" : undefined}
       onSubmit={save}
@@ -258,7 +300,9 @@ export function EventDialog({
         </div>
       }
     >
-      {confirmDelete ? (
+      {change ? (
+        <ChangeStep change={change} tell={tell} onTell={setTell} result={told} />
+      ) : confirmDelete ? (
         <DeleteStep deletion={deletion} error={deletionError} result={deleted} />
       ) : STEPS[step].key === "gig" ? (
         <>
@@ -279,7 +323,7 @@ export function EventDialog({
             </select>
           </Field>
           <Field label="Venue account">
-            <select className="admin-field" value={f.venue_id} onChange={set("venue_id")}>
+            <select className="admin-field" value={f.venue_id} onChange={pickVenue}>
               <option value="">None</option>
               {pickers?.venues.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -624,8 +668,65 @@ export function PaymentFields({
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
 const guests = (n: number) => `${n} booking${n === 1 ? "" : "s"}`
+const people = (n: number) => `${n} guest${n === 1 ? "" : "s"}`
 
 /** What deleting the gig does, then how the refunds went. */
+function ChangeStep({ change, tell, onTell, result }: { change: ChangeConfirm; tell: boolean; onTell: (v: boolean) => void; result: ChangeResult | null }) {
+  const withEmail = change.guests - change.no_email
+  if (result)
+    return (
+      <div className="space-y-3 text-[16px]" role="status">
+        {result.emailed > 0 && (
+          <p>
+            {result.mail_ready
+              ? `${people(result.emailed)}: email on its way. Any that fail are listed on the Overview.`
+              : `Email isn't set up on this server, so ${people(result.emailed)} will be emailed only once it is.`}
+          </p>
+        )}
+        {result.call.length > 0 && (
+          <>
+            <p>{people(result.call.length)} had no email address. Call them:</p>
+            <ul className="space-y-1">
+              {result.call.map((c, i) => (
+                <li key={i}>
+                  {c.name}, <a href={`tel:${c.phone}`} className="underline underline-offset-4">{c.phone}</a>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    )
+  return (
+    <div className="space-y-5 text-[16px]">
+      <p>{people(change.guests)} already {change.guests === 1 ? "has" : "have"} tickets. Nothing is saved yet.</p>
+      <dl className="space-y-3">
+        {change.changes.map((c) => (
+          <div key={c.label}>
+            <dt className="micro text-[#F4EFE6]/78">{c.label}</dt>
+            <dd className="mt-1">
+              <span className="block text-[#F4EFE6]/70 line-through">{c.from}</span>
+              <span className="block font-semibold">{c.to}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {withEmail > 0 && (
+        <label className="flex cursor-pointer items-start gap-3 text-[15px]">
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-[#F4EFE6]" checked={tell} onChange={(e) => onTell(e.target.checked)} />
+          <span>
+            Email them the change
+            <span className="block text-[14px] text-[#F4EFE6]/78">
+              It says their ticket still works. For a new day, place or artist it also offers the full refund in the Refund Policy.
+            </span>
+          </span>
+        </label>
+      )}
+      {change.no_email > 0 && <p>{people(change.no_email)} with no email address will need a call{withEmail > 0 && tell ? "; you'll see who after saving" : ". Their numbers are in the gig's guest list"}.</p>}
+    </div>
+  )
+}
+
 function DeleteStep({ deletion, error, result }: { deletion: DeletionPreview | null; error: string | null; result: DeletionResult | null }) {
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (result)
