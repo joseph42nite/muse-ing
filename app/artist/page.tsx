@@ -1166,6 +1166,8 @@ export default function ArtistDashboardPage() {
       instruments: artist?.instruments || "",
       portfolio_videos: artist?.portfolio_videos || "",
       portfolio_photos: artist?.portfolio_photos || "",
+      portfolio_link: artist?.portfolio_link || "",
+      tech_rider_link: artist?.tech_rider_link || "",
       booking_fees: artist?.booking_fees || "",
     })
     setProfileOpen(true)
@@ -2457,6 +2459,15 @@ export default function ArtistDashboardPage() {
           onAdd={(url) => setProfile((p) => ({ ...p, portfolio_photos: [p.portfolio_photos, url].filter(Boolean).join("\n") }))}
           onChange={(list) => setProfile((p) => ({ ...p, portfolio_photos: list }))}
         />
+        <Field label="Portfolio (Google Drive link)">
+          <input className="admin-field" inputMode="url" value={profile.portfolio_link ?? ""} onChange={setP("portfolio_link")} placeholder="https://drive.google.com/…" />
+        </Field>
+        <Field
+          label="Tech rider (Google Drive link)"
+          hint="Sound, stage and equipment you need. Both links show on your booking page, so in Drive set sharing to “Anyone with the link”."
+        >
+          <input className="admin-field" inputMode="url" value={profile.tech_rider_link ?? ""} onChange={setP("tech_rider_link")} placeholder="https://drive.google.com/…" />
+        </Field>
         <Field label="Your fees (one per line; bookers pick one)">
           <textarea
             className="admin-field min-h-[90px] resize-y"

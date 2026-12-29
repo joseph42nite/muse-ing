@@ -1,3 +1,4 @@
+import { DRIVE_FIELDS, driveLink, driveLinkError } from "@/lib/drive-link"
 import { cleanPixelId } from "@/lib/meta-pixel-id"
 import crypto from "node:crypto"
 import { hashPassword } from "./password"
@@ -611,6 +612,9 @@ export const PROFILE_FIELDS: Record<AccountRole, Record<string, FieldKind>> = {
     avatar_url: ["text", 500],
     portfolio_videos: ["text", 3000],
     portfolio_photos: ["text", 3000],
+    // Google Drive links on the same page (lib/drive-link.ts)
+    portfolio_link: ["text", 500],
+    tech_rider_link: ["text", 500],
     rating: ["int"],
     reliability_score: ["num"],
     average_fee: ["num"],
@@ -681,7 +685,7 @@ function profileFields(role: AccountRole, b: AccountInput) {
   return Object.entries(PROFILE_FIELDS[role])
     .filter(([k]) => b[k] !== undefined)
     .map(([k, kind]) => {
-      const v = profileValue(kind, b[k])
+      const v = profileValue(kind, DRIVE_FIELDS.some((f) => f.key === k) ? driveLink(b[k]) : b[k])
       return [k, isSealedColumn(k) && typeof v === "string" ? seal(v) : v] as const
     })
 }
@@ -704,6 +708,8 @@ export function createAccount(role: AccountRole, b: AccountInput): WriteResult<{
   if (password.length < 8) return bad("Password must be at least 8 characters.")
   if (get("SELECT 1 FROM users WHERE email = ?", email)) return bad("An account with this email already exists.", 409)
   if (pixelInvalid(b)) return bad("The Meta Pixel ID should be 14 to 17 digits, as shown in Meta Events Manager.")
+  const driveError = role === "artist" ? driveLinkError(b) : null
+  if (driveError) return bad(driveError)
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
 
   let code: string | null = null
@@ -747,6 +753,8 @@ export function updateAccount(id: string, b: AccountInput): WriteResult {
   const user = get<{ role: string; phone: string | null; pin_hash: string | null }>("SELECT role, phone, pin_hash FROM users WHERE id = ?", id)
   if (!user || !isAccountRole(user.role)) return bad("Account not found.", 404)
   if (pixelInvalid(b)) return bad("The Meta Pixel ID should be 14 to 17 digits, as shown in Meta Events Manager.")
+  const driveError = user.role === "artist" ? driveLinkError(b) : null
+  if (driveError) return bad(driveError)
   if (vaultMissing(b)) return bad("Set PAYOUT_ENCRYPTION_KEY on the server before saving bank or UPI details.", 503)
   // A venue left without an email keeps the one it has (a stand-in when it was added with only a phone).
   if (user.role === "venue" && b.email !== undefined && !String(b.email ?? "").trim()) b = { ...b, email: undefined }

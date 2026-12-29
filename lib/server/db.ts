@@ -698,10 +698,13 @@ const ADDED_COLUMNS = [
   "ALTER TABLE audience_bookings ADD COLUMN confirmation_next_try_at TEXT",
   "ALTER TABLE audience_bookings ADD COLUMN payment_checked_at TEXT",
   "ALTER TABLE audience_bookings ADD COLUMN payment_check_error TEXT",
+  // The artist's Google Drive links to their portfolio and tech rider, on their public page (lib/drive-link.ts).
+  "ALTER TABLE users ADD COLUMN portfolio_link TEXT",
+  "ALTER TABLE users ADD COLUMN tech_rider_link TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 48
+const SCHEMA_VERSION = 49
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [
