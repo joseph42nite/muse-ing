@@ -67,7 +67,7 @@ function eventDefaults(e: BookingEnquiry, artistName: string | undefined) {
 }
 
 const contactColumns: Column<InquiryRow>[] = [
-  { header: "Received", cell: (i) => <span className="text-[15px] text-muted-foreground">{dateTime(i.created_at)}</span> },
+  { header: "Received", cell: (i) => <span className="text-[14px] text-[#F4EFE6]/70">{dateTime(i.created_at)}</span> },
   {
     header: "From",
     cell: (i) => (
@@ -80,8 +80,8 @@ const contactColumns: Column<InquiryRow>[] = [
       </div>
     ),
   },
-  { header: "Type", cell: (i) => <Badge className="bg-gray-500/20 text-gray-700">{i.inquiry_type}</Badge> },
-  { header: "Event", cell: (i) => i.event_title ?? i.event_id ?? "—" },
+  { header: "Type", cardClassName: "", cell: (i) => <Badge className="border-white/25 bg-transparent text-[13px] text-[#F4EFE6]/85">{i.inquiry_type}</Badge> },
+  { header: "Event", cardClassName: "", cardLabel: true, cell: (i) => i.event_title ?? i.event_id ?? "—" },
   {
     header: "Message",
     cell: (i) => <p className="max-w-md whitespace-pre-wrap text-[15px]">{i.message || "—"}</p>,
@@ -137,22 +137,23 @@ export default function InquiriesPage() {
   const artist = artistById.get(pick)
 
   const columns: Column<BookingEnquiry>[] = [
-    { header: "Received", cell: (e) => <span className="whitespace-nowrap text-[#F4EFE6]/70">{dateTime(e.created_at)}</span> },
+    { header: "Received", cardClassName: pick === ALL ? "" : undefined, cell: (e) => <div className="text-[13px] text-[#F4EFE6]/70 @4xl:w-[76px]">{dateTime(e.created_at)}</div> },
     ...(pick === ALL
       ? [
           {
             header: "For",
+            cardClassName: "@max-4xl:text-right",
             cell: (e: BookingEnquiry) => {
               const a = e.artist_id ? artistById.get(e.artist_id) : null
               const fromAd = e.added_by === "meta" && (
-                <div className="max-w-[220px] text-[14px] text-[#F4EFE6]/78">Meta ad{e.ad_campaign ? `: ${e.ad_campaign}` : ""}</div>
+                <div className="text-[14px] text-[#F4EFE6]/78">Meta ad{e.ad_campaign ? `: ${e.ad_campaign}` : ""}</div>
               )
               const byHand = e.added_by === "team" && (
                 <div className="text-[14px] text-[#F4EFE6]/78">Added by hand{e.source ? `: ${e.source}` : ""}</div>
               )
               return a ? (
-                <div>
-                  <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setPick(a.id)}>
+                <div className="text-[14px] @4xl:w-[120px]">
+                  <button type="button" className="font-medium underline-offset-4 @max-4xl:text-right @4xl:text-left hover:underline" onClick={() => setPick(a.id)}>
                     {a.name}
                   </button>
                   {e.added_by === "artist" && <div className="text-[14px] text-[#F4EFE6]/78">Added by the artist</div>}
@@ -160,7 +161,7 @@ export default function InquiriesPage() {
                   {byHand}
                 </div>
               ) : (
-                <div>
+                <div className="text-[14px] @4xl:w-[120px]">
                   <Muted>{fromAd ? "No artist yet" : "General enquiry"}</Muted>
                   {fromAd}
                   {byHand}
@@ -172,16 +173,19 @@ export default function InquiriesPage() {
       : []),
     {
       header: "Client",
+      className: "min-w-[165px]",
+      cardClassName: "@max-lg:col-span-2",
       cell: (e) => (
         <div className="space-y-1">
-          <div className="font-medium">{e.name}</div>
+          <div className="font-medium @max-4xl:text-[18px]">{e.name}</div>
           <ContactLinks e={e} />
         </div>
       ),
     },
     {
       header: "Next step",
-      className: "min-w-[250px]",
+      className: "min-w-[190px]",
+      cardClassName: "@max-4xl:order-last @max-lg:col-span-2",
       cell: (e) => {
         const step = nextStep(e, canCreateEvent)
         const open = e.status === "pending" || inProgress(e)
@@ -191,7 +195,8 @@ export default function InquiriesPage() {
           // The row opens the enquiry; these buttons act on it without opening it.
           <div className="space-y-2 whitespace-normal" onClick={(ev) => ev.stopPropagation()}>
             <div className="font-medium">{step}</div>
-            <div className="flex flex-wrap gap-2">
+            {/* On a phone: the next thing to do across the card, the two outcomes side by side under it. */}
+            <div className="flex flex-wrap gap-2 @max-lg:grid @max-lg:grid-cols-2 @max-lg:*:px-1! @max-lg:*:text-[11px]! @max-lg:[&>*:first-child:nth-last-child(odd)]:col-span-2">
               {e.status === "pending" && (
                 <Button size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "contacted")}>
                   Mark called
@@ -224,6 +229,7 @@ export default function InquiriesPage() {
     },
     {
       header: "Follow-up",
+      cardClassName: "@max-4xl:order-1 @max-lg:col-span-2",
       cell: (e) => (
         <div className="space-y-1">
           <StatusPill status={e.status} />
@@ -234,12 +240,14 @@ export default function InquiriesPage() {
             </div>
           )}
           {e.event_id && <div className="text-[14px] text-[#F4EFE6]/85">Event: {e.event_title}</div>}
-          {e.admin_notes && <p className="max-w-[220px] truncate text-[14px] text-[#F4EFE6]/78" title={e.admin_notes}>{e.admin_notes}</p>}
+          {e.admin_notes && <p className="whitespace-pre-wrap text-[14px] text-[#F4EFE6]/78 @4xl:max-w-[220px]">{e.admin_notes}</p>}
         </div>
       ),
     },
     {
-      header: "Event",
+      header: "Event and message",
+      className: "min-w-[180px]",
+      cardClassName: "@max-lg:col-span-2",
       cell: (e) => (
         <div className="space-y-0.5">
           <div>{e.booking_type || "—"}</div>
@@ -248,17 +256,17 @@ export default function InquiriesPage() {
           </div>
           {e.venue && <div className="text-[#F4EFE6]/85">{e.venue}</div>}
           {e.budget && <div className="text-[#F4EFE6]/85">Budget: {e.budget}</div>}
+          {e.message && <p className="max-w-prose whitespace-pre-wrap pt-1 text-[#F4EFE6]/80">{e.message}</p>}
         </div>
       ),
     },
-    { header: "Message", cell: (e) => <p className="max-w-sm whitespace-pre-wrap text-[#F4EFE6]/80">{e.message || <Muted />}</p> },
   ]
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Enquiries"
-        subtitle={`Booking enquiries from each artist's page, ad forms, and ones artists or our team add. Next step says what to do: call the client, quote, then mark it converted or not${canCreateEvent ? "; a converted one becomes an event" : ""}. Click a row for the artist, quote, follow-up date notes and history. Contact-form messages are below.`}
+        subtitle={<span className="max-sm:hidden">{`Booking enquiries from each artist's page, ad forms, and ones artists or our team add. Next step says what to do: call the client, quote, then mark it converted or not${canCreateEvent ? "; a converted one becomes an event" : ""}. Click a row for the artist, quote, follow-up date notes and history. Contact-form messages are below.`}</span>}
         actions={
           <Button size="sm" type="button" onClick={() => setAdding(true)}>
             <Plus className="h-3.5 w-3.5" /> Add enquiry
@@ -267,7 +275,7 @@ export default function InquiriesPage() {
       />
       {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[15px]">{notice}</p>}
 
-      <div role="group" aria-label="Enquiries by stage" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div role="group" aria-label="Enquiries by stage" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {(
           [
             ["pending", "New, to call", (e) => e.status === "pending"],
@@ -281,16 +289,16 @@ export default function InquiriesPage() {
             type="button"
             aria-pressed={statusPick === value}
             onClick={() => setStatusPick(statusPick === value ? ANY_STATUS : value)}
-            className={`admin-panel p-4 text-left transition hover:border-[#F4EFE6]/50 ${statusPick === value ? "border-[#F4EFE6]!" : ""}`}
+            className={`admin-panel p-4 text-left max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-2 max-sm:p-3 transition hover:border-[#F4EFE6]/50 ${statusPick === value ? "border-[#F4EFE6]!" : ""}`}
           >
             <span className="micro block text-[#F4EFE6]/85">{label}</span>
-            <span className="title-x mt-3 block text-[24px]">{data?.enquiries.filter(is).length ?? "–"}</span>
+            <span className="title-x block text-[20px] sm:mt-3 sm:text-[24px]">{data?.enquiries.filter(is).length ?? "–"}</span>
           </button>
         ))}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3" role="search">
-        <label className="grid min-w-[240px] flex-1 gap-1.5 sm:max-w-sm">
+      <div className="flex flex-wrap items-end gap-3 max-lg:grid max-lg:grid-cols-2 sm:max-lg:grid-cols-3" role="search">
+        <label className="grid flex-1 gap-1.5 lg:min-w-[240px] max-sm:col-span-2 sm:max-w-sm">
           <span className="text-[14px] text-[#F4EFE6]/85">Search</span>
           <input
             type="search"
@@ -303,7 +311,7 @@ export default function InquiriesPage() {
         </label>
         <label className="grid gap-1.5">
           <span className="text-[14px] text-[#F4EFE6]/85">Artist</span>
-          <select className="admin-field min-w-[200px]" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Show enquiries for">
+          <select className="admin-field sm:min-w-[200px]" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Show enquiries for">
             <option value={ALL}>All artists ({data?.enquiries.length ?? 0})</option>
             {general > 0 && <option value={GENERAL}>General enquiries ({general})</option>}
             {(data?.artists ?? []).map((a) => (
@@ -315,7 +323,7 @@ export default function InquiriesPage() {
         </label>
         <label className="grid gap-1.5">
           <span className="text-[14px] text-[#F4EFE6]/85">Status</span>
-          <select className="admin-field min-w-[170px]" value={statusPick} onChange={(e) => setStatusPick(e.target.value)} aria-label="Show enquiries that are">
+          <select className="admin-field sm:min-w-[170px]" value={statusPick} onChange={(e) => setStatusPick(e.target.value)} aria-label="Show enquiries that are">
             {[{ value: ANY_STATUS, label: "Any status" }, ...STATUSES].map((st) => (
               <option key={st.value} value={st.value}>
                 {st.label} ({st.value === ANY_STATUS ? (data?.enquiries.length ?? 0) : (data?.enquiries.filter((e) => e.status === st.value).length ?? 0)})
@@ -394,6 +402,7 @@ export default function InquiriesPage() {
               : "No enquiries match these filters."
         }
         onRowClick={(e) => setEditing(e)}
+        stack
       />
 
       <EnquiryDialog
@@ -447,6 +456,7 @@ export default function InquiriesPage() {
         rows={contactRows}
         loading={loading}
         error={error}
+        stack
         empty={q.trim() && data?.contact.length ? `No messages match “${q.trim()}”.` : "No contact messages yet."}
       />
     </div>

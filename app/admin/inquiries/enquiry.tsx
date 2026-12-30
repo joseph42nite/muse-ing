@@ -121,10 +121,10 @@ export const ContactLinks = ({ e }: { e: BookingEnquiry }) => (
   <>
     {e.phone && (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 underline underline-offset-4">
+        <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 whitespace-nowrap underline underline-offset-4">
           <Phone className="h-3 w-3" /> {e.phone}
         </a>
-        <a href={whatsapp(e.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#F4EFE6]/70 underline underline-offset-4">
+        <a href={whatsapp(e.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 whitespace-nowrap text-[#F4EFE6]/70 underline underline-offset-4">
           <MessageCircle className="h-3 w-3" /> WhatsApp
         </a>
       </div>
