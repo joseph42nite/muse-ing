@@ -11,6 +11,7 @@ export const viewport: Viewport = { themeColor: "#070709" }
 export const metadata: Metadata = {
   title: "Artists | Muse-ing",
   description: "Singers, duos and bands you can book through Muse-ing for private parties, weddings, corporate events and venues.",
+  alternates: { canonical: "/artists" },
 }
 
 export default function ArtistsPage() {

@@ -24,7 +24,7 @@ const join = (...parts: (string | null | undefined)[]) => parts.map((p) => p?.tr
 
 /**
  * Everything new since `since` (an ISO time from the last poll), oldest first, at most 20. An
- * Enquiries-only login sees only enquiries and their count.
+ * Enquiries-only login sees only enquiries and their count. Enquiries the team typed in itself aren't news.
  */
 export function adminActivity(since: string, access: "full" | "enquiries") {
   const now = new Date().toISOString()
@@ -33,7 +33,7 @@ export function adminActivity(since: string, access: "full" | "enquiries") {
   const enquiries = all<{ id: string; at: string; name: string; booking_type: string | null; city: string | null; added_by: string | null; artist: string | null }>(
     `SELECT b.id, b.created_at AS at, b.name, b.booking_type, b.city, b.added_by, u.name AS artist
        FROM booking_enquiries b LEFT JOIN users u ON u.id = b.artist_id
-      WHERE b.created_at > ? ORDER BY b.created_at LIMIT 20`,
+      WHERE b.created_at > ? AND COALESCE(b.added_by, '') <> 'team' ORDER BY b.created_at LIMIT 20`,
     since,
   )
   for (const e of enquiries)

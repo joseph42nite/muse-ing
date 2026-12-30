@@ -16,7 +16,7 @@ interface Login {
 const EMPTY = { name: "", email: "", password: "" }
 
 /**
- * Logins that open only Admin → Enquiries: for someone who follows up booking enquiries without seeing
+ * Logins that open only Admin → Today and Enquiries: for someone who follows up booking enquiries without seeing
  * money, artists' details or settings. They sign in at the admin sign-in like an admin.
  */
 export function EnquiryLogins() {
@@ -33,7 +33,7 @@ export function EnquiryLogins() {
     setFormError(null)
     try {
       await adminWrite("/api/admin/enquiry-logins", "POST", f)
-      setNotice(`${f.name} can now sign in with ${f.email.trim().toLowerCase()} at the admin sign-in and will only see Enquiries.`)
+      setNotice(`${f.name} can now sign in with ${f.email.trim().toLowerCase()} at the admin sign-in and will only see Today and Enquiries.`)
       setF(EMPTY)
       void reload()
     } catch (err) {
@@ -59,7 +59,7 @@ export function EnquiryLogins() {
       <div>
         <h2 className="text-lg text-[#F4EFE6]">Enquiries-only logins</h2>
         <p className="text-[14px] text-[#F4EFE6]/78">
-          For someone who follows up booking enquiries. They sign in at the admin sign-in and see only the Enquiries page: no money,
+          For someone who follows up booking enquiries. They sign in at the admin sign-in and see only Today (who to call) and Enquiries: no money,
           artists, venues or settings, and they can&apos;t create events.
         </p>
       </div>

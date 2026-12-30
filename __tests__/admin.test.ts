@@ -497,6 +497,81 @@ describe("follow-up date", () => {
   })
 })
 
+describe("enquiries added by hand, and their history", () => {
+  const add = (body: object) => routes.inquiries.POST(json("/q", "POST", body)) as Promise<Response>
+  const history = async (id: string) => (await (await enquiryById.GET(json("/q", "GET"), ctx(id))).json()) as { by_name: string; what: string }[]
+
+  it("are filed as new, refuse bad details, and keep who did what", async () => {
+    token = tokens.venue
+    expect((await add({ name: "Kiran", phone: "9000000031" })).status).toBe(403)
+    expect((await enquiryById.GET(json("/q", "GET"), ctx("enq-1"))).status).toBe(403)
+
+    token = adminToken
+    for (const wrong of [
+      { phone: "9000000031" },
+      { name: "Kiran" },
+      { name: "Kiran", phone: "123" },
+      { name: "Kiran", email: "nope" },
+      { name: "Kiran", phone: "9000000031", source: "Carrier pigeon" },
+      { name: "Kiran", phone: "9000000031", artist_id: "nobody" },
+      { name: "Kiran", phone: "9000000031", booking_type: "Heist" },
+      { name: "Kiran", phone: "9000000031", follow_up_on: "2031-02-30" },
+    ])
+      expect((await add(wrong)).status).toBe(400)
+
+    const res = await add({ name: "Kiran", phone: "9000000031", source: "Instagram", artist_id: "artist-maya-02", admin_notes: "Wants Maya" })
+    expect(res.status).toBe(200)
+    const { id } = await res.json()
+    const row = () => admin.listBookingEnquiries().enquiries.find((e) => e.id === id)!
+    // Adding it isn't working on it.
+    expect(row()).toMatchObject({ added_by: "team", source: "Instagram", status: "pending", artist_id: "artist-maya-02", last_worked_at: null })
+
+    const save = (body: object) => enquiryById.PATCH(json("/q", "PATCH", body), ctx(id)) as Promise<Response>
+    expect((await save({ no_answer: true, follow_up_on: "2031-01-15" })).status).toBe(200)
+    expect(row()).toMatchObject({ status: "pending", follow_up_on: "2031-01-15" })
+    expect(row().last_worked_at).toBeTruthy()
+    await save({ status: "quoted", quoted_amount: "45000", admin_notes: "Sent the quote" })
+    await save({ status: "quoted", quoted_amount: "45000", admin_notes: "Sent the quote" }) // nothing changed: not in the history
+
+    const h = await history(id)
+    expect(h).toHaveLength(3)
+    expect(h[0].by_name).toBe("admin-1")
+    expect(h[0].what).toBe("Marked “Quote sent”\nQuoted ₹45,000\nNotes: Sent the quote")
+    expect(h[1].what).toBe("Tried them, no answer\nFollow up on 15 Jan 2031")
+    expect(h[2].what).toBe("Added by hand (Instagram)")
+  })
+})
+
+describe("deleting an enquiry", () => {
+  it("is for full admins, takes its history with it, and a deleted Meta lead stays deleted", async () => {
+    const { saveMetaLead } = require("../lib/server/meta-leads") as typeof import("../lib/server/meta-leads")
+    const lead = { meta_lead_id: "778899001122", name: "Tara", phone: "9000000061" }
+    const saved = saveMetaLead(lead)
+    if (!saved.ok) throw new Error(saved.error)
+    const { id } = saved
+    const del = (which: string) => enquiryById.DELETE(json("/q", "DELETE"), ctx(which)) as Promise<Response>
+    const there = () => admin.listBookingEnquiries().enquiries.some((e) => e.id === id)
+    token = adminToken
+    await enquiryById.PATCH(json("/q", "PATCH", { status: "contacted" }), ctx(id))
+
+    run("INSERT INTO users (id, name, email, role, admin_access, password_hash) VALUES ('leads-del', 'L', 'leads-del@test.local', 'admin', 'enquiries', 'x')")
+    for (const t of [tokens.venue, sessionFor("leads-del", "admin")]) {
+      token = t
+      expect((await del(id)).status).toBe(403)
+    }
+    expect(there()).toBe(true)
+
+    token = adminToken
+    expect((await del("nope")).status).toBe(404)
+    expect((await del(id)).status).toBe(200)
+    expect(there()).toBe(false)
+    expect(get<{ n: number }>("SELECT COUNT(*) AS n FROM enquiry_log WHERE enquiry_id = ?", id)!.n).toBe(0)
+    expect(saveMetaLead(lead)).toEqual({ ok: true, id, duplicate: true })
+    expect(there()).toBe(false)
+    run("DELETE FROM users WHERE id = 'leads-del'")
+  })
+})
+
 describe("Enquiries-only logins", () => {
   it("are added and removed by admins only, sign in as 'enquiries' and reach only the Enquiries routes", async () => {
     const add = (body: unknown) => enquiryLogins.POST(json("/l", "POST", body)) as Promise<Response>
