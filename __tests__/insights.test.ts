@@ -73,11 +73,11 @@ describe("traffic", () => {
 })
 
 describe("public artist page numbers", () => {
-  it("counts gigs played, venues and songs", () => {
+  it("gives songs and the first year, but no gig or venue count", () => {
     const slug = get<{ slug: string }>("SELECT slug FROM users WHERE id = ?", ARJUN)!.slug
     const a = artistBySlug(slug)!
-    expect(a.performances).toBeGreaterThanOrEqual(1)
-    expect(a.venues_played).toBeGreaterThanOrEqual(1)
+    expect(a).not.toHaveProperty("performances")
+    expect(a).not.toHaveProperty("venues_played")
     expect(a.song_count).toBeGreaterThanOrEqual(1)
     expect(a.playing_since).toBeGreaterThan(2000)
   })

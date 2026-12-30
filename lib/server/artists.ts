@@ -109,9 +109,7 @@ export interface ArtistProfile {
   category: string | null
   city: string | null
   instruments: string | null
-  performances: number
-  /** Different places they've played, and the year of their first gig with us (null before any). */
-  venues_played: number
+  /** The year of their first gig with us (null before any). */
   playing_since: number | null
   /** Different songs on their setlists and accepted requests. */
   song_count: number
@@ -139,7 +137,6 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     category: string | null
     city: string | null
     instruments: string | null
-    total_performances: number | null
     portfolio_videos: string | null
     portfolio_photos: string | null
     portfolio_link: string | null
@@ -147,22 +144,18 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     booking_fees: string | null
     meta_pixel_id: string | null
   }>(
-    `SELECT id, slug, name, bio, avatar_url, instagram_handle, category, city, instruments, total_performances,
+    `SELECT id, slug, name, bio, avatar_url, instagram_handle, category, city, instruments,
             portfolio_videos, portfolio_photos, portfolio_link, tech_rider_link, booking_fees, meta_pixel_id
        FROM users WHERE role = 'artist' AND slug = ? AND COALESCE(site_listed, 1) = 1`,
     slug.toLowerCase(),
   )
   if (!a) return null
 
-  const past = get<{ n: number; venues: number; first: string | null }>(
-    `SELECT COUNT(*) AS n,
-            COUNT(DISTINCT COALESCE(e.venue_id, LOWER(TRIM(e.location_name)))) AS venues,
-            MIN(e.date) AS first
-       FROM events e WHERE e.artist_id = ? AND ${NOT_CANCELLED} AND e.date < ?`,
+  const past = get<{ first: string | null }>(
+    `SELECT MIN(e.date) AS first FROM events e WHERE e.artist_id = ? AND ${NOT_CANCELLED} AND e.date < ?`,
     a.id,
     new Date().toISOString(),
   )
-  const played = past?.n ?? 0
   const songCount = get<{ n: number }>(
     `SELECT COUNT(DISTINCT LOWER(TRIM(sr.song_title))) AS n
        FROM song_requests sr JOIN events e ON e.id = sr.event_id
@@ -199,8 +192,6 @@ export function artistBySlug(slug: string): ArtistProfile | null {
     category: a.category,
     city: a.city,
     instruments: a.instruments,
-    performances: Math.max(a.total_performances ?? 0, played),
-    venues_played: past?.venues ?? 0,
     playing_since: past?.first ? new Date(past.first).getFullYear() : null,
     song_count: songCount,
     videos: urlList(a.portfolio_videos).map((url) => ({ url, youtube: youtubeId(url), instagram: instagramPath(url) })),
