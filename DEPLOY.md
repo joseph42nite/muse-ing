@@ -176,6 +176,12 @@ Admin → Overview under **Bookings that need you**, with a Try again button. Th
 Changing a gig's date, time, place or artist in the admin panel asks first whether to email the guests who have paid.
 Dates changed by `scripts/import-hyphening.mjs` don't: tell those guests yourself.
 
+## Thank-you email for enquiries
+
+Someone who sends the booking form (`/booking` or an artist's page) and gives an email gets a thank-you, over the same
+SMTP settings. A failed one is tried again for a day; the reason is in `booking_enquiries.thanks_error`. One address gets
+at most 3 a day. Leads from Meta's ad forms, and ones added by hand, don't get it.
+
 ## Meta tracking for ticket sales
 
 Paid gigs' pages (`/events/<id>`, `/book/<id>`) ask the buyer whether Meta may be told about their visit. After
