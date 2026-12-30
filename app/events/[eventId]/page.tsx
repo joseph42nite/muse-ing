@@ -11,6 +11,8 @@ import Footer from "@/components/monkey/footer"
 import { buttonClass } from "@/components/button"
 import { gigHeadline } from "@/lib/gig-headline"
 import { gigShareMetadata } from "@/lib/server/gig-share"
+import { eventJsonLd } from "@/lib/server/event-jsonld"
+import { jsonLdHtml } from "@/lib/site"
 import { gigMedia } from "@/lib/server/gig-media"
 import GigMedia from "@/components/gig-media"
 import BookBar from "@/components/book-bar"
@@ -130,8 +132,11 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
       </Link>
     )
 
+  const jsonLd = eventJsonLd(ev.id)
+
   return (
     <>
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />}
       <main className="relative min-h-screen overflow-hidden bg-[#070709] text-[#F4EFE6] selection:bg-[#F4EFE6] selection:text-[#070709]">
         {/* Fold: the landing's red studio (its stops, centred lower, behind the name), fading into the page black */}
         <section aria-label="Gig" className="relative">

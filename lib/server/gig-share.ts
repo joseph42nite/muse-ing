@@ -2,6 +2,7 @@
 // "Muse-ing | <gig name>" and the gig's own poster, not Muse-ing's. Without a poster the artist's photo stands in, and
 // without that the site's picture (app/opengraph-image.jpg).
 import type { Metadata } from "next"
+import { SITE_IMAGE } from "@/lib/site"
 import { get } from "./db"
 
 interface GigShare {
@@ -14,8 +15,6 @@ interface GigShare {
   artist_name: string | null
   artist_avatar: string | null
 }
-
-const SITE_IMAGE = { url: "/opengraph-image.jpg", width: 1200, height: 630 }
 
 const when = (iso: string | null) => {
   if (!iso) return ""

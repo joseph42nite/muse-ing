@@ -26,7 +26,8 @@ function canWebGL() {
   }
 }
 
-export default function Experience() {
+/** The landing: the scroll story, then `children` (the written part, from the server), then the footer. */
+export default function Experience({ children }: { children?: React.ReactNode }) {
   const [hasWebGL, setHasWebGL] = useState(false)
   const [ready, setReady] = useState(false)
   const runway = useRef<HTMLDivElement>(null)
@@ -116,6 +117,7 @@ export default function Experience() {
         />
       </div>
     </div>
+    {children}
     <Footer jump={jump} />
     </>
   )

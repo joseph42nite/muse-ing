@@ -1,6 +1,6 @@
 # Deploying Muse-ing
 
-Live site: **https://muse-ing.in** (also `www.muse-ing.in`). Admin panel: **https://admin.muse-ing.in**.
+Live site: **https://www.muse-ing.in** (`muse-ing.in` redirects there, see [One public host](#one-public-host-wwwmuse-ingin)). Admin panel: **https://admin.muse-ing.in**.
 
 ## Push an update
 
@@ -64,6 +64,25 @@ scp root@150.241.246.95:/srv/muse/backups/muse-$(date +%F).db .
 ```
 
 Roll back: there is no release history on the server. Check out (or restore) the previous code locally and run `scripts/deploy.sh` again. The database is not touched by a deploy; schema changes in `lib/server/db.ts` only add tables/columns.
+
+## One public host (www.muse-ing.in)
+
+Search engines are told about one address, `https://www.muse-ing.in` (`lib/site.ts`): canonicals, share images, JSON-LD, `sitemap.xml` and `robots.txt` always use it, whatever `NEXT_PUBLIC_SITE_URL` says. `proxy.ts` answers page views on `muse-ing.in` with a 301 to the same page on www. It leaves alone:
+
+- every POST, and `/api/…` (Cashfree and Meta webhooks can keep pointing at `muse-ing.in`), except Google sign-in, whose start and callback have to be on the same host;
+- `/pay/…`, because Cashfree's checkout only opens on domains approved in its dashboard.
+
+Sessions and the live room's votes are kept per host, so deploy this for the first time outside gig hours: venues and promoters signed in on `muse-ing.in` sign in once more.
+
+`NEXT_PUBLIC_SITE_URL` can stay `https://muse-ing.in`; links in emails and QR codes then take one redirect. To change it to `https://www.muse-ing.in`, first approve `www.muse-ing.in` in Cashfree and add `https://www.muse-ing.in/api/auth/google/callback` to the Google OAuth client, then edit `muse.env` and rebuild.
+
+`http://muse-ing.in` takes two hops (Nginx to https, then the app to www). For one, change the port 80 redirect for `muse-ing.in` in `/etc/nginx/sites-available/muse` to:
+
+```nginx
+return 301 https://www.muse-ing.in$request_uri;
+```
+
+Leave the port 443 server for `muse-ing.in` proxying to the app: a blanket redirect there would break the webhooks and payments above.
 
 ## Admin panel (admin.muse-ing.in)
 
