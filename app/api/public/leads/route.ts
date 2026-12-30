@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { BOOKING_TYPES } from "@/lib/booking"
 import { get, run } from "@/lib/server/db"
+import { sendEnquiryThanks } from "@/lib/server/enquiry-thanks"
 
 // Booking-form enquiries are filed as leads in the Hyphening ops portal. The form posts here and we
 // forward server-side, so the browser never has to talk to the ops host (no CORS) and the portal
@@ -114,6 +115,8 @@ export async function POST(req: Request) {
       console.error("[leads] capture failed", res.status, await res.text().catch(() => ""))
       return failed()
     }
+    // Not awaited: the email goes out in the background; a failure is kept on the enquiry and tried again.
+    void sendEnquiryThanks(id)
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error("[leads] capture error", err)

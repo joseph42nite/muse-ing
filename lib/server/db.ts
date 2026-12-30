@@ -677,6 +677,12 @@ const ADDED_COLUMNS = [
   "ALTER TABLE booking_enquiries ADD COLUMN meta_lead_id TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS booking_enquiries_meta_lead_idx ON booking_enquiries (meta_lead_id)",
   "ALTER TABLE booking_enquiries ADD COLUMN ad_campaign TEXT",
+  // The thank-you email for a booking-form enquiry (lib/server/enquiry-thanks.ts): when it went, or why it
+  // didn't, how often it was tried and when it's tried next.
+  "ALTER TABLE booking_enquiries ADD COLUMN thanks_sent_at TEXT",
+  "ALTER TABLE booking_enquiries ADD COLUMN thanks_error TEXT",
+  "ALTER TABLE booking_enquiries ADD COLUMN thanks_attempts INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE booking_enquiries ADD COLUMN thanks_next_try_at TEXT",
   // 'enquiries' on an admin login limits it to Admin → Enquiries (auth.ts reports its role as "enquiries").
   // NULL: a full admin.
   "ALTER TABLE users ADD COLUMN admin_access TEXT",
