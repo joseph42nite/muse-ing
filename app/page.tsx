@@ -1,10 +1,14 @@
 import { preload } from "react-dom"
 import type { Metadata } from "next"
+import HomeStory from "@/components/home-story"
 import Experience from "@/components/monkey/experience"
 import { BAKED_HEAD_URLS } from "@/components/monkey/head-urls"
+import { jsonLdHtml, SITE_URL } from "@/lib/site"
 
 export const metadata: Metadata = {
-  alternates: { canonical: "https://www.muse-ing.in/" },
+  description:
+    "Muse-ing is an artist booking platform in Bangalore: book singers and bands for weddings, private parties and corporate events, or find live gigs.",
+  alternates: { canonical: `${SITE_URL}/` },
 }
 
 const JSON_LD = {
@@ -12,18 +16,18 @@ const JSON_LD = {
   "@graph": [
     {
       "@type": "Organization",
-      "@id": "https://www.muse-ing.in/#organization",
+      "@id": `${SITE_URL}/#organization`,
       name: "Muse-ing",
-      url: "https://www.muse-ing.in/",
+      url: `${SITE_URL}/`,
       description:
         "Muse-ing is an artist booking platform: book singers, duos and bands for weddings, private parties, corporate events and venues, discover live gigs near you, and request songs from your table.",
     },
     {
       "@type": "WebSite",
-      "@id": "https://www.muse-ing.in/#website",
+      "@id": `${SITE_URL}/#website`,
       name: "Muse-ing",
-      url: "https://www.muse-ing.in/",
-      publisher: { "@id": "https://www.muse-ing.in/#organization" },
+      url: `${SITE_URL}/`,
+      publisher: { "@id": `${SITE_URL}/#organization` },
     },
   ],
 }
@@ -36,9 +40,11 @@ export default function HomePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={jsonLdHtml(JSON_LD)}
       />
-      <Experience />
+      <Experience>
+        <HomeStory />
+      </Experience>
     </>
   )
 }
