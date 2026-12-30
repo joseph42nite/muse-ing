@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft, ArrowRight, ChevronDown, Search, X } from "lucide-react"
 import { GigCard } from "@/components/gig-card"
@@ -26,9 +26,9 @@ interface SearchResponse {
   total: number
   page: number
   pages: number
+  limit: number
   cities: string[]
 }
-
 
 const WHEN_OPTIONS = [
   { value: "upcoming", label: "Upcoming" },
@@ -51,8 +51,6 @@ const PRICE_OPTIONS = [
   { value: "500", label: "Under ₹500" },
   { value: "1000", label: "Under ₹1,000" },
 ]
-
-const PAGE_SIZE = 12
 
 /** A cream pill when on, a quiet label when off, like the tabs on the landing's booking form. */
 const chip = (on: boolean) =>
@@ -90,10 +88,17 @@ function Picker({
   )
 }
 
-export default function EventsExplorer() {
+/**
+ * The filters and the gigs they find. The page searches on the server from the address (so the list is in its
+ * HTML) and passes the result in; a filter changes the address, and the page sends the new list.
+ */
+export default function EventsExplorer({ data }: { data: SearchResponse }) {
   const router = useRouter()
   const pathname = usePathname()
-  const sp = useSearchParams()
+  const [loading, startSearch] = useTransition()
+  // A picked filter shows at once, while its gigs are on their way.
+  const [query, setQuery] = useOptimistic(useSearchParams().toString())
+  const sp = new URLSearchParams(query)
 
   const q = sp.get("q") ?? ""
   const city = sp.get("city") ?? ""
@@ -103,24 +108,28 @@ export default function EventsExplorer() {
   const page = Math.max(parseInt(sp.get("page") ?? "1", 10) || 1, 1)
 
   const [searchText, setSearchText] = useState(q)
-  const [data, setData] = useState<SearchResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const knownCities = useRef<string[]>([])
   const gridTop = useRef<HTMLDivElement>(null)
+
+  const search = useCallback(
+    (qs: string) =>
+      startSearch(() => {
+        setQuery(qs)
+        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+      }),
+    [router, pathname, setQuery]
+  )
 
   const setParams = useCallback(
     (patch: Record<string, string | null>, keepPage = false) => {
-      const next = new URLSearchParams(sp.toString())
+      const next = new URLSearchParams(query)
       for (const [k, v] of Object.entries(patch)) {
         if (v === null || v === "") next.delete(k)
         else next.set(k, v)
       }
       if (!keepPage) next.delete("page")
-      const qs = next.toString()
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+      search(next.toString())
     },
-    [sp, router, pathname]
+    [query, search]
   )
 
   // Debounce the search box into the URL.
@@ -135,40 +144,13 @@ export default function EventsExplorer() {
     setSearchText(q)
   }, [q])
 
-  useEffect(() => {
-    const ctrl = new AbortController()
-    setLoading(true)
-    setError(null)
-    const qs = new URLSearchParams({ when, sort, page: String(page), limit: String(PAGE_SIZE) })
-    if (q) qs.set("q", q)
-    if (city) qs.set("city", city)
-    if (maxPrice) qs.set("max_price", maxPrice)
-
-    fetch(`/api/public/events/search?${qs.toString()}`, { signal: ctrl.signal })
-      .then(async (r) => {
-        if (!r.ok) throw new Error("Could not load events.")
-        return (await r.json()) as SearchResponse
-      })
-      .then((res) => {
-        if (res.cities.length) knownCities.current = res.cities
-        setData(res)
-        setLoading(false)
-      })
-      .catch((e) => {
-        if (e.name === "AbortError") return
-        setError(e.message || "Something went wrong.")
-        setLoading(false)
-      })
-    return () => ctrl.abort()
-  }, [q, city, when, sort, maxPrice, page])
-
   const goToPage = (p: number) => {
     setParams({ page: p > 1 ? String(p) : null }, true)
     gridTop.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
   const hasFilters = Boolean(q || city || maxPrice || when !== "upcoming" || sort !== "soonest")
-  const cities = data?.cities.length ? data.cities : knownCities.current
+  const cities = data.cities
 
   return (
     <div className="relative z-10 px-5 pb-24 pt-14 sm:px-8 sm:pt-20">
@@ -212,7 +194,7 @@ export default function EventsExplorer() {
           <div>
             <div className="dots"><i /></div>
             <p aria-live="polite" className="title-x mt-4 text-[30px] sm:text-[38px]">
-              {loading && !data ? "Loading" : `${data?.total ?? 0} ${data?.total === 1 ? "gig" : "gigs"}`}
+              {data.total} {data.total === 1 ? "gig" : "gigs"}
             </p>
           </div>
           {hasFilters && (
@@ -220,7 +202,7 @@ export default function EventsExplorer() {
               type="button"
               onClick={() => {
                 setSearchText("")
-                router.replace(pathname, { scroll: false })
+                search("")
               }}
               className="pill-dark micro shrink-0 cursor-pointer"
             >
@@ -229,9 +211,7 @@ export default function EventsExplorer() {
           )}
         </div>
 
-        {error && <p className="fine text-[14px]!">{error}</p>}
-
-        {!error && data && data.events.length === 0 && !loading && (
+        {data.events.length === 0 && !loading && (
           <div className="card-noir px-8 py-16 text-center">
             <p className="title-x text-[28px] sm:text-[36px]">Nothing on the bill</p>
             <p className="fine mt-3 text-[14px]!">Try another city, date or search term.</p>
@@ -239,12 +219,12 @@ export default function EventsExplorer() {
         )}
 
         <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4 transition-opacity ${loading ? "opacity-50" : "opacity-100"}`}>
-          {data?.events.map((ev, i) => (
-            <GigCard key={ev.id} ev={ev} n={(page - 1) * PAGE_SIZE + i + 1} />
+          {data.events.map((ev, i) => (
+            <GigCard key={ev.id} ev={ev} n={(data.page - 1) * data.limit + i + 1} />
           ))}
         </ul>
 
-        {data && data.pages > 1 && (
+        {data.pages > 1 && (
           <nav aria-label="Pagination" className="mt-12 flex items-center justify-center gap-4">
             <Button variant="secondary"
               type="button"

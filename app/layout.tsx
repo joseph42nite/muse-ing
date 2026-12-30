@@ -4,6 +4,7 @@ import localFont from "next/font/local"
 import { Archivo, Figtree } from "next/font/google"
 import "./globals.css"
 
+import { SITE_URL } from "@/lib/site"
 import { ThemeProvider } from "@/components/theme-provider"
 import { TrackView } from "@/components/track-view"
 import { GoogleTagManager } from "@/components/google-tag-manager"
@@ -41,7 +42,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   // Makes share-image and canonical URLs absolute in production
-  metadataBase: new URL("https://www.muse-ing.in"),
+  metadataBase: new URL(SITE_URL),
   applicationName: "Muse-ing",
   title: "Muse-ing | Artist Booking Platform for Live Music",
   description:

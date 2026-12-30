@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { ADMIN_HOSTS, ARTIST_HOSTS, VENUE_HOSTS, hostOf } from "@/lib/hosts"
+import { canonicalRedirect } from "@/lib/site"
 
 // admin.muse-ing.in serves the admin panel, venue.muse-ing.in the venue portal and artist.muse-ing.in the
 // artist portal (lib/hosts.ts).
@@ -40,7 +41,11 @@ function toSite(req: NextRequest) {
   const { pathname, search } = req.nextUrl
   const host = req.headers.get("x-forwarded-host")?.split(",")[0].trim() || req.headers.get("host") || ""
   // In development the public site is the same machine without the "artist." label (artist.localhost:3000 → localhost:3000).
-  if (SITE_ORIGIN && !hostOf(req.headers).endsWith(".localhost")) return NextResponse.redirect(`${SITE_ORIGIN}${pathname}${search}`)
+  if (SITE_ORIGIN && !hostOf(req.headers).endsWith(".localhost")) {
+    // Straight to the public host, not by way of its other name.
+    const direct = canonicalRedirect(req.method, new URL(SITE_ORIGIN).hostname, pathname, search)
+    return NextResponse.redirect(direct ?? `${SITE_ORIGIN}${pathname}${search}`)
+  }
   const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() || req.nextUrl.protocol.replace(":", "")
   return NextResponse.redirect(`${proto}://${host.replace(/^[^.]+\./, "")}${pathname}${search}`)
 }
@@ -81,6 +86,9 @@ export function proxy(req: NextRequest) {
     // The plain sign-in is the artists'. /login?as=venue (and ?as=promoter) stay here.
     if (pathname === "/login" && !req.nextUrl.searchParams.has("as")) return NextResponse.redirect(`${ARTIST_ORIGIN}/login${search}`)
   }
+  // After the portals' redirects, so muse-ing.in/login still reaches the artist host in one hop.
+  const canonical = canonicalRedirect(req.method, host, pathname, search)
+  if (canonical) return NextResponse.redirect(canonical, 301)
   return under(pathname, "/admin") ? withPath(req) : NextResponse.next()
 }
 
