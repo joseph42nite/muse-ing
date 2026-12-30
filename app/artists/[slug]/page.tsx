@@ -57,10 +57,9 @@ export default async function ArtistPage({ params }: Props) {
     a.instruments && { label: "Instruments", value: a.instruments },
     a.city && { label: "Based in", value: a.city },
   ].filter(Boolean) as { label: string; value: string }[]
-  // Their track record with us, in numbers. Each one shows only once there's something to count.
+  // A few numbers, each shown only once there's something to count. Not gigs or venues played: we only
+  // know the ones on Muse-ing, so they undersell artists who play elsewhere too.
   const numbers = [
-    a.performances > 0 && { value: `${a.performances}${a.performances >= 10 ? "+" : ""}`, label: a.performances === 1 ? "Gig played" : "Gigs played" },
-    a.venues_played > 1 && { value: String(a.venues_played), label: "Venues played" },
     a.song_count >= 5 && { value: `${a.song_count}${a.song_count >= 20 ? "+" : ""}`, label: "Songs they play" },
     a.upcoming.length > 0 && { value: String(a.upcoming.length), label: a.upcoming.length === 1 ? "Gig coming up" : "Gigs coming up" },
     a.playing_since && { value: String(a.playing_since), label: "On Muse-ing since" },
@@ -163,7 +162,7 @@ export default async function ArtistPage({ params }: Props) {
           <section className="lg:col-start-1 lg:row-start-2">
             {a.bio && <p className="max-w-lg whitespace-pre-line lg:mt-8 text-[17px] leading-relaxed text-[#F4EFE6]/90">{a.bio}</p>}
             {numbers.length > 0 && (
-              <dl className="mt-7 flex flex-wrap gap-x-9 gap-y-5" aria-label="Track record">
+              <dl className="mt-7 flex flex-wrap gap-x-9 gap-y-5" aria-label="In numbers">
                 {numbers.map((n) => (
                   <div key={n.label}>
                     <dd className="title-x text-[30px] sm:text-[36px]">{n.value}</dd>
