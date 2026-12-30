@@ -64,6 +64,7 @@ export function AdminTable<T extends { id: string }>({
   error,
   empty,
   onRowClick,
+  stack = false,
 }: {
   title: string
   description?: string
@@ -73,6 +74,8 @@ export function AdminTable<T extends { id: string }>({
   error: string | null
   empty: string
   onRowClick?: (row: T) => void
+  /** Where the panel is too narrow for the columns, show each row as a labelled card instead of scrolling sideways. */
+  stack?: boolean
 }) {
   let body: React.ReactNode
   if (error) body = <p className="text-[15px] text-[#ff7a7a]">Couldn&apos;t load: {error}</p>
@@ -80,9 +83,9 @@ export function AdminTable<T extends { id: string }>({
   else if (!rows?.length) body = <p className="fine text-[15px]!">{empty}</p>
   else
     body = (
-      <div className="-mx-2 overflow-x-auto">
-        <Table>
-          <TableHeader>
+      <div className={cn("-mx-2", stack ? "@container" : "overflow-x-auto")}>
+        <Table className={cn(stack && "@max-4xl:block")}>
+          <TableHeader className={cn(stack && "@max-4xl:hidden")}>
             <TableRow className="border-white/10 hover:bg-transparent">
               {columns.map((c) => (
                 <TableHead key={c.header} className={c.className}>
@@ -91,15 +94,16 @@ export function AdminTable<T extends { id: string }>({
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className={cn(stack && "@max-4xl:block")}>
             {rows.map((row) => (
               <TableRow
                 key={row.id}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={cn("border-white/[0.07] hover:bg-white/[0.04]", onRowClick && "cursor-pointer")}
+                className={cn("border-white/[0.07] hover:bg-white/[0.04]", onRowClick && "cursor-pointer", stack && "@max-4xl:grid @max-4xl:py-3 @lg:@max-4xl:grid-cols-2")}
               >
                 {columns.map((c) => (
-                  <TableCell key={c.header} className={cn("text-[15px] text-[#F4EFE6]", c.className)}>
+                  <TableCell key={c.header} className={cn("text-[15px] text-[#F4EFE6]", c.className, stack && "whitespace-normal wrap-anywhere @max-4xl:block @max-4xl:w-full")}>
+                    {stack && <div className="micro mb-1 text-[#F4EFE6]/70 @4xl:hidden">{c.header}</div>}
                     {c.cell(row)}
                   </TableCell>
                 ))}

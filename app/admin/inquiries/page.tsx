@@ -341,7 +341,7 @@ export default function InquiriesPage() {
   const artist = artistById.get(pick)
 
   const columns: Column<BookingEnquiry>[] = [
-    { header: "Received", cell: (e) => <span className="whitespace-nowrap text-[#F4EFE6]/70">{dateTime(e.created_at)}</span> },
+    { header: "Received", cell: (e) => <div className="text-[13px] text-[#F4EFE6]/70 @4xl:w-[76px]">{dateTime(e.created_at)}</div> },
     ...(pick === ALL
       ? [
           {
@@ -352,7 +352,7 @@ export default function InquiriesPage() {
                 <div className="max-w-[220px] text-[14px] text-[#F4EFE6]/78">Meta ad{e.ad_campaign ? `: ${e.ad_campaign}` : ""}</div>
               )
               return a ? (
-                <div>
+                <div className="text-[14px] @4xl:w-[120px]">
                   <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setPick(a.id)}>
                     {a.name}
                   </button>
@@ -360,7 +360,7 @@ export default function InquiriesPage() {
                   {fromAd}
                 </div>
               ) : (
-                <div>
+                <div className="text-[14px] @4xl:w-[120px]">
                   <Muted>{fromAd ? "No artist yet" : "General enquiry"}</Muted>
                   {fromAd}
                 </div>
@@ -371,14 +371,15 @@ export default function InquiriesPage() {
       : []),
     {
       header: "Client",
+      className: "min-w-[165px]",
       cell: (e) => (
         <div className="space-y-1">
           <div className="font-medium">{e.name}</div>
           {e.phone && <div className="flex flex-wrap items-center gap-2">
-            <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 underline underline-offset-4">
+            <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 whitespace-nowrap underline underline-offset-4">
               <Phone className="h-3 w-3" /> {e.phone}
             </a>
-            <a href={whatsapp(e.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#F4EFE6]/70 underline underline-offset-4">
+            <a href={whatsapp(e.phone)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 whitespace-nowrap text-[#F4EFE6]/70 underline underline-offset-4">
               <MessageCircle className="h-3 w-3" /> WhatsApp
             </a>
           </div>}
@@ -392,7 +393,7 @@ export default function InquiriesPage() {
     },
     {
       header: "Next step",
-      className: "min-w-[250px]",
+      className: "min-w-[190px]",
       cell: (e) => {
         const step = nextStep(e, canCreateEvent)
         const open = e.status === "pending" || inProgress(e)
@@ -445,12 +446,13 @@ export default function InquiriesPage() {
             </div>
           )}
           {e.event_id && <div className="text-[14px] text-[#F4EFE6]/85">Event: {e.event_title}</div>}
-          {e.admin_notes && <p className="max-w-[220px] truncate text-[14px] text-[#F4EFE6]/78" title={e.admin_notes}>{e.admin_notes}</p>}
+          {e.admin_notes && <p className="whitespace-pre-wrap text-[14px] text-[#F4EFE6]/78 @4xl:max-w-[220px]">{e.admin_notes}</p>}
         </div>
       ),
     },
     {
-      header: "Event",
+      header: "Event and message",
+      className: "min-w-[180px]",
       cell: (e) => (
         <div className="space-y-0.5">
           <div>{e.booking_type || "—"}</div>
@@ -459,10 +461,10 @@ export default function InquiriesPage() {
           </div>
           {e.venue && <div className="text-[#F4EFE6]/85">{e.venue}</div>}
           {e.budget && <div className="text-[#F4EFE6]/85">Budget: {e.budget}</div>}
+          {e.message && <p className="max-w-prose whitespace-pre-wrap pt-1 text-[#F4EFE6]/80">{e.message}</p>}
         </div>
       ),
     },
-    { header: "Message", cell: (e) => <p className="max-w-sm whitespace-pre-wrap text-[#F4EFE6]/80">{e.message || <Muted />}</p> },
   ]
 
   return (
@@ -600,6 +602,7 @@ export default function InquiriesPage() {
               : "No enquiries match these filters."
         }
         onRowClick={(e) => setEditing(e)}
+        stack
       />
 
       <EnquiryDialog
@@ -637,6 +640,7 @@ export default function InquiriesPage() {
         rows={contactRows}
         loading={loading}
         error={error}
+        stack
         empty={q.trim() && data?.contact.length ? `No messages match “${q.trim()}”.` : "No contact messages yet."}
       />
     </div>
