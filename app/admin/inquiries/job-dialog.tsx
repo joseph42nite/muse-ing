@@ -43,7 +43,7 @@ export function ClashConfirm({ checked, onChange }: { checked: boolean; onChange
   )
 }
 
-/** Turns a converted enquiry into a job: its two 50% invoices, the gig and the travel days on the calendar. */
+/** Converts an enquiry into a job: its two 50% invoices, the gig and the travel days on the calendar. */
 export function JobDialog({
   enquiry,
   artists,
@@ -99,8 +99,8 @@ export function JobDialog({
       keepOpen
       open={!!enquiry}
       onClose={onClose}
-      title="Make the invoices"
-      description="Two invoices from the artist to the client, 50% each, with the terms and cancellation policy. The client pays into our account and we hold it for the artist."
+      title="Convert to a job"
+      description="Marks the enquiry converted and gives it a job number, with two invoices from the artist to the client, 50% each, with the terms and cancellation policy. The client pays into our account and we hold it for the artist."
       submitLabel="Make both invoices"
       savingLabel="Making…"
       onSubmit={async () => {

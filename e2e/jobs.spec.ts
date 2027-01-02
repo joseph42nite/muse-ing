@@ -57,7 +57,7 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   ).run()
   db.prepare(
     `INSERT INTO booking_enquiries (id, artist_id, name, phone, email, status, quoted_amount, booking_type, venue, city, event_date)
-     VALUES ('e2e-job', 'artist-maya-02', 'Taj Events', '9000000031', 'events@taj.example', 'confirmed', 100000, 'Wedding or celebration', 'Taj Lake Palace', 'Udaipur', ?)`,
+     VALUES ('e2e-job', 'artist-maya-02', 'Taj Events', '9000000031', 'events@taj.example', 'quoted', 100000, 'Wedding or celebration', 'Taj Lake Palace', 'Udaipur', ?)`,
   ).run(`${next}26`)
   db.close()
 
@@ -66,7 +66,7 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   await expect(stuti).toHaveURL(/admin\/today|\/admin$|3100\/$/, FIRST_LOAD)
   await stuti.goto(`${ADMIN}/admin/inquiries`)
   const row = stuti.getByRole("row").filter({ hasText: "Taj Events" })
-  await row.getByRole("button", { name: "Make invoices" }).click(FIRST_LOAD)
+  await row.getByRole("button", { name: "Convert to job" }).click(FIRST_LOAD)
   const dialog = stuti.getByRole("dialog")
   await expect(dialog).toContainText("Two invoices: ₹50,000 and ₹50,000")
   await dialog.getByLabel("Leaves on").fill(`${next}23`)
@@ -74,7 +74,10 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   await stuti.screenshot({ path: info.outputPath("make-invoices.png") })
   await dialog.getByRole("button", { name: "Make both invoices" }).click()
   await expect(dialog).toBeHidden()
-  await expect(row).toContainText("Invoiced as JOB-0001")
+  await expect(row).toContainText("Job JOB-0001")
+  await expect(row).toContainText("Converted")
+  await expect(stuti.getByRole("button", { name: /With a job number/ })).toContainText("1")
+  await stuti.screenshot({ path: info.outputPath("enquiries.png") })
 
   await row.getByRole("link", { name: "JOB-0001" }).click()
   const job = stuti.getByRole("listitem", { name: "JOB-0001" })

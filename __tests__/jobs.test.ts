@@ -77,11 +77,14 @@ const post = (id: string, body: object) =>
   actOnJob(new Request("http://x/", { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) })
 
 describe("booking jobs", () => {
-  it("only converts a confirmed enquiry, once, into two halves that add up", () => {
-    enquiry("e-quoted", { status: "quoted" })
-    expect(jobs.createJob("e-quoted", input(), "Stuti")).toMatchObject({ ok: false, status: 409 })
+  it("converts an open enquiry to a job, once, into two halves that add up", () => {
+    enquiry("e-lost", { status: "lost" })
+    expect(jobs.createJob("e-lost", input(), "Stuti")).toMatchObject({ ok: false, status: 409 })
 
-    enquiry("e1")
+    // Straight from a call or a quote: making the job marks it converted. A failed try leaves it as it was.
+    enquiry("e1", { status: "contacted" })
+    expect(jobs.createJob("e1", input({ fee: "" }), "Stuti").ok).toBe(false)
+    expect(get("SELECT status FROM booking_enquiries WHERE id = 'e1'")).toMatchObject({ status: "contacted" })
     const r = make("e1", { travel_from: "2027-03-23", travel_to: "2027-03-26" })
     expect(r.number).toBe("JOB-0001")
     const [a, b] = invoices(r.id)
@@ -91,7 +94,8 @@ describe("booking jobs", () => {
     expect(a.number).not.toBe(b.number)
     expect(nextArtistNumber(ARJUN, "2026-27")).toBe("MI/2026-27/003") // gig invoices carry on after them
     expect(jobs.createJob("e1", input(), "Stuti")).toMatchObject({ ok: false, error: expect.stringContaining("JOB-0001") })
-    expect(listBookingEnquiries().enquiries.find((e) => e.id === "e1")).toMatchObject({ job_number: "JOB-0001", quoted_amount: 50001 })
+    expect(listBookingEnquiries().enquiries.find((e) => e.id === "e1")).toMatchObject({ status: "confirmed", job_number: "JOB-0001", quoted_amount: 50001 })
+    expect(all("SELECT what FROM enquiry_log WHERE enquiry_id = 'e1'")).toEqual([{ what: expect.stringMatching(/^Marked “Converted”\nInvoiced as JOB-0001/) }])
   })
 
   it("puts a private gig and the travel days on the calendar, and warns about clashes", () => {

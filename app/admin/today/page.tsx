@@ -2,13 +2,13 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Download, Plus, Send } from "lucide-react"
+import { Download, FileText, Plus, Send } from "lucide-react"
 import { Button, buttonClass } from "@/components/button"
 import { PageHeader } from "../admin-table"
 import { adminWrite, ErrorNote } from "../admin-form"
 import { dateTime, inr, shortDate, useAdminData } from "../use-admin-data"
 import {
-  AddEnquiryDialog, ContactLinks, daysFromToday, EnquiryDialog, followUpLabel, StatusPill, todayIST, todayReason,
+  AddEnquiryDialog, canInvoice, ContactLinks, daysFromToday, EnquiryDialog, followUpLabel, StatusPill, todayIST, todayReason,
   type BookingEnquiry, type EnquiryData,
 } from "../inquiries/enquiry"
 import { JobDialog } from "../inquiries/job-dialog"
@@ -199,6 +199,11 @@ export default function TodayPage() {
                         No answer
                       </Button>
                     )}
+                    {canInvoice(e) && (
+                      <Button variant="secondary" size="sm" type="button" disabled={busyId === e.id} onClick={() => setInvoicing(e)}>
+                        <FileText className="h-3.5 w-3.5" /> Convert to job
+                      </Button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -238,7 +243,7 @@ export default function TodayPage() {
         artists={pickers?.artists ?? []}
         onClose={() => setInvoicing(null)}
         onMade={(number) => {
-          setNotice(`${number} is ready: send or download both invoices from Invoices.`)
+          setNotice(`Converted to ${number}. Send or download both invoices from Invoices.`)
           void reload()
           void reloadJobs()
         }}
