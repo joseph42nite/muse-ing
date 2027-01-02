@@ -32,6 +32,7 @@ export interface ArtistJob {
     you_get: number
     paid_out_at: string | null
     payout_ref: string | null
+    commission_invoice_number: string | null
   }[]
 }
 
@@ -76,6 +77,11 @@ export function JobMoney({ jobs, company }: { jobs: ArtistJob[]; company: string
                         {i.part === 1 ? "First" : "Second"} 50%{i.status !== "void" && i.status !== "refunded" && ` · you get ${rs(i.you_get)}`}
                       </p>
                       <p className="text-[14px] text-[#F4EFE6]/78">{where(i)}</p>
+                      {i.commission_invoice_number && (
+                        <a href={`/api/job-invoices/${encodeURIComponent(i.id)}/pdf?our=commission`} className="inline-block py-1 text-[14px] underline underline-offset-4">
+                          {company}&apos;s commission invoice
+                        </a>
+                      )}
                     </div>
                     {i.status !== "void" && (
                       <a

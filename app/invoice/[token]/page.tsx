@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { buttonClass } from "@/components/button"
 import { LEGAL } from "@/lib/legal"
 import { canPayOnline, clientPhone, invoiceByToken, refreshJobPayments } from "@/lib/server/job-payments"
-import { collectionAccount, companyName, jobOnlineQuote, round2 } from "@/lib/server/settings"
+import { collectionAccount, companyName, GST_PERCENT, jobOnlineQuote, round2 } from "@/lib/server/settings"
 import { PayButton } from "./pay-button"
 
 // Where the Pay button in an invoice email goes: one half of a booking, for the client. Opening it never starts a
@@ -80,6 +80,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               rows={[
                 ["Invoice amount", rs(due)],
                 [`Platform fee (${q.percent}%)`, q.fee > 0 && rs(q.fee)],
+                [`GST on the platform fee (${GST_PERCENT}%)`, q.gst > 0 && rs(q.gst)],
                 ["To pay", rs(q.total)],
               ]}
             />
@@ -92,6 +93,11 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         {i.status !== "void" && (
           <a href={`/api/invoice-pay/${token}/pdf`} className={buttonClass({ variant: "secondary" }, "mt-6 w-full justify-center")}>
             Download the invoice
+          </a>
+        )}
+        {i.fee_invoice_number && (
+          <a href={`/api/invoice-pay/${token}/pdf?fee=1`} className={buttonClass({ variant: "secondary" }, "mt-3 w-full justify-center")}>
+            Download the platform fee invoice
           </a>
         )}
 

@@ -116,11 +116,15 @@ export const MAX_JOB_PLATFORM_PERCENT = 10
 export const jobPlatformPercent = () => Math.min(percentSetting("job_platform_percent", 3), MAX_JOB_PLATFORM_PERCENT)
 export const setJobPlatformPercent = (n: number) => setSetting("job_platform_percent", String(n))
 
-/** What paying an invoice online costs. A bank transfer is the invoice amount and nothing else. */
+/** Whether our own booking invoices go to Hyphening's accounts (hyphening-accounts.ts), which then gives them their numbers. */
+export const accountsLinked = () => !!process.env.HYPHENING_ACCOUNTS_URL?.trim() && !!process.env.HYPHENING_LEADS_KEY?.trim() && !!gstin()
+
+/** What paying an invoice online costs, with GST on our fee once our GSTIN is set. A bank transfer is the invoice amount and nothing else. */
 export function jobOnlineQuote(invoiceTotal: number) {
   const percent = jobPlatformPercent()
   const fee = round2((invoiceTotal * percent) / 100)
-  return { percent, fee, total: round2(invoiceTotal + fee) }
+  const gst = gstOn(fee)
+  return { percent, fee, gst, total: round2(invoiceTotal + fee + gst) }
 }
 
 /** The terms and cancellation policy printed on booking job invoices (jobs.ts), one clause per line. A job keeps the ones it was made with. */

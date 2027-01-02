@@ -32,6 +32,8 @@ export default defineConfig({
       // No Cashfree keys: the dev server stands in for checkout, so tips are marked paid locally.
       CASHFREE_APP_ID: "",
       CASHFREE_SECRET_KEY: "",
+      // Nor are test invoices ever sent to Hyphening's accounts.
+      HYPHENING_ACCOUNTS_URL: "",
       // Placeholders, so artists are offered Connect Google. The tests never press it.
       GOOGLE_CLIENT_ID: "e2e",
       GOOGLE_CLIENT_SECRET: "e2e",

@@ -33,7 +33,8 @@ interface JobInvoice {
   paid_out_at?: string | null
   payout_ref?: string | null
   extra_payments?: string | null
-  fee_received?: number
+  our_invoices?: { kind: "platform_fee" | "commission"; number: string | null; taxable: number; gst: number; total: number; cancelled: boolean; in_accounts: boolean }[]
+  accounts_error?: string | null
 }
 interface Job {
   id: string
@@ -98,10 +99,46 @@ function statusLine(i: JobInvoice, full: boolean, today: string) {
   }
 }
 
+/** What Hyphening itself earned on a half the client has paid: each has its own invoice. */
+function OurInvoices({ invoice: i, linked }: { invoice: JobInvoice; linked: boolean }) {
+  return (
+    <div className="w-full rounded-xl bg-white/[0.04] px-4 py-3">
+      <p className="text-[14px] text-[#F4EFE6]/78">Hyphening&apos;s own invoices</p>
+      <ul className="mt-2 space-y-3">
+        {i.our_invoices!.map((o) => (
+          <li key={o.kind} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+            <div className="min-w-0">
+              <p>
+                {o.kind === "platform_fee" ? "Platform fee, to the client" : "Commission, to the artist"} · {rs(o.total)}
+              </p>
+              <p className="text-[14px] text-[#F4EFE6]/78">
+                {o.number ? <span className="font-mono">{o.number}</span> : "Waiting for its number"}
+                {o.gst > 0 && ` · ${rs(o.taxable)} + GST ${rs(o.gst)}`}
+                {o.cancelled && " · cancelled"}
+                {linked && ` · ${o.in_accounts ? "in Hyphening's accounts" : "not in Hyphening's accounts yet"}`}
+              </p>
+            </div>
+            {o.number && (
+              <a
+                href={`/api/job-invoices/${encodeURIComponent(i.id)}/pdf?our=${o.kind}`}
+                aria-label={`Download invoice ${o.number}`}
+                className={buttonClass({ variant: "secondary", size: "sm" })}
+              >
+                <Download className="h-3.5 w-3.5" /> PDF
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      {linked && i.accounts_error && <p className="mt-2 text-[14px] text-[#ff9a9a] [overflow-wrap:anywhere]">Hyphening&apos;s accounts: {i.accounts_error} It&apos;s tried again every few minutes.</p>}
+    </div>
+  )
+}
+
 function Jobs() {
   const params = useSearchParams()
   const full = useAdminAccess() === "full"
-  const { data, error, loading, reload } = useAdminData<{ jobs: Job[]; has_collection_account: boolean }>("/api/admin/jobs")
+  const { data, error, loading, reload } = useAdminData<{ jobs: Job[]; has_collection_account: boolean; accounts_linked: boolean }>("/api/admin/jobs")
   const [q, setQ] = useState(params.get("q") ?? "")
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all")
   const [sending, setSending] = useState<{ job: Job; invoice: JobInvoice } | null>(null)
@@ -305,7 +342,6 @@ function Jobs() {
                     <div className="min-w-[170px] flex-1">
                       <p className={s.late ? "font-medium text-[#ff9a9a]" : undefined}>{s.text}</p>
                       {i.received_ref && <p className="text-[14px] text-[#F4EFE6]/78">Client&apos;s ref {i.received_ref}</p>}
-                      {!!i.fee_received && <p className="text-[14px] text-[#F4EFE6]/78">Platform fee on top {rs(i.fee_received)}</p>}
                       {!!i.tds && <p className="text-[14px] text-[#F4EFE6]/78">TDS {rs(i.tds)}</p>}
                       {i.payout_ref && <p className="text-[14px] text-[#F4EFE6]/78">Payout ref {i.payout_ref}</p>}
                       <SentLine invoice={i} />
@@ -345,6 +381,7 @@ function Jobs() {
                         </Button>
                       )}
                     </div>
+                    {!!i.our_invoices?.length && <OurInvoices invoice={i} linked={data?.accounts_linked ?? false} />}
                   </li>
                 )
               })}

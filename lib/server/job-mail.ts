@@ -6,10 +6,10 @@ import { isEmail } from "./audience"
 import { run } from "./db"
 import { logEnquiry } from "./enquiries"
 import { canPayOnline, invoicePayUrl } from "./job-payments"
-import { jobInvoicePdf } from "./job-pdf"
+import { jobInvoicePdf, ourInvoicePdf } from "./job-pdf"
 import { jobInvoice } from "./jobs"
 import { mailConfigured, sendMail } from "./mail"
-import { collectionAccount, companyName, jobOnlineQuote, round2 } from "./settings"
+import { collectionAccount, companyName, GST_PERCENT, jobOnlineQuote, round2 } from "./settings"
 
 const MAX_TO = 5
 const bad = (error: string, status: 400 | 404 | 409 = 400) => ({ ok: false as const, status, error })
@@ -36,7 +36,7 @@ export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>, payU
   const half = i.part === 1 ? "first" : "second"
   const subject = `${paid ? "Paid invoice" : "Invoice"} ${i.number}: ${j.artist_name}, ${day(j.event_date)}`
   const intro = paid
-    ? `Thank you for your payment. The invoice for the ${half} 50% of ${j.artist_name}'s booking fee, marked paid, is attached.`
+    ? `Thank you for your payment. The invoice for the ${half} 50% of ${j.artist_name}'s booking fee, marked paid, is attached${i.fee_invoice_number ? ", with our invoice for the platform fee" : ""}.`
     : `The invoice for the ${half} 50% of ${j.artist_name}'s booking fee is attached, with the terms and cancellation policy.`
   const details = [
     ["Invoice", i.number],
@@ -55,7 +55,7 @@ export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>, payU
         ["UPI", payUrl ? "" : account.upi_id], ["Quote", j.number],
       ].filter(([, v]) => v)
   const online = payUrl
-    ? [["Invoice amount", total], ...(q.fee > 0 ? [[`Platform fee (${q.percent}%)`, inr(q.fee)]] : []), ["To pay", inr(q.total)]]
+    ? [["Invoice amount", total], ...(q.fee > 0 ? [[`Platform fee (${q.percent}%)`, inr(q.fee)]] : []), ...(q.gst > 0 ? [[`GST on the platform fee (${GST_PERCENT}%)`, inr(q.gst)]] : []), ["To pay", inr(q.total)]]
     : []
   const ask = paid ? "" : `${company} holds your payment in escrow for the artist, so please don't pay the artist directly.`
   const help = `Questions? Reply to this email, or contact ${LEGAL.email} or ${LEGAL.phone}.`
@@ -108,9 +108,11 @@ export async function sendJobInvoice(invoiceId: string, to: unknown, by: string)
   if (!mailConfigured()) return bad("Email isn't set up on this server, so nothing was sent. Download the PDF and send it yourself.", 409)
   const pdf = await jobInvoicePdf(invoiceId)
   if (!pdf) return bad("Invoice not found.", 404)
+  // Paid online: our invoice for the platform fee goes along.
+  const feePdf = await ourInvoicePdf(invoiceId, "platform_fee")
   const sentTo = r.list.join(", ")
   try {
-    await sendMail({ to: sentTo, ...invoiceEmail(d, i.status === "unpaid" && canPayOnline() ? invoicePayUrl(i.id) : null), attachments: [{ filename: pdf.filename, content: pdf.pdf, contentType: "application/pdf" }] })
+    await sendMail({ to: sentTo, ...invoiceEmail(d, i.status === "unpaid" && canPayOnline() ? invoicePayUrl(i.id) : null), attachments: [pdf, ...(feePdf ? [feePdf] : [])].map((a) => ({ filename: a.filename, content: a.pdf, contentType: "application/pdf" })) })
   } catch (e) {
     console.error(`Invoice ${invoiceId}: email failed`, e)
     return bad("The email didn't go out. Check the address and try again, or download the PDF and send it yourself.", 409)

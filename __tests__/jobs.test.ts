@@ -41,7 +41,7 @@ const { listBookingEnquiries, listSchedule, updateBookingEnquiry } = require("..
 const { artistEarnings, cantInvoice, nextArtistNumber } = require("../lib/server/invoices") as typeof import("../lib/server/invoices")
 const { deletionPreview } = require("../lib/server/refunds") as typeof import("../lib/server/refunds")
 const { amountInWords, jobInvoicePdf } = require("../lib/server/job-pdf") as typeof import("../lib/server/job-pdf")
-const { setCollectionAccount, setJobTerms } = require("../lib/server/settings") as typeof import("../lib/server/settings")
+const { setCollectionAccount, setGstin, setJobTerms } = require("../lib/server/settings") as typeof import("../lib/server/settings")
 const { GET: listJobs } = require("../app/api/admin/jobs/route") as typeof import("../app/api/admin/jobs/route")
 const { PATCH: editJob, POST: actOnJob } = require("../app/api/admin/jobs/[id]/route") as typeof import("../app/api/admin/jobs/[id]/route")
 const { POST: sendRoute } = require("../app/api/job-invoices/[id]/send/route") as typeof import("../app/api/job-invoices/[id]/send/route")
@@ -301,7 +301,7 @@ describe("blocked days", () => {
     await pay.refreshJobPayments(one.id)
     expect(pay.settleJobPayment(order.linkId, "PAID")).toBe("paid")
     expect(pay.settleJobPayment(order.linkId, "EXPIRED")).toBe("paid")
-    expect(invoices(job.id)[0]).toMatchObject({ status: "held", received_ref: `Cashfree ${order.linkId}`, amount_received: 20000, fee_received: 600, artist_gets: 16000, extra_payments: null })
+    expect(invoices(job.id)[0]).toMatchObject({ status: "held", received_ref: `Cashfree ${order.linkId}`, amount_received: 20000, our_invoices: [{ kind: "platform_fee", total: 600 }, { kind: "commission", total: 4000 }], artist_gets: 16000, extra_payments: null })
     expect(await pay.startJobPayment(token(one.id), "", "http://x")).toMatchObject({ ok: false, status: 409 })
 
     // The second half: the client opens Cashfree, then pays by bank. The order is closed; if it was paid anyway, admins see it.
@@ -313,8 +313,111 @@ describe("blocked days", () => {
     expect(mockClosed).toContain(second)
     jest.spyOn(console, "error").mockImplementationOnce(() => {})
     pay.settleJobPayment(second, "PAID")
-    expect(invoices(job.id)[1]).toMatchObject({ received_ref: "UTR99999999", amount_received: 20000, fee_received: 0, artist_gets: 16000, extra_payments: second })
+    expect(invoices(job.id)[1]).toMatchObject({ received_ref: "UTR99999999", amount_received: 20000, our_invoices: [{ kind: "commission" }], artist_gets: 16000, extra_payments: second })
     expect(JSON.stringify(jobs.teamJobs(false))).not.toContain("extra_payments")
     expect(pay.settleJobPayment("nope", "PAID")).toBeNull()
+  })
+
+  it("adds GST to the platform fee, invoices it, and registers our invoices with Hyphening until it takes them", async () => {
+    setGstin("29AARFH7626Q1Z9")
+    const sent: { url: string; auth: string; invoices: Record<string, unknown>[] }[] = []
+    let answer: () => Promise<Response> = async () => Response.json({ error: "Not yet." }, { status: 409 })
+    const realFetch = globalThis.fetch
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      sent.push({ url, auth: (init.headers as Record<string, string>).Authorization, ...JSON.parse(String(init.body)) })
+      return answer()
+    }) as typeof fetch
+    try {
+      const job = make(enquiry("fee-gst"), { fee: "100000", event_date: "2027-10-20", due_first: "2027-10-01" })
+      const [one] = invoices(job.id)
+      const html = (await import("../lib/server/job-mail")).invoiceEmail(jobs.jobInvoice(one.id)!, "https://x/invoice/t").text
+      expect(html).toMatch(/Transfer: ₹50,000[\s\S]*Platform fee \(3%\): ₹1,500\nGST on the platform fee \(18%\): ₹270\nTo pay: ₹51,770/)
+
+      mockOrder = "ACTIVE"
+      await pay.startJobPayment(pay.invoicePayUrl(one.id).split("/").pop()!, "", "http://x")
+      const order = mockMade[mockMade.length - 1]
+      expect(order.amountInr).toBe(51770)
+      // Our fee and its GST never touch the artist's money.
+      pay.settleJobPayment(order.linkId, "PAID")
+      const half = () => invoices(job.id)[0]
+      expect(half()).toMatchObject({ amount_received: 50000, artist_gets: 38200 })
+      const [fee, commission] = half().our_invoices!
+      expect(fee).toMatchObject({ kind: "platform_fee", taxable: 1500, gst: 270, total: 1770, in_accounts: false })
+      expect(commission).toMatchObject({ kind: "commission", taxable: 10000, gst: 1800, total: 11800 })
+      expect([fee.number, commission.number].every((n) => /^MUS\/\d{4}-\d\d\/\d{4}$/.test(n!))).toBe(true)
+      expect(fee.number).not.toBe(commission.number)
+      expect(JSON.stringify(jobs.teamJobs(false))).not.toMatch(/our_invoices|MUS\//)
+
+      // Who may download which.
+      const pdf = async (user: typeof mockUser, our: string) => {
+        mockUser = user
+        return (await pdfRoute(new Request(`http://x/?our=${our}`), { params: Promise.resolve({ id: one.id }) })).status
+      }
+      const arjun = { id: ARJUN, name: "Arjun", role: "artist" }
+      expect([await pdf(ADMIN, "platform_fee"), await pdf(ADMIN, "commission"), await pdf(arjun, "commission")]).toEqual([200, 200, 200])
+      expect([await pdf(STUTI, "commission"), await pdf(STUTI, "platform_fee"), await pdf(arjun, "platform_fee"), await pdf({ id: MAYA, name: "Maya", role: "artist" }, "commission")]).toEqual([403, 403, 403, 404])
+      expect(await pdf(ADMIN, "other")).toBe(404)
+
+      // Not connected: nothing goes anywhere.
+      const { syncAccounts } = await import("../lib/server/hyphening-accounts")
+      await syncAccounts()
+      expect(sent).toHaveLength(0)
+      process.env.HYPHENING_ACCOUNTS_URL = "https://ops/invoices"
+      process.env.HYPHENING_LEADS_KEY = "k".repeat(40)
+      const quiet = jest.spyOn(console, "error").mockImplementation(() => {})
+      await syncAccounts()
+      expect(half()).toMatchObject({ accounts_error: "Not yet." })
+      quiet.mockRestore()
+      // Hyphening numbers them in its own sequence, and gets each PDF with that number on it.
+      let next = 40
+      const given = new Map<string, string>()
+      answer = async () => {
+        const list = sent[sent.length - 1].invoices.map((x) => String(x.ref))
+        for (const ref of list) if (!given.has(ref)) given.set(ref, `-ING/2026/0${next++}`)
+        return Response.json({ ok: true, invoices: list.map((ref) => ({ ref, invoice_no: given.get(ref) })) })
+      }
+      await syncAccounts()
+      expect(half().accounts_error).toBeNull()
+      expect(half().our_invoices!.every((o) => o.in_accounts)).toBe(true)
+      expect(half().our_invoices!.map((o) => o.number)).toEqual([given.get(`${one.id}:platform_fee`), given.get(`${one.id}:commission`)])
+      const got = sent.flatMap((x) => x.invoices).filter((x) => x.job_no === job.number).slice(-2)
+      expect(sent[0]).toMatchObject({ url: "https://ops/invoices", auth: `Bearer ${"k".repeat(40)}` })
+      expect(got[0]).toMatchObject({ kind: "platform_fee", subtotal_paise: 150000, cgst_paise: 13500, sgst_paise: 13500, igst_paise: 0, total_paise: 177000, bill_to: { name: "The Leela Palace" }, supplier: { tax_id: "29AARFH7626Q1Z9" } })
+      expect(Buffer.from(String(got[1].pdf), "base64").subarray(0, 5).toString()).toBe("%PDF-")
+
+      // Sent once; a changed commission goes over again.
+      const n = sent.length
+      await syncAccounts()
+      expect(sent).toHaveLength(n)
+      expect(jobs.setJobCommission(job.id, 10).ok).toBe(true)
+      await syncAccounts()
+      expect(sent).toHaveLength(n + 2)
+      expect(sent[n].invoices[0].pdf).toBeUndefined()
+      expect(half().our_invoices![1].number).toBe(given.get(`${one.id}:commission`))
+      expect(sent[n].invoices[1]).toMatchObject({ kind: "commission", subtotal_paise: 500000, total_paise: 590000 })
+
+      // While connected, a payment never takes a number of its own: it waits for Hyphening's.
+      mockUser = ADMIN
+      answer = async () => Response.json({ error: "Down." }, { status: 503 })
+      const quieter = jest.spyOn(console, "error").mockImplementation(() => {})
+      expect(jobs.receiveJobPayment(job.id, { invoice_id: invoices(job.id)[1].id, reference: "UTR55555555" }).ok).toBe(true)
+      expect(invoices(job.id)[1].our_invoices).toMatchObject([{ kind: "commission", number: null, in_accounts: false }])
+      expect(await pdf(ADMIN, "commission")).toBe(200)
+      expect((await pdfRoute(new Request("http://x/?our=commission"), { params: Promise.resolve({ id: invoices(job.id)[1].id }) })).status).toBe(404)
+      quieter.mockRestore()
+      if (process.env.SAMPLES) {
+        const { ourInvoicePdf } = await import("../lib/server/job-pdf")
+        fs.writeFileSync(`${process.env.SAMPLES}/fee.pdf`, (await ourInvoicePdf(one.id, "platform_fee"))!.pdf)
+        fs.writeFileSync(`${process.env.SAMPLES}/commission.pdf`, (await ourInvoicePdf(one.id, "commission"))!.pdf)
+        fs.writeFileSync(`${process.env.SAMPLES}/artist.pdf`, (await jobInvoicePdf(invoices(job.id)[1].id))!.pdf)
+        fs.writeFileSync(`${process.env.SAMPLES}/email.html`, (await import("../lib/server/job-mail")).invoiceEmail(jobs.jobInvoice(invoices(job.id)[1].id)!, "https://x/invoice/t").html)
+        fs.writeFileSync(`${process.env.SAMPLES}/sent.json`, JSON.stringify([sent[n], sent[n + 1]]))
+      }
+    } finally {
+      globalThis.fetch = realFetch
+      delete process.env.HYPHENING_ACCOUNTS_URL
+      delete process.env.HYPHENING_LEADS_KEY
+      setGstin(null)
+    }
   })
 })

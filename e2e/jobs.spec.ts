@@ -173,6 +173,8 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   const again = new DatabaseSync(DB_PATH)
   again.exec("PRAGMA busy_timeout = 5000")
   again.prepare("UPDATE job_invoices SET pay_token = ? WHERE part = 2").run(token)
+  // With our GSTIN set, GST goes on the platform fee and that fee has its own invoice.
+  again.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('gstin', '29AARFH7626Q1Z9')").run()
   again.close()
   const client = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
   await client.goto(`${MAIN}/invoice/${token}`)
@@ -180,13 +182,19 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   await expect(client.locator("main")).not.toContainText(/commission|15%/i)
   await client.screenshot({ path: info.outputPath("pay-page.png"), fullPage: true })
   await expect(async () => {
-    const pay = client.getByRole("button", { name: "Pay ₹51,500 online" })
+    const pay = client.getByRole("button", { name: "Pay ₹51,770 online" })
     if (await pay.isVisible()) await pay.click()
     await expect(client.getByRole("heading", { name: "Paid. Thank you." })).toBeVisible({ timeout: 15_000 })
   }).toPass({ timeout: 120_000 })
+  await expect(client.getByRole("link", { name: "Download the platform fee invoice" })).toBeVisible()
   await admin.reload()
   await expect(mine).toContainText("Client's ref Cashfree jip_", FIRST_LOAD)
-  await expect(mine).toContainText("Platform fee on top ₹1,500")
+  await expect(mine).toContainText("Platform fee, to the client · ₹1,770")
+  await expect(mine).toContainText("₹1,500 + GST ₹270")
+  const feePdf = admin.waitForEvent("download")
+  await mine.getByRole("link", { name: /^Download invoice MUS\// }).last().click()
+  expect((await feePdf).suggestedFilename()).toMatch(/^JOB-0001-.*MUS-.*\.pdf$/)
+  await mine.screenshot({ path: info.outputPath("our-invoices.png") })
   await expect(mine.getByRole("button", { name: "Pay artist ₹42,500" })).toBeVisible()
 
   // Paid, so it's off her list.

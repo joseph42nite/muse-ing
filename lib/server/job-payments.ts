@@ -59,7 +59,7 @@ export async function startJobPayment(token: string, phoneIn: unknown, origin: s
   if (open && Date.now() - Date.parse(open.created_at) < (LINK_MINUTES - 5) * 60e3) return { ok: true as const, payment_url: open.link_url }
 
   const id = `jip_${crypto.randomUUID().replace(/-/g, "")}`
-  run("INSERT INTO job_payments (id, invoice_id, amount, platform_fee) VALUES (?,?,?,?)", id, i.id, q.total, q.fee)
+  run("INSERT INTO job_payments (id, invoice_id, amount, platform_fee, platform_fee_gst) VALUES (?,?,?,?,?)", id, i.id, q.total, q.fee, q.gst)
   try {
     const link = await createPaymentLink({
       linkId: id,
@@ -87,7 +87,7 @@ export async function startJobPayment(token: string, phoneIn: unknown, origin: s
 /** Applies Cashfree's status to a payment; safe to call any number of times. Null when `id` isn't one of these. */
 export function settleJobPayment(id: string, linkStatus: string) {
   return transaction(() => {
-    const p = get<{ invoice_id: string; status: string; fees: number }>("SELECT invoice_id, status, platform_fee AS fees FROM job_payments WHERE id = ?", id)
+    const p = get<{ invoice_id: string; status: string; fee: number; gst: number }>("SELECT invoice_id, status, platform_fee AS fee, platform_fee_gst AS gst FROM job_payments WHERE id = ?", id)
     if (!p) return null
     const next = bookingStatusFor(linkStatus)
     if (!next || p.status === "paid") return p.status
@@ -99,7 +99,7 @@ export function settleJobPayment(id: string, linkStatus: string) {
     run("UPDATE job_payments SET status = 'paid', settled_at = ? WHERE id = ?", now, id)
     const d = jobInvoice(p.invoice_id)
     if (d?.invoice.status === "unpaid") {
-      markJobInvoiceReceived(d.job, d.invoice, jobPaymentRef(id), 0, round2(p.fees))
+      markJobInvoiceReceived(d.job, d.invoice, jobPaymentRef(id), 0, { amount: p.fee, gst: p.gst })
       if (d.job.enquiry_id) logEnquiry(d.job.enquiry_id, null, `Invoice ${d.invoice.number} paid online`)
     } else {
       // Paid twice, or after the job was cancelled. Job invoices shows it to full admins, to refund from Cashfree.

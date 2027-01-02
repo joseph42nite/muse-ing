@@ -479,6 +479,7 @@ CREATE TABLE IF NOT EXISTS job_payments (
   -- What the client is charged: the invoice with our fee on top.
   amount REAL NOT NULL,
   platform_fee REAL NOT NULL DEFAULT 0,
+  platform_fee_gst REAL NOT NULL DEFAULT 0,
   link_url TEXT,
   status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'cancelled')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -839,10 +840,17 @@ const ADDED_COLUMNS = [
   "ALTER TABLE job_invoices ADD COLUMN pay_token TEXT",
   // What the client paid on top of the invoice for paying online. Ours, not the artist's.
   "ALTER TABLE job_invoices ADD COLUMN fee_received REAL NOT NULL DEFAULT 0",
+  // GST on that fee, and the number of our invoice for it (our-invoices.ts).
+  "ALTER TABLE job_payments ADD COLUMN platform_fee_gst REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE job_invoices ADD COLUMN fee_gst REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE job_invoices ADD COLUMN fee_invoice_number TEXT",
+  // What Hyphening's accounts last took of this half, and why it was refused if it was (hyphening-accounts.ts).
+  "ALTER TABLE job_invoices ADD COLUMN accounts_hash TEXT",
+  "ALTER TABLE job_invoices ADD COLUMN accounts_error TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 55
+const SCHEMA_VERSION = 56
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

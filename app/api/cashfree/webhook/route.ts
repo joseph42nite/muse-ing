@@ -5,6 +5,7 @@ import { bookingStatusFor, verifyWebhook, webhookPayment, CashfreeConfigError } 
 import { settleGatewayPayment } from "@/lib/server/gateway-payments"
 import { settleSubscriptionPayment } from "@/lib/server/subscriptions"
 import { settleInvoicePayment } from "@/lib/server/invoice-payments"
+import { syncAccounts } from "@/lib/server/hyphening-accounts"
 import { settleJobPayment } from "@/lib/server/job-payments"
 import { markBookingPaid } from "@/lib/server/booking-ticket"
 
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
     run("INSERT INTO payment_events (id, booking_id, event_type, payload) VALUES (?,NULL,?,?)",
       crypto.randomUUID(), String(evt.type ?? "unknown"), raw)
     settleJobPayment(linkId, status)
+    void syncAccounts()
     return NextResponse.json({ ok: true })
   }
 

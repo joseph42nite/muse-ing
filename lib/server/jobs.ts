@@ -19,7 +19,8 @@ import { busyBetween, dayRange } from "./artist-calendar"
 import { isDay, logEnquiry } from "./enquiries"
 import { artistGstinOf, financialYear, nextArtistNumber, nextCommissionNumber, splitFee } from "./invoices"
 import { isVerified } from "./kyc"
-import { commissionPercent, gstin, GST_PERCENT, isValidGstin, jobCancellation, jobTerms, MAX_PLATFORM_FEE_PERCENT, round2 } from "./settings"
+import { ourInvoicesOf } from "./our-invoices"
+import { accountsLinked, commissionPercent, gstin, GST_PERCENT, isValidGstin, jobCancellation, jobTerms, MAX_PLATFORM_FEE_PERCENT, round2 } from "./settings"
 import { istToday } from "./subscriptions"
 
 export type JobInvoiceStatus = "unpaid" | "held" | "paid_out" | "refunded" | "void"
@@ -74,6 +75,10 @@ export interface JobInvoice {
   received_ref: string | null
   amount_received: number | null
   fee_received: number
+  fee_gst: number
+  fee_invoice_number: string | null
+  accounts_hash: string | null
+  accounts_error: string | null
   commission_invoice_number: string | null
   paid_out_at: string | null
   payout_ref: string | null
@@ -301,14 +306,17 @@ export function setJobCommission(id: string, percentIn: unknown): WriteResult {
   })
 }
 
-/** Marks an unpaid half received and raises our commission invoice. Callers hold a transaction and have checked the status. */
-export function markJobInvoiceReceived(j: JobRow, i: JobInvoice, reference: string, tds: number, fee = 0) {
+/** Marks an unpaid half received and raises our invoices: the commission, and the platform fee if they paid one. Callers hold a transaction and have checked the status. */
+export function markJobInvoiceReceived(j: JobRow, i: JobInvoice, reference: string, tds: number, fee = { amount: 0, gst: 0 }) {
   const s = resplit(j, i, j.commission_percent, tds)
+  // Hyphening's accounts number them in its own sequence. Only where those aren't connected do we number them here.
+  const number = (amount: number) => (amount > 0 && !accountsLinked() ? nextCommissionNumber(financialYear(istToday())) : null)
   run(
     `UPDATE job_invoices SET status = 'held', received_at = ?, received_ref = ?, tds_amount = ?, amount_received = ?, net_payout = ?,
-                             commission_invoice_number = ?, fee_received = ? WHERE id = ?`,
-    new Date().toISOString(), reference, tds, round2(i.amount + i.artist_gst - tds), s.net_payout, nextCommissionNumber(financialYear(istToday())), fee, i.id,
+                             commission_invoice_number = ?, fee_received = ?, fee_gst = ? WHERE id = ?`,
+    new Date().toISOString(), reference, tds, round2(i.amount + i.artist_gst - tds), s.net_payout, number(s.commission), fee.amount, fee.gst, i.id,
   )
+  run("UPDATE job_invoices SET fee_invoice_number = ? WHERE id = ?", number(fee.amount), i.id)
 }
 
 /** Full admins only: the client's payment for one half is in our account. We hold it for the artist. */
@@ -408,6 +416,12 @@ function moneyOf(j: JobRow, inv: JobInvoice[]) {
   }
 }
 
+/** Our own invoices on a half, for full admins. `in_accounts`: Hyphening's accounts have them. */
+function ourInvoiceList(i: JobInvoice) {
+  const d = i.received_at ? jobInvoice(i.id) : null
+  return d ? ourInvoicesOf(d).map((o) => ({ kind: o.kind, number: o.number, taxable: o.taxable, gst: o.gst, total: o.total, cancelled: o.cancelled, in_accounts: !!i.accounts_hash && !i.accounts_error })) : []
+}
+
 /**
  * Every job for Admin → Job invoices. Without `full` (an Enquiries-only login) our commission, the artist's share and
  * their payouts are left out altogether, and a half is just paid or not.
@@ -457,7 +471,7 @@ export function teamJobs(full: boolean) {
       refund_amount: i.refund_amount,
       sent_at: i.sent_at,
       sent_to: i.sent_to,
-      ...(full ? { tds: i.tds_amount, artist_gets: i.net_payout, paid_out_at: i.paid_out_at, payout_ref: i.payout_ref, commission_invoice_number: i.commission_invoice_number, extra_payments: extra.get(i.id) ?? null, fee_received: i.fee_received } : {}),
+      ...(full ? { tds: i.tds_amount, artist_gets: i.net_payout, paid_out_at: i.paid_out_at, payout_ref: i.payout_ref, commission_invoice_number: i.commission_invoice_number, extra_payments: extra.get(i.id) ?? null, our_invoices: ourInvoiceList(i), accounts_error: i.accounts_error } : {}),
     })),
     money: full ? moneyOf(j, inv) : null,
   }))

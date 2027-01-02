@@ -194,13 +194,14 @@ export function nextArtistNumber(artistId: string, fy: string) {
   return `${prefix}${String(n + 1).padStart(3, "0")}`
 }
 
-/** Our next commission invoice number for the financial year: HYP/2026-27/0001. */
+/** Our next commission invoice number for the financial year: MUS/2026-27/0001. Hyphening's own invoices are numbered in its portal, so ours start differently. */
 export function nextCommissionNumber(fy: string) {
-  const prefix = `HYP/${fy}/`
+  const prefix = `MUS/${fy}/`
   const n = Number(
     get<{ n: number | null }>(
       `SELECT MAX(CAST(substr(n, ?) AS INTEGER)) AS n
-         FROM (SELECT commission_invoice_number AS n FROM gig_invoices UNION ALL SELECT commission_invoice_number FROM job_invoices)
+         FROM (SELECT commission_invoice_number AS n FROM gig_invoices UNION ALL SELECT commission_invoice_number FROM job_invoices
+               UNION ALL SELECT fee_invoice_number FROM job_invoices)
         WHERE substr(n, 1, ?) = ?`,
       prefix.length + 1,
       prefix.length,

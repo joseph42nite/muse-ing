@@ -230,7 +230,7 @@ export default function SettingsPage() {
             </p>
             <PercentField
               label="Platform fee for paying online (%)"
-              hint="The client pays this on top of the invoice when they pay by UPI, card or netbanking. It's ours, and Cashfree's own fee comes out of it. Bank transfers have nothing added."
+              hint="The client pays this on top of the invoice when they pay by UPI, card or netbanking. It's ours, and Cashfree's own fee comes out of it. GST is added to it once a GSTIN is set. Bank transfers have nothing added."
               value={jobPlatform}
               onChange={setJobPlatform}
             />
