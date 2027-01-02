@@ -88,6 +88,23 @@ describe("leads from Meta's ad forms", () => {
     expect(await at("10004", "Muse-ing | ANISH | Leads")).toBe("anish")
   })
 
+  it("files Anjana Issar's leads under her Collective, whichever name the campaign uses", async () => {
+    artist("anjana", "Anjana Issar")
+    run("UPDATE users SET slug = 'anjana-issar' WHERE id = 'anjana'")
+    const at = async (id: string, campaign: string) => {
+      await post({ ...lead, meta_lead_id: id, campaign })
+      return rows().find((r: any) => r.meta_lead_id === id).artist_id
+    }
+    // No Collective profile: the lead stays with her.
+    expect(await at("20001", "Muse-ing |Anjana Issar | Booking | Instant Form | Jan 2027")).toBe("anjana")
+    artist("collective", "Anjana Issar's Collective")
+    run("UPDATE users SET slug = 'anjana-issar-s-collective' WHERE id = 'collective'")
+    expect(await at("20002", "Muse-ing |Anjana Issar | Booking | Instant Form | Jan 2027")).toBe("collective")
+    expect(await at("20003", "Muse-ing | Anjana Issar's Collective | Booking")).toBe("collective")
+    expect(await at("20004", "Muse-ing | Anjana Issar’s Collective | Booking")).toBe("collective")
+    expect(await at("20005", "Muse-ing | Anjana Issar and Anish | Booking")).toBeNull()
+  })
+
   it("takes a lead with only an email, and refuses one nobody can reach or read", async () => {
     expect((await post({ ...lead, phone: "" })).status).toBe(200)
     expect((await post({ ...lead, meta_lead_id: "10005", phone: "", email: "" })).status).toBe(400)
