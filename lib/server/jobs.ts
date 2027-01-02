@@ -15,6 +15,7 @@
 import crypto from "node:crypto"
 import { all, get, run, transaction } from "./db"
 import { createEvent, istDay, type WriteResult } from "./admin"
+import { ENQUIRY_STATUS_LABELS } from "@/lib/booking"
 import { busyBetween, dayRange } from "./artist-calendar"
 import { isDay, logEnquiry } from "./enquiries"
 import { artistGstinOf, financialYear, nextArtistNumber, nextCommissionNumber, splitFee } from "./invoices"
@@ -159,14 +160,14 @@ const saveTravel = (job: { id: string; artist_id: string; number: string }, from
     )
 }
 
-/** Turns a converted enquiry into a job with its two invoices. */
+/** Turns an enquiry into a job with its two invoices, marking it converted if it wasn't yet. */
 export function createJob(enquiryId: string, b: Record<string, unknown>, by: string): WriteResult<{ id: string; number: string }> | Clash {
   const e = get<{ status: string | null; artist_id: string | null; event_id: string | null; booking_type: string | null; venue: string | null; city: string | null; email: string | null }>(
     "SELECT status, artist_id, event_id, booking_type, venue, city, email FROM booking_enquiries WHERE id = ?",
     enquiryId,
   )
   if (!e) return bad("Enquiry not found.", 404)
-  if (e.status !== "confirmed") return bad("Mark the enquiry converted first.", 409)
+  if (e.status === "lost") return bad("This enquiry is marked “Not converted”. Change its status first.", 409)
   const live = get<{ number: string }>("SELECT number FROM booking_jobs WHERE enquiry_id = ? AND status = 'active'", enquiryId)
   if (live) return bad(`This enquiry is already ${live.number}.`, 409)
 
@@ -250,9 +251,9 @@ export function createJob(enquiryId: string, b: Record<string, unknown>, by: str
       )
     })
     saveTravel({ id, artist_id: artistId, number }, travel.from, travel.to, by)
-    run("UPDATE booking_enquiries SET artist_id = ?, event_id = ?, quoted_amount = ?, updated_at = ? WHERE id = ?", artistId, eventId, fee, new Date().toISOString(), enquiryId)
+    run("UPDATE booking_enquiries SET status = 'confirmed', artist_id = ?, event_id = ?, quoted_amount = ?, updated_at = ? WHERE id = ?", artistId, eventId, fee, new Date().toISOString(), enquiryId)
     // The team's history: never the commission.
-    logEnquiry(enquiryId, by, `Invoiced as ${number}: ₹${fee.toLocaleString("en-IN")} in two halves`)
+    logEnquiry(enquiryId, by, `${e.status === "confirmed" ? "" : `Marked “${ENQUIRY_STATUS_LABELS.confirmed}”\n`}Invoiced as ${number}: ₹${fee.toLocaleString("en-IN")} in two halves`)
     return { ok: true as const, id, number }
   })
 }

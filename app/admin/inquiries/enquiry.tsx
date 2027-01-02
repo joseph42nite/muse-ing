@@ -77,16 +77,16 @@ export interface EnquiryData<Contact = unknown> {
 /** Called or quoted, with no answer yet. */
 export const inProgress = (e: { status: EnquiryStatus }) => e.status === "contacted" || e.status === "quoted"
 
-/** Converted and ready for its two invoices: not invoiced yet, and not a gig that was already played. */
+/** Can become a job with its two invoices: not one already, not turned down, and not a gig that was already played. */
 export const canInvoice = (e: BookingEnquiry) =>
-  e.status === "confirmed" && !e.job_number && !(e.event_date_at && Date.parse(e.event_date_at) < Date.now())
+  e.status !== "lost" && !e.job_number && !(e.event_date_at && Date.parse(e.event_date_at) < Date.now())
 
 /** What the team does next for an enquiry, until it's invoiced or not converted. */
 export function nextStep(e: BookingEnquiry) {
   if (e.status === "pending") return `${e.phone ? "Call" : "Email"} ${e.name.split(/\s+/)[0]}`
   if (e.status === "contacted") return "Send a quote"
   if (e.status === "quoted") return "Get their answer"
-  return canInvoice(e) ? "Make the two invoices" : null
+  return canInvoice(e) ? "Give it a job number" : null
 }
 
 /** Today in India as YYYY-MM-DD, to compare with follow-up dates. */
@@ -279,7 +279,7 @@ export function EnquiryDialog({
           <div className="flex flex-wrap gap-2">
             {ready && (
               <Button variant="secondary" size="sm" type="button" onClick={saveThen(onMakeInvoices)}>
-                <FileText className="h-3.5 w-3.5" /> Save and make invoices
+                <FileText className="h-3.5 w-3.5" /> Save and convert to job
               </Button>
             )}
             {canConvert && (
@@ -345,7 +345,7 @@ export function EnquiryDialog({
         </p>
       )}
       {ready && (
-        <p className="text-[14px] text-[#F4EFE6]/78">Converted: “Save and make invoices” bills the fee in two halves and puts the gig on the calendar.</p>
+        <p className="text-[14px] text-[#F4EFE6]/78">“Save and convert to job” marks it converted, gives it a job number, bills the fee in two halves and puts the gig on the calendar.</p>
       )}
       {enquiry && <History key={enquiry.id} id={enquiry.id} />}
       {canDelete && (

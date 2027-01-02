@@ -299,7 +299,7 @@ function Jobs() {
       {loading && !data && <p className="micro text-[#F4EFE6]/78">Loading…</p>}
       {data && !rows.length && (
         <p className="admin-panel p-6 text-[15px]">
-          {data.jobs.length ? "No jobs match." : "No jobs yet. In Enquiries, mark one converted and choose Make invoices."}
+          {data.jobs.length ? "No jobs match." : "No jobs yet. In Enquiries, choose Convert to job on the one that said yes."}
         </p>
       )}
 

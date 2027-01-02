@@ -33,6 +33,7 @@ const GENERAL = "general"
 const ANY_STATUS = "any"
 const DUE = "due"
 const IN_PROGRESS = "progress"
+const HAS_JOB = "job"
 
 /** True when every word typed appears in one of the fields; a phone number also matches by its digits alone. */
 function matches(q: string, fields: (string | null | undefined)[]) {
@@ -124,10 +125,10 @@ export default function InquiriesPage() {
     if (!all) return all
     return all
       .filter((e) => pick === ALL || (pick === GENERAL ? !e.artist_id : e.artist_id === pick))
-      .filter((e) => statusPick === ANY_STATUS || (statusPick === DUE ? followUpDue(e) : statusPick === IN_PROGRESS ? inProgress(e) : e.status === statusPick))
+      .filter((e) => statusPick === ANY_STATUS || (statusPick === DUE ? followUpDue(e) : statusPick === IN_PROGRESS ? inProgress(e) : statusPick === HAS_JOB ? !!e.job_number : e.status === statusPick))
       .filter((e) =>
         matches(q, [
-          e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title, e.ad_campaign, e.source,
+          e.name, e.phone, e.email, e.city, e.venue, e.booking_type, e.message, e.admin_notes, e.event_title, e.ad_campaign, e.source, e.job_number,
           e.artist_id ? artistById.get(e.artist_id)?.name : "general",
         ]),
       )
@@ -196,7 +197,7 @@ export default function InquiriesPage() {
         if (e.job_number)
           return (
             <div onClick={(ev) => ev.stopPropagation()}>
-              Invoiced as{" "}
+              Job{" "}
               <Link href={`/admin/jobs?q=${e.job_number}`} className="font-medium underline underline-offset-4">
                 {e.job_number}
               </Link>
@@ -221,17 +222,23 @@ export default function InquiriesPage() {
               )}
               {open && (
                 <>
-                  <Button variant={e.status === "quoted" ? "primary" : "secondary"} size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "confirmed")}>
-                    Converted
-                  </Button>
+                  {canInvoice(e) ? (
+                    <Button variant={e.status === "quoted" ? "primary" : "secondary"} size="sm" type="button" disabled={busy} onClick={() => setInvoicing(e)}>
+                      <FileText className="h-3.5 w-3.5" /> Convert to job
+                    </Button>
+                  ) : (
+                    <Button variant={e.status === "quoted" ? "primary" : "secondary"} size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "confirmed")}>
+                      Converted
+                    </Button>
+                  )}
                   <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => void setStatus(e, "lost")}>
                     Not converted
                   </Button>
                 </>
               )}
-              {canInvoice(e) && (
+              {!open && canInvoice(e) && (
                 <Button size="sm" type="button" onClick={() => setInvoicing(e)}>
-                  <FileText className="h-3.5 w-3.5" /> Make invoices
+                  <FileText className="h-3.5 w-3.5" /> Convert to job
                 </Button>
               )}
               {!open && canCreateEvent && !e.event_id && (
@@ -283,7 +290,7 @@ export default function InquiriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Enquiries"
-        subtitle={<span className="max-sm:hidden">{`Booking enquiries from each artist's page, ad forms, and ones artists or our team add. Next step says what to do: call the client, quote, then mark it converted or not. A converted one becomes a job with two invoices. Click a row for the artist, quote, follow-up date notes and history. Contact-form messages are below.`}</span>}
+        subtitle={<span className="max-sm:hidden">{`Booking enquiries from each artist's page, ad forms, and ones artists or our team add. Next step says what to do: call the client, quote, then convert it to a job or mark it not converted. A job gets its number and two invoices. Click a row for the artist, quote, follow-up date notes and history. Contact-form messages are below.`}</span>}
         actions={
           <Button size="sm" type="button" onClick={() => setAdding(true)}>
             <Plus className="h-3.5 w-3.5" /> Add enquiry
@@ -292,12 +299,13 @@ export default function InquiriesPage() {
       />
       {notice && <p className="rounded-xl border border-white/10 px-4 py-2.5 text-[15px]">{notice}</p>}
 
-      <div role="group" aria-label="Enquiries by stage" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div role="group" aria-label="Enquiries by stage" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
         {(
           [
             ["pending", "New, to call", (e) => e.status === "pending"],
             [IN_PROGRESS, "In progress", inProgress],
             ["confirmed", "Converted", (e) => e.status === "confirmed"],
+            [HAS_JOB, "With a job number", (e) => !!e.job_number],
             ["lost", "Not converted", (e) => e.status === "lost"],
           ] as [string, string, (e: BookingEnquiry) => boolean][]
         ).map(([value, label, is]) => (
@@ -306,7 +314,7 @@ export default function InquiriesPage() {
             type="button"
             aria-pressed={statusPick === value}
             onClick={() => setStatusPick(statusPick === value ? ANY_STATUS : value)}
-            className={`admin-panel p-4 text-left max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-2 max-sm:p-3 transition hover:border-[#F4EFE6]/50 ${statusPick === value ? "border-[#F4EFE6]!" : ""}`}
+            className={`admin-panel p-4 text-left max-lg:first:col-span-2 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-2 max-sm:p-3 transition hover:border-[#F4EFE6]/50 ${statusPick === value ? "border-[#F4EFE6]!" : ""}`}
           >
             <span className="micro block text-[#F4EFE6]/85">{label}</span>
             <span className="title-x block text-[20px] sm:mt-3 sm:text-[24px]">{data?.enquiries.filter(is).length ?? "–"}</span>
@@ -347,6 +355,7 @@ export default function InquiriesPage() {
               </option>
             ))}
             <option value={IN_PROGRESS}>In progress ({data?.enquiries.filter(inProgress).length ?? 0})</option>
+            <option value={HAS_JOB}>With a job number ({data?.enquiries.filter((e) => e.job_number).length ?? 0})</option>
             <option value={DUE}>Follow-up due ({data?.enquiries.filter((e) => followUpDue(e)).length ?? 0})</option>
           </select>
         </label>
@@ -427,7 +436,7 @@ export default function InquiriesPage() {
         artists={pickers?.artists ?? []}
         onClose={() => setInvoicing(null)}
         onMade={(number) => {
-          setNotice(`${number} is ready: download both invoices from Invoices.`)
+          setNotice(`Converted to ${number}. Download or send both invoices from Invoices.`)
           void reload()
         }}
       />
