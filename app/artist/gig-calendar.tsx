@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { ChevronLeft, ChevronRight, MapPin, Navigation } from "lucide-react"
+import { ChevronLeft, ChevronRight, MapPin, Navigation, Plane } from "lucide-react"
 import { Button, buttonClass } from "@/components/button"
 import { cn } from "@/lib/utils"
 
@@ -16,9 +16,22 @@ export interface CalendarGig {
   cancelled?: boolean
 }
 
+/** Days the artist can't be booked: travel, or days off (lib/server/artist-calendar.ts). */
+export interface CalendarBlock {
+  id: string
+  starts_on: string
+  ends_on: string
+  kind: "travel" | "unavailable"
+  note: string | null
+  job_number: string | null
+  event_id: string | null
+  added_by: "artist" | "team"
+}
+
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1)
+const dayText = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
 /** "Toit Brewhouse, Indiranagar • Bengaluru" for a gig: the venue's name when we have its account, else what the gig says. */
 export const placeOf = (g: CalendarGig) => g.location_name || g.venue_name || "Venue to be confirmed"
@@ -45,13 +58,20 @@ export function DirectionsLink({ gig, className }: { gig: CalendarGig; className
  */
 export function GigCalendar({
   gigs,
+  blocks = [],
   activeGigId,
   onOpen,
+  onBlock,
+  onUnblock,
 }: {
   gigs: CalendarGig[]
+  blocks?: CalendarBlock[]
   activeGigId?: string
   /** Open this show's stage. */
   onOpen: (id: string) => void
+  /** Block days, starting from the picked one. */
+  onBlock?: (day: string) => void
+  onUnblock?: (b: CalendarBlock) => void
 }) {
   const today = useMemo(() => new Date(), [])
   const byDay = useMemo(() => {
@@ -82,6 +102,9 @@ export function GigCalendar({
     return d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth() && !g.cancelled
   }).length
   const pickedGigs = byDay.get(picked) ?? []
+  // On a gig's own day its travel goes without saying.
+  const awayOn = (k: string) => blocks.filter((b) => b.starts_on <= k && k <= b.ends_on && !(byDay.get(k) ?? []).some((g) => g.id === b.event_id))
+  const pickedBlocks = awayOn(picked)
   const pickedDate = new Date(`${picked}T12:00:00`)
 
   return (
@@ -123,6 +146,7 @@ export function GigCalendar({
             const k = key(d)
             const list = byDay.get(k) ?? []
             const live = list.filter((g) => !g.cancelled)
+            const away = awayOn(k)
             const outside = d.getMonth() !== month.getMonth()
             const isToday = k === key(today)
             const isPicked = k === picked
@@ -132,7 +156,7 @@ export function GigCalendar({
                 type="button"
                 onClick={() => setPicked(k)}
                 aria-pressed={isPicked}
-                aria-label={`${d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}${list.length ? `, ${list.length} gig${list.length === 1 ? "" : "s"}` : ""}`}
+                aria-label={`${d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}${list.length ? `, ${list.length} gig${list.length === 1 ? "" : "s"}` : ""}${away.length ? (away[0].kind === "travel" ? ", travelling" : ", not available") : ""}`}
                 className={cn(
                   "flex min-h-[58px] flex-col rounded-xl border p-1.5 text-left transition sm:min-h-[92px] sm:p-2",
                   isPicked ? "border-[#F4EFE6] bg-[#F4EFE6]/[0.1]" : "border-white/[0.07] hover:border-[#F4EFE6]/45",
@@ -171,6 +195,12 @@ export function GigCalendar({
                     </span>
                   </>
                 )}
+                {away.length > 0 && (
+                  <span className="mt-1 flex w-full min-w-0 items-center gap-1 rounded-md border border-dashed border-[#F4EFE6]/40 px-0.5 py-0.5 max-sm:justify-center text-[12px] font-semibold leading-tight text-[#F4EFE6]/90 sm:mt-1.5 sm:px-1.5 sm:py-1">
+                    {away[0].kind === "travel" && <Plane aria-hidden className="h-3 w-3 shrink-0" />}
+                    <span className={cn("sm:truncate", away[0].kind === "travel" ? "max-sm:hidden" : "")}>{away[0].kind === "travel" ? "Travel" : "Off"}</span>
+                  </span>
+                )}
               </button>
             )
           })}
@@ -178,9 +208,34 @@ export function GigCalendar({
       </section>
 
       <section className="admin-panel p-5 sm:p-6" aria-live="polite">
-        <h2 className="micro text-[#F4EFE6]">{pickedDate.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="micro text-[#F4EFE6]">{pickedDate.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</h2>
+          {onBlock && (
+            <Button variant="secondary" size="sm" type="button" onClick={() => onBlock(picked)}>
+              Block days
+            </Button>
+          )}
+        </div>
+        {pickedBlocks.map((b) => (
+          <div key={b.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#F4EFE6]/35 px-4 py-3 text-[15px]">
+            <div>
+              <p className="font-medium">
+                {b.kind === "travel" ? "Travelling" : "Not available"} {dayText(b.starts_on)}
+                {b.ends_on !== b.starts_on && ` to ${dayText(b.ends_on)}`}
+              </p>
+              <p className="text-[14px] text-[#F4EFE6]/78">
+                {[b.note, b.added_by === "artist" ? "Blocked by you" : `Set by our team${b.job_number ? ` for ${b.job_number}` : ""}`].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            {b.added_by === "artist" && onUnblock && (
+              <Button variant="secondary" size="sm" type="button" onClick={() => onUnblock(b)}>
+                Free these days
+              </Button>
+            )}
+          </div>
+        ))}
         {!pickedGigs.length ? (
-          <p className="fine mt-3">No gig on this day.</p>
+          !pickedBlocks.length && <p className="fine mt-3">No gig on this day.</p>
         ) : (
           <ul className="mt-2 divide-y divide-white/[0.07]">
             {pickedGigs.map((g) => (

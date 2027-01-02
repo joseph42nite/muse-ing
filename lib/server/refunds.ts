@@ -133,7 +133,10 @@ export function deletionPreview(eventId: string): DeletionPreview | null {
   const online = money.filter((b) => !byHand(b))
   const hand = money.filter(byHand)
   const sum = (rows: PaidRow[]) => round2(rows.reduce((s, b) => s + owed(b), 0))
-  const blocked = !paid.length
+  const job = get<{ number: string }>("SELECT number FROM booking_jobs WHERE event_id = ? AND status = 'active'", eventId)
+  const blocked = job
+    ? `This gig is booked as ${job.number}. Cancel the job in Money → Job invoices first.`
+    : !paid.length
     ? null
     : Date.parse(gig.date) <= Date.now() || paid.some((b) => b.arrived_at)
       ? "This gig has started or already happened, and it sold tickets, so it's kept for your accounts."

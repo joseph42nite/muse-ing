@@ -16,8 +16,8 @@ interface Login {
 const EMPTY = { name: "", email: "", password: "" }
 
 /**
- * Logins that open only Admin → Today and Enquiries: for someone who follows up booking enquiries without seeing
- * money, artists' details or settings. They sign in at the admin sign-in like an admin.
+ * Logins for someone who follows up booking enquiries: Today, Enquiries, job invoices and the calendar, without our
+ * commission, artists' details or settings. They sign in at the admin sign-in like an admin.
  */
 export function EnquiryLogins() {
   const { data, error, loading, reload } = useAdminData<Login[]>("/api/admin/enquiry-logins")
@@ -33,7 +33,7 @@ export function EnquiryLogins() {
     setFormError(null)
     try {
       await adminWrite("/api/admin/enquiry-logins", "POST", f)
-      setNotice(`${f.name} can now sign in with ${f.email.trim().toLowerCase()} at the admin sign-in and will only see Today and Enquiries.`)
+      setNotice(`${f.name} can now sign in with ${f.email.trim().toLowerCase()} at the admin sign-in and will see Today, Enquiries, Invoices and the calendar.`)
       setF(EMPTY)
       void reload()
     } catch (err) {
@@ -59,8 +59,9 @@ export function EnquiryLogins() {
       <div>
         <h2 className="text-lg text-[#F4EFE6]">Enquiries-only logins</h2>
         <p className="text-[14px] text-[#F4EFE6]/78">
-          For someone who follows up booking enquiries. They sign in at the admin sign-in and see only Today (who to call) and Enquiries: no money,
-          artists, venues or settings, and they can&apos;t create events.
+          For someone who follows up booking enquiries. They sign in at the admin sign-in and see Today (who to call), Enquiries, the invoices of
+          converted enquiries and every artist&apos;s calendar. They can make and download invoices, but never see our commission or what the
+          artist gets, and can&apos;t record payments.
         </p>
       </div>
       {notice && <p className="rounded-xl border border-white/10 px-3 py-2 text-[15px]">{notice}</p>}

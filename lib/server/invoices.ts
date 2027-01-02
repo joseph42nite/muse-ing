@@ -101,7 +101,7 @@ export function commissionFor(eventId: string) {
 }
 
 /** The artist's GSTIN once verified, which adds their 18% GST to a fee invoice. */
-const artistGstinOf = (artistId: string) =>
+export const artistGstinOf = (artistId: string) =>
   get<{ g: string | null }>("SELECT artist_gstin AS g FROM users WHERE id = ? AND kyc_status = 'approved'", artistId)?.g ?? null
 
 /**
@@ -160,6 +160,8 @@ export function cantInvoice(g: GigForInvoice, today = istToday(), kind: GigType 
   if (g.fee_status === "Paid") return "This gig's fee has already been paid."
   if (!partsOf(g).includes(kind))
     return kind === "ticketed" ? "This gig isn't ticketed." : "No fee has been agreed for this gig yet. Ask the Muse-ing team."
+  const job = get<{ number: string }>("SELECT number FROM booking_jobs WHERE event_id = ? AND status = 'active'", g.id)
+  if (job && kind === "fee") return `This gig's fee is already invoiced as ${job.number}.`
   if (istDayOf(g.date) > today) return "You can raise the invoice on the day of the gig or after."
   if (kind === "ticketed" && !(ticketSales(g.id).amount > 0)) return "No tickets were sold for this gig."
   if (get("SELECT 1 FROM gig_invoices WHERE event_id = ? AND kind = ? AND status <> 'void'", g.id, kind))
@@ -171,13 +173,18 @@ export function cantInvoice(g: GigForInvoice, today = istToday(), kind: GigType 
   return null
 }
 
-/** The artist's next invoice number for the financial year: MI/2026-27/001. Numbers run per artist. */
-function nextArtistNumber(artistId: string, fy: string) {
+/**
+ * The artist's next invoice number for the financial year: MI/2026-27/001. Numbers run per artist, across gig
+ * invoices and the invoices of booking jobs (jobs.ts).
+ */
+export function nextArtistNumber(artistId: string, fy: string) {
   const prefix = `MI/${fy}/`
   // The highest number so far, not a count, so a number is never reused.
   const n = Number(
     get<{ n: number | null }>(
-      "SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n FROM gig_invoices WHERE artist_id = ? AND substr(number, 1, ?) = ?",
+      `SELECT MAX(CAST(substr(number, ?) AS INTEGER)) AS n
+         FROM (SELECT artist_id, number FROM gig_invoices UNION ALL SELECT artist_id, number FROM job_invoices)
+        WHERE artist_id = ? AND substr(number, 1, ?) = ?`,
       prefix.length + 1,
       artistId,
       prefix.length,
@@ -188,11 +195,13 @@ function nextArtistNumber(artistId: string, fy: string) {
 }
 
 /** Our next commission invoice number for the financial year: HYP/2026-27/0001. */
-function nextCommissionNumber(fy: string) {
+export function nextCommissionNumber(fy: string) {
   const prefix = `HYP/${fy}/`
   const n = Number(
     get<{ n: number | null }>(
-      "SELECT MAX(CAST(substr(commission_invoice_number, ?) AS INTEGER)) AS n FROM gig_invoices WHERE substr(commission_invoice_number, 1, ?) = ?",
+      `SELECT MAX(CAST(substr(n, ?) AS INTEGER)) AS n
+         FROM (SELECT commission_invoice_number AS n FROM gig_invoices UNION ALL SELECT commission_invoice_number FROM job_invoices)
+        WHERE substr(n, 1, ?) = ?`,
       prefix.length + 1,
       prefix.length,
       prefix,
@@ -545,7 +554,9 @@ export function artistEarnings(artistId: string, today = istToday()) {
     sumOf(`SELECT COALESCE(SUM(amount - platform_fee), 0) AS n FROM artist_transactions WHERE artist_id = ? AND status = 'paid' AND ${where}`, artistId)
   const inv = (status: InvoiceStatus) => sumOf("SELECT COALESCE(SUM(net_payout), 0) AS n FROM gig_invoices WHERE artist_id = ? AND status = ?", artistId, status)
 
-  const gigReady = inv("venue_paid")
+  // Booking jobs (jobs.ts) count with the gig invoices: the client's money is with us, or still to come, or passed on.
+  const jobs = (status: string) => sumOf("SELECT COALESCE(SUM(net_payout), 0) AS n FROM job_invoices WHERE artist_id = ? AND status = ?", artistId, status)
+  const gigReady = round2(inv("venue_paid") + jobs("held"))
   const tipsDue = net("payout_status = 'owed'")
   return {
     today,
@@ -564,8 +575,8 @@ export function artistEarnings(artistId: string, today = istToday()) {
     tips_due: tipsDue,
     total_due: round2(gigReady + tipsDue),
     // Invoiced but the venue hasn't paid us yet.
-    gig_awaiting_venue: inv("raised"),
-    gig_paid_out: inv("settled"),
+    gig_awaiting_venue: round2(inv("raised") + jobs("unpaid")),
+    gig_paid_out: round2(inv("settled") + jobs("paid_out")),
   }
 }
 

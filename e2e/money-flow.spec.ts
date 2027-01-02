@@ -29,15 +29,22 @@ let venue: Page
 let admin: Page
 
 const signIn = async (page: Page, url: string, email: string) => {
-  await page.goto(url)
-  // The artist sign-in shows Google first, with the email form behind a button.
-  const field = page.getByLabel("Email")
-  const byEmail = page.getByRole("button", { name: /email/i })
-  await expect(field.or(byEmail).filter({ visible: true }).first()).toBeVisible()
-  if (!(await field.isVisible())) await byEmail.first().click()
-  await field.fill(email)
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
-  await page.getByRole("button", { name: /sign in/i }).click()
+  // With Google sign-in on, the artist login keeps the password form folded away.
+  const emailField = page.getByLabel("Email")
+  const unfold = page.getByRole("button", { name: "Use email and password instead" })
+  // Reloaded if it doesn't open: the dev server sometimes drops a script while it compiles, and the page never hydrates.
+  await expect(async () => {
+    await page.goto(url, { waitUntil: "load" })
+    if (await unfold.isVisible()) await unfold.click()
+    await expect(emailField).toBeVisible({ timeout: 5_000 })
+    await emailField.fill(email)
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
+    // Pressed before the page is interactive, the button just reloads the form: try again until it signs in.
+    const signedIn = page.waitForResponse((r) => r.url().endsWith("/api/auth/login"), { timeout: 15_000 })
+    signedIn.catch(() => {})
+    await page.getByRole("button", { name: /sign in/i }).click()
+    expect((await signedIn).ok()).toBe(true)
+  }).toPass({ timeout: 180_000 })
 }
 
 /** Clicks a portal sidebar link or button (the desktop sidebar; the phone menu copy stays hidden). */
@@ -85,6 +92,8 @@ test.beforeAll(async ({ browser: b, request }) => {
     ADMIN_EMAIL,
     hashPassword(PASSWORD),
   )
+  // enquiries.spec.ts marks this artist's tour seen; here it has to be offered, whatever ran before.
+  db.prepare("UPDATE users SET tour_seen_at = NULL WHERE email = 'artist@museing.com'").run()
   db.close()
   // Separate browsers for each person: sessions are per host anyway.
   artist = await (await browser.newContext()).newPage()
@@ -176,7 +185,7 @@ test("artist sees today's tips, follows and upvotes, and raises the invoice with
   await expect(invoice).toContainText(/MI\/\d{4}-\d{2}\/001/)
   await expect(invoice).toContainText("₹8,000")
   await expect(invoice).toContainText("Waiting on venue")
-  await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on venues\s*₹8,000/)
+  await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on clients\s*₹8,000/)
   await expect(artist.locator("main")).not.toContainText("₹10,000")
 })
 
@@ -253,5 +262,5 @@ test("artist sees the gig paid and what's still due", async () => {
   await expect(invoice).toContainText("TDS by venue ₹1,000 · on your PAN")
   // Still due: the tip (₹95) plus the demo tips and dedications seeded before Cashfree (not marked owed).
   await expect(artist.getByTestId("artist-due")).toContainText(/Tips & dedications\s*₹95/)
-  await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on venues\s*₹0/)
+  await expect(artist.getByTestId("artist-due")).toContainText(/Waiting on clients\s*₹0/)
 })

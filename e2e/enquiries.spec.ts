@@ -96,6 +96,7 @@ test("an artist's enquiry is followed up in the admin portal", async ({ browser,
   await expect(row).toContainText("Get their answer")
   await row.getByRole("button", { name: "Converted", exact: true }).click()
   await expect(row.getByRole("button", { name: "Create event" })).toBeVisible()
+  await expect(row.getByRole("button", { name: "Make invoices" })).toBeVisible()
 
   await other.getByRole("button", { name: "Not converted" }).click()
   await expect(other).toContainText("Nothing left to do")
@@ -151,7 +152,7 @@ test("an Enquiries-only login works from Today, adds a lead by hand and sees not
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   await signIn(page, `${ADMIN}/login`, "e2e-leads@museing.com")
   await expect(page).toHaveURL(`${ADMIN}/admin/today`, FIRST_LOAD)
-  await expect(page.locator("aside nav").getByRole("link")).toHaveText([/Today/, /Enquiries/])
+  await expect(page.locator("aside nav").getByRole("link")).toHaveText([/Today/, /Enquiries/, /Invoices/, /Calendar/])
   for (const path of ["/", "/admin/events", "/admin/settings", "/admin/invoices"]) {
     await page.goto(`${ADMIN}${path}`)
     await expect(page).toHaveURL(`${ADMIN}/admin/today`)

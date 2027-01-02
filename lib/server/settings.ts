@@ -1,4 +1,5 @@
 // Settings the admin changes from the panel, stored in app_settings.
+import { DEFAULT_JOB_CANCELLATION, DEFAULT_JOB_TERMS } from "@/lib/job-terms"
 import { get, run } from "./db"
 
 export const DEFAULT_PLATFORM_FEE_PERCENT = 10
@@ -108,3 +109,9 @@ export function setCollectionAccount(a: Partial<CollectionAccount>) {
   clean.ifsc = clean.ifsc.toUpperCase()
   setSetting("collection_account", JSON.stringify(clean))
 }
+
+/** The terms and cancellation policy printed on booking job invoices (jobs.ts), one clause per line. A job keeps the ones it was made with. */
+export const jobTerms = () => setting("job_terms") || DEFAULT_JOB_TERMS
+export const setJobTerms = (s: string) => setSetting("job_terms", s)
+export const jobCancellation = () => setting("job_cancellation") || DEFAULT_JOB_CANCELLATION
+export const setJobCancellation = (s: string) => setSetting("job_cancellation", s)

@@ -7,12 +7,16 @@ import {
   GST_PERCENT,
   gstin,
   isValidGstin,
+  jobCancellation,
+  jobTerms,
   MAX_PLATFORM_FEE_PERCENT,
   platformFeePercent,
   setCollectionAccount,
   setCommissionPercent,
   setCompanyName,
   setGstin,
+  setJobCancellation,
+  setJobTerms,
   setPlatformFeePercent,
   setTipFeePercent,
   tipFeePercent,
@@ -32,6 +36,8 @@ const current = () => ({
   gst_percent: GST_PERCENT,
   gateway_fee_percent: gatewayFeePercent(),
   gateway_fee_label: gatewayFeeLabel(gatewayFeePercent()),
+  job_terms: jobTerms(),
+  job_cancellation: jobCancellation(),
   cancel_policy: cancelPolicy(),
   cancel_policy_text: policyText(cancelPolicy()),
 })
@@ -96,5 +102,8 @@ export async function PATCH(req: Request) {
   if (policy && typeof policy === "object") setCancelPolicy(policy)
   if (typeof b.company_name === "string" && b.company_name.trim()) setCompanyName(b.company_name.trim().slice(0, 120))
   if (account && typeof account === "object") setCollectionAccount(account)
+  // Printed on booking job invoices made from now on. Empty goes back to the standard wording.
+  if (typeof b.job_terms === "string") setJobTerms(b.job_terms.trim().slice(0, 8000))
+  if (typeof b.job_cancellation === "string") setJobCancellation(b.job_cancellation.trim().slice(0, 8000))
   return Response.json(current())
 }

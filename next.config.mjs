@@ -25,6 +25,8 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // Reads its font data from its own folder, so it can't be bundled (lib/server/job-pdf.ts).
+  serverExternalPackages: ["pdfkit"],
   experimental: {
     // Remind us (and coding agents) to upgrade when the installed Next.js has a security advisory
     agentUpgrade: "security",

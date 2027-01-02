@@ -242,8 +242,11 @@ export function adminMenuCounts() {
   const n = (sql: string) => get<{ n: number }>(sql)?.n ?? 0
   return {
     kyc: n("SELECT COUNT(*) AS n FROM users WHERE kyc_status = 'submitted'"),
-    // Venues have paid these; the artist has not been paid yet.
-    invoices: n("SELECT COUNT(*) AS n FROM gig_invoices WHERE status = 'venue_paid'"),
+    // Venues have paid these; the artist has not been paid yet. Booking jobs count once the gig has been played.
+    invoices:
+      n("SELECT COUNT(*) AS n FROM gig_invoices WHERE status = 'venue_paid'") +
+      n(`SELECT COUNT(DISTINCT i.job_id) AS n FROM job_invoices i JOIN booking_jobs j ON j.id = i.job_id
+          WHERE i.status = 'held' AND (j.status = 'cancelled' OR j.event_date <= date('now', '+330 minutes'))`),
     refunds: n("SELECT COUNT(*) AS n FROM refund_requests WHERE status = 'pending'"),
     // Complaints and suggestions nobody has closed yet.
     feedback: n("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'"),
@@ -312,6 +315,10 @@ export function updateBookingEnquiry(id: string, b: EnquiryInput, by: string | n
     if (e && !get("SELECT 1 FROM events WHERE id = ?", e)) return bad("That event doesn't exist.")
     out.event_id = e
   }
+  // Once it's invoiced, the job holds the artist, the fee and the gig.
+  const job = get<{ number: string }>("SELECT number FROM booking_jobs WHERE enquiry_id = ? AND status = 'active'", id)
+  if (job && (["artist_id", "status", "quoted_amount", "event_id"] as const).some((k) => out[k] !== undefined && out[k] !== was[k]))
+    return bad(`This enquiry is invoiced as ${job.number}. An admin has to cancel that job before its artist, status or amount can change.`, 409)
   const cols = Object.keys(out)
   const noAnswer = b.no_answer === true
   if (!cols.length && !noAnswer) return bad("Nothing to update.")
@@ -367,10 +374,13 @@ export function listBookingEnquiries() {
     event_id: string | null
     event_title: string | null
     event_date_at: string | null
+    /** The job it's invoiced as (jobs.ts). */
+    job_number: string | null
   }>(
     `SELECT b.id, b.artist_id, b.name, b.phone, b.email, b.booking_type, b.city, b.event_date, b.guests, b.budget, b.venue,
             b.message, b.page_url, b.added_by, b.source, b.ad_campaign, b.created_at, COALESCE(b.status, 'pending') AS status, b.quoted_amount, b.admin_notes,
             b.follow_up_on, b.updated_at, b.event_id, e.title AS event_title, e.date AS event_date_at,
+            (SELECT j.number FROM booking_jobs j WHERE j.enquiry_id = b.id AND j.status = 'active') AS job_number,
             (SELECT MAX(l.created_at) FROM enquiry_log l WHERE l.enquiry_id = b.id AND l.kind = 'update') AS last_worked_at
        FROM booking_enquiries b LEFT JOIN events e ON e.id = b.event_id
       ORDER BY b.created_at DESC LIMIT 2000`,
@@ -587,7 +597,8 @@ function eventFields(b: EventInput, partial: boolean) {
   return { ok: true as const, fields: out }
 }
 
-export function createEvent(b: EventInput, createdBy: string): WriteResult {
+/** `createdBy` null: nobody's (an account's events go when the account does). */
+export function createEvent(b: EventInput, createdBy: string | null): WriteResult {
   const v = eventFields(b, false)
   if (!v.ok) return v
   const id = crypto.randomUUID()
@@ -985,7 +996,8 @@ export function artistGigs(artistId: string) {
 export function settleArtist(artistId: string): WriteResult<{ id: string; settled: number; skipped: number }> {
   if (!get("SELECT 1 FROM users WHERE id = ? AND role = 'artist'", artistId)) return bad("Artist not found.", 404)
   const due = `artist_id = ? AND date <= ? AND artist_fee IS NOT NULL AND COALESCE(fee_status, 'Pending') IN ('Pending', 'Advance Paid')`
-  const invoiced = `EXISTS (SELECT 1 FROM gig_invoices i WHERE i.event_id = events.id AND i.status IN ('raised', 'venue_paid'))`
+  const invoiced = `(EXISTS (SELECT 1 FROM gig_invoices i WHERE i.event_id = events.id AND i.status IN ('raised', 'venue_paid'))
+                     OR EXISTS (SELECT 1 FROM booking_jobs j WHERE j.event_id = events.id AND j.status = 'active'))`
   const now = new Date().toISOString()
   return transaction(() => {
     const skipped = get<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE ${due} AND ${invoiced}`, artistId, now)?.n ?? 0
@@ -1052,6 +1064,17 @@ export function listSchedule(from?: string, artistId?: string): ScheduleRow[] {
   for (const g of group((r) => on(r, r.venue_id ? `${r.venue_id}|${r.day}` : null)))
     for (const r of g) r.clashes.push(`${r.venue_name} hosts ${g.length} gigs this day`)
   for (const r of rows) if (!r.artist_id && r.fee_status !== "Cancelled") r.clashes.push("No artist booked")
+  // Days the artist is travelling or has blocked, except the trip for this very gig.
+  const blocks = all<{ artist_id: string; starts_on: string; ends_on: string; kind: string; event_id: string | null }>(
+    `SELECT b.artist_id, b.starts_on, b.ends_on, b.kind, j.event_id FROM artist_blocks b LEFT JOIN booking_jobs j ON j.id = b.job_id
+      WHERE b.ends_on >= ?`,
+    istDay(new Date(start).toISOString()),
+  )
+  for (const r of rows) {
+    if (r.fee_status === "Cancelled") continue
+    const b = blocks.find((x) => x.artist_id === r.artist_id && x.event_id !== r.id && x.starts_on <= r.day && r.day <= x.ends_on)
+    if (b) r.clashes.push(b.kind === "travel" ? `${r.artist_name} is travelling this day` : `${r.artist_name} isn't available this day`)
+  }
 
   return artistId ? rows.filter((r) => r.artist_id === artistId) : rows
 }
@@ -1064,14 +1087,14 @@ export function pickers() {
   }
 }
 
-/** Logins that can only open Admin → Today and Enquiries (users.admin_access = 'enquiries'). */
+/** Logins limited to the pages in lib/enquiries-access.ts (users.admin_access = 'enquiries'). */
 export function listEnquiryLogins() {
   return all<{ id: string; name: string; email: string; created_at: string }>(
     "SELECT id, name, email, created_at FROM users WHERE role = 'admin' AND admin_access = 'enquiries' ORDER BY created_at",
   )
 }
 
-/** Adds a login for Today and Enquiries only. The admin chooses its password. */
+/** Adds an Enquiries-only login. The admin chooses its password. */
 export function createEnquiryLogin(b: { name?: unknown; email?: unknown; password?: unknown }): WriteResult {
   const name = text(b.name, 100)
   const email = String(b.email ?? "").trim().toLowerCase()

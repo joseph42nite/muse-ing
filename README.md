@@ -60,6 +60,18 @@ tab, and the admin Artists page shows what's still to be paid out, with a **Mark
 you've transferred it. Without Cashfree keys, a development server replaces the tip and dedication
 checkout with a local link that marks the payment paid, so the flow can be tried end to end.
 
+**Booking jobs.** A converted enquiry becomes a job (Admin → Enquiries → **Make invoices**): a job number, two
+50% invoices from the artist to the client, a private gig, and the artist's travel days on the calendar. Each
+invoice downloads as a PDF with the terms and cancellation policy from Admin → Settings. The client pays us; a full
+admin marks each half received (until then it's on Admin → Today from 3 days before it's due), and then pays the artist less our commission (20% unless set in Settings, on the
+artist, or on the job). Enquiries-only logins make and download invoices but never get the commission or the
+artist's share from the server; they can also email an invoice to the client with its PDF (**Send**, `lib/server/job-mail.ts`); the artist sees all of it under Money. Cancelling a job voids what's unpaid and
+leaves money received to be refunded or paid out. The code is in `lib/server/jobs.ts` and `lib/server/job-pdf.ts`.
+
+**Artist calendars.** Admin → Events → Artist calendars (Calendar for an Enquiries-only login) shows gigs, travel and
+days off for one artist or all of them. Travel is set with the job, artists block their own days in Shows, and the
+team can block days for anyone. Booking over them asks for confirmation (`lib/server/artist-calendar.ts`).
+
 **Coupons.** Admin → Coupons makes discount codes for an artist (their gigs) or a promoter (any
 gig; sales count for them), with code ideas built from the name. Each code takes a percentage off
 and covers a set number of tickets; a booking needing more than are left gets no discount. Seats

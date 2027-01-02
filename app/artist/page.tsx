@@ -48,6 +48,7 @@ import { KycForm, kycLine, type KycSummary } from "./kyc-form"
 import { InstagramStep } from "./instagram-step"
 import { PhotoUpload, StagePhotos } from "./photo-upload"
 import { DirectionsLink, GigCalendar } from "./gig-calendar"
+import { JobMoney } from "./job-money"
 import { PlaylistsView, loadedLine, playlistPost, type Playlist } from "./playlists"
 import { Practice, isLeftover, practice, setPractice } from "./practice"
 import { TourEnd, TourGuide, TourWelcome } from "./tour"
@@ -359,6 +360,8 @@ export default function ArtistDashboardPage() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [newShowOpen, setNewShowOpen] = useState(false)
   const [enquiryOpen, setEnquiryOpen] = useState(false)
+  // Days off being blocked, while the form is open
+  const [daysOff, setDaysOff] = useState<{ starts_on: string; ends_on: string; kind: string; note: string } | null>(null)
   // Shows as a month calendar or a plain list; enquiries filtered by what's still ahead
   const [showsMode, setShowsMode] = useState<"calendar" | "list">("calendar")
   const [enquiryFilter, setEnquiryFilter] = useState<"all" | "new" | "ahead">("all")
@@ -786,6 +789,8 @@ export default function ArtistDashboardPage() {
     tipFeePercent = 5,
     kyc = null as KycSummary | null,
     enquiries = [] as any[],
+    jobs = [],
+    blocks = [],
   } = data || {}
 
   // Their public booking page, and enquiries from the last week (the Bookings badge)
@@ -1675,7 +1680,23 @@ export default function ArtistDashboardPage() {
           </>
         }
       />
-      {showsMode === "calendar" && <GigCalendar gigs={gigs} activeGigId={activeGig?.id} onOpen={switchShow} />}
+      {showsMode === "calendar" && (
+        <GigCalendar
+          gigs={gigs}
+          blocks={blocks}
+          activeGigId={activeGig?.id}
+          onOpen={switchShow}
+          onBlock={tour || artist?.role !== "artist" ? undefined : (d) => setDaysOff({ starts_on: d, ends_on: d, kind: "unavailable", note: "" })}
+          onUnblock={async (b) => {
+            try {
+              await artistPost({ action: "unblock_days", block_id: b.id })
+            } catch (e) {
+              alert(e instanceof Error ? e.message : "Couldn't free those days.")
+            }
+            fetchDashboard(selectedEventId || undefined)
+          }}
+        />
+      )}
       {showsMode === "list" && (
       <Panel title="All shows" meta={<span className="micro text-[#F4EFE6]/72">{gigs.length}</span>}>
         {!gigs.length ? (
@@ -1816,6 +1837,14 @@ export default function ArtistDashboardPage() {
                     .join(" · ") || "Details to be confirmed"}
                   {q.added_by === "artist" && <span className="text-[#F4EFE6]/75"> · Added by you</span>}
                 </p>
+                {q.job_number && (
+                  <p className="mt-1.5 text-[15px]">
+                    Booked as {q.job_number}.{" "}
+                    <button type="button" className="underline underline-offset-4" onClick={() => setView("money")}>
+                      See the payments
+                    </button>
+                  </p>
+                )}
                 {q.message && <p className="mt-2 whitespace-pre-line text-[14.5px] text-[#F4EFE6]/75">&ldquo;{q.message}&rdquo;</p>}
               </li>
             ))}
@@ -1883,18 +1912,27 @@ export default function ArtistDashboardPage() {
             <div className="mt-5 grid grid-cols-1 gap-4 border-t border-[#F4EFE6]/20 pt-4 sm:grid-cols-3">
               <p className="micro leading-[1.5]">
                 Gig fees <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_due)}</span>
-                <span className="block normal-case tracking-normal text-[#F4EFE6]/78">Venue has paid, payout next</span>
+                <span className="block normal-case tracking-normal text-[#F4EFE6]/78">Paid to {company}, payout next</span>
               </p>
               <p className="micro leading-[1.5]">
                 Tips &amp; dedications <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.tips_due)}</span>
                 <span className="block normal-case tracking-normal text-[#F4EFE6]/78">After the {tipFeePercent}% fee on tips (GST included)</span>
               </p>
               <p className="micro leading-[1.5]">
-                Waiting on venues <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_awaiting_venue)}</span>
+                Waiting on clients <span className="block text-[18px] text-[#F4EFE6]">{rupees(earnings.gig_awaiting_venue)}</span>
                 <span className="block normal-case tracking-normal text-[#F4EFE6]/78">Invoiced, not paid to {company} yet</span>
               </p>
             </div>
           </section>
+
+          {jobs.length > 0 && (
+            <Panel title="Bookings" meta={<span className="micro text-[#F4EFE6]/72">{jobs.length}</span>}>
+              <p className="fine mb-4 text-[15px]!">
+                Enquiries that became bookings. The client pays {company} in two halves, {company} holds the money for you and pays you after its commission.
+              </p>
+              <JobMoney jobs={jobs} company={company} />
+            </Panel>
+          )}
 
           {gigs.some((g: any) => gigPay(g) && !g.cancelled) && (
             <Panel title="Gig payments" meta={<span className="micro text-[#F4EFE6]/72">From {company}</span>}>
@@ -2494,6 +2532,36 @@ export default function ArtistDashboardPage() {
             View your booking page
           </a>
         )}
+      </FormDialog>
+
+      <FormDialog
+        open={!!daysOff}
+        onClose={() => setDaysOff(null)}
+        title="Block days"
+        description="Our team sees these days and is warned before booking you on them."
+        submitLabel="Block days"
+        onSubmit={async () => {
+          await artistPost({ action: "block_days", ...daysOff })
+          fetchDashboard(selectedEventId || undefined)
+        }}
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="First day">
+            <input type="date" className="admin-field" value={daysOff?.starts_on ?? ""} onChange={(e) => setDaysOff((d) => d && { ...d, starts_on: e.target.value })} required />
+          </Field>
+          <Field label="Last day">
+            <input type="date" className="admin-field" value={daysOff?.ends_on ?? ""} onChange={(e) => setDaysOff((d) => d && { ...d, ends_on: e.target.value })} required />
+          </Field>
+        </div>
+        <Field label="Why">
+          <select className="admin-field" value={daysOff?.kind ?? ""} onChange={(e) => setDaysOff((d) => d && { ...d, kind: e.target.value })}>
+            <option value="unavailable">Not available</option>
+            <option value="travel">Travelling</option>
+          </select>
+        </Field>
+        <Field label="Note (optional)" hint="Our team sees this">
+          <input className="admin-field" value={daysOff?.note ?? ""} onChange={(e) => setDaysOff((d) => d && { ...d, note: e.target.value })} maxLength={200} />
+        </Field>
       </FormDialog>
 
       <FormDialog
