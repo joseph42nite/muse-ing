@@ -40,7 +40,7 @@ const cal = require("../lib/server/artist-calendar") as typeof import("../lib/se
 const { listBookingEnquiries, listSchedule, updateBookingEnquiry } = require("../lib/server/admin") as typeof import("../lib/server/admin")
 const { artistEarnings, cantInvoice, nextArtistNumber } = require("../lib/server/invoices") as typeof import("../lib/server/invoices")
 const { deletionPreview } = require("../lib/server/refunds") as typeof import("../lib/server/refunds")
-const { jobInvoicePdf } = require("../lib/server/job-pdf") as typeof import("../lib/server/job-pdf")
+const { amountInWords, jobInvoicePdf } = require("../lib/server/job-pdf") as typeof import("../lib/server/job-pdf")
 const { setCollectionAccount, setJobTerms } = require("../lib/server/settings") as typeof import("../lib/server/settings")
 const { GET: listJobs } = require("../app/api/admin/jobs/route") as typeof import("../app/api/admin/jobs/route")
 const { PATCH: editJob, POST: actOnJob } = require("../app/api/admin/jobs/[id]/route") as typeof import("../app/api/admin/jobs/[id]/route")
@@ -173,6 +173,8 @@ describe("booking jobs", () => {
     const r = (await jobInvoicePdf(i.id))!
     expect(r.pdf.subarray(0, 5).toString()).toBe("%PDF-")
     expect(r.filename).toMatch(/^JOB-0001-invoice-1-MI-2026-27-001\.pdf$/)
+    expect(amountInWords(84075.5)).toBe("Rupees Eighty Four Thousand Seventy Five and Fifty Paise Only")
+    expect(amountInWords(12345678)).toBe("Rupees One Crore Twenty Three Lakh Forty Five Thousand Six Hundred Seventy Eight Only")
     expect(jobs.jobInvoice(i.id)!.job.terms).not.toContain("Changed later")
     const as = async (user: typeof mockUser) => {
       mockUser = user
