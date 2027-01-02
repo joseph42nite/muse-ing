@@ -9,7 +9,7 @@ import { all, get, run, transaction } from "./db"
 import { logEnquiry } from "./enquiries"
 import { devSimulation } from "./gateway-payments"
 import { jobInvoice, markJobInvoiceReceived } from "./jobs"
-import { round2 } from "./settings"
+import { jobOnlineQuote, round2 } from "./settings"
 
 const LINK_MINUTES = 60
 
@@ -51,18 +51,19 @@ export async function startJobPayment(token: string, phoneIn: unknown, origin: s
   if (!phone) return fail("Enter a 10-digit Indian mobile number.", 400)
 
   // A double tap, or coming back to pay, reuses the order made in the last hour.
+  const q = jobOnlineQuote(round2(i.amount + i.artist_gst))
   const open = get<{ id: string; link_url: string; created_at: string }>(
-    "SELECT id, link_url, created_at FROM job_payments WHERE invoice_id = ? AND status = 'created' AND link_url IS NOT NULL ORDER BY created_at DESC LIMIT 1", i.id,
+    "SELECT id, link_url, created_at FROM job_payments WHERE invoice_id = ? AND amount = ? AND status = 'created' AND link_url IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+    i.id, q.total,
   )
   if (open && Date.now() - Date.parse(open.created_at) < (LINK_MINUTES - 5) * 60e3) return { ok: true as const, payment_url: open.link_url }
 
   const id = `jip_${crypto.randomUUID().replace(/-/g, "")}`
-  const amount = round2(i.amount + i.artist_gst)
-  run("INSERT INTO job_payments (id, invoice_id, amount) VALUES (?,?,?)", id, i.id, amount)
+  run("INSERT INTO job_payments (id, invoice_id, amount, platform_fee) VALUES (?,?,?,?)", id, i.id, q.total, q.fee)
   try {
     const link = await createPaymentLink({
       linkId: id,
-      amountInr: amount,
+      amountInr: q.total,
       purpose: `Invoice ${i.number} (${j.number}) - ${j.artist_name}`,
       customer: { name: j.bill_name, phone, email: j.bill_email?.split(",")[0].trim() || undefined },
       returnUrl: `${siteOrigin()}/invoice/${token}?payment=${id}`,
@@ -86,7 +87,7 @@ export async function startJobPayment(token: string, phoneIn: unknown, origin: s
 /** Applies Cashfree's status to a payment; safe to call any number of times. Null when `id` isn't one of these. */
 export function settleJobPayment(id: string, linkStatus: string) {
   return transaction(() => {
-    const p = get<{ invoice_id: string; status: string }>("SELECT invoice_id, status FROM job_payments WHERE id = ?", id)
+    const p = get<{ invoice_id: string; status: string; fees: number }>("SELECT invoice_id, status, platform_fee AS fees FROM job_payments WHERE id = ?", id)
     if (!p) return null
     const next = bookingStatusFor(linkStatus)
     if (!next || p.status === "paid") return p.status
@@ -98,7 +99,7 @@ export function settleJobPayment(id: string, linkStatus: string) {
     run("UPDATE job_payments SET status = 'paid', settled_at = ? WHERE id = ?", now, id)
     const d = jobInvoice(p.invoice_id)
     if (d?.invoice.status === "unpaid") {
-      markJobInvoiceReceived(d.job, d.invoice, jobPaymentRef(id), 0)
+      markJobInvoiceReceived(d.job, d.invoice, jobPaymentRef(id), 0, round2(p.fees))
       if (d.job.enquiry_id) logEnquiry(d.job.enquiry_id, null, `Invoice ${d.invoice.number} paid online`)
     } else {
       // Paid twice, or after the job was cancelled. Job invoices shows it to full admins, to refund from Cashfree.

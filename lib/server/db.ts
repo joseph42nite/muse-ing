@@ -476,7 +476,9 @@ CREATE TABLE IF NOT EXISTS job_invoices (
 CREATE TABLE IF NOT EXISTS job_payments (
   id TEXT PRIMARY KEY,
   invoice_id TEXT NOT NULL REFERENCES job_invoices(id) ON DELETE CASCADE,
+  -- What the client is charged: the invoice with our fee on top.
   amount REAL NOT NULL,
+  platform_fee REAL NOT NULL DEFAULT 0,
   link_url TEXT,
   status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'cancelled')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -835,10 +837,12 @@ const ADDED_COLUMNS = [
   "ALTER TABLE users ADD COLUMN tech_rider_link TEXT",
   // The secret in the address of an invoice's payment page (job-payments.ts).
   "ALTER TABLE job_invoices ADD COLUMN pay_token TEXT",
+  // What the client paid on top of the invoice for paying online. Ours, not the artist's.
+  "ALTER TABLE job_invoices ADD COLUMN fee_received REAL NOT NULL DEFAULT 0",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 54
+const SCHEMA_VERSION = 55
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

@@ -4,6 +4,7 @@ import path from "node:path"
 import PDFDocument from "pdfkit"
 import { LEGAL } from "@/lib/legal"
 import { jobInvoice } from "./jobs"
+import { canPayOnline } from "./job-payments"
 import { collectionAccount, companyName, GST_PERCENT, round2 } from "./settings"
 
 const FONTS = path.join(process.cwd(), "public", "fonts")
@@ -111,7 +112,8 @@ export async function jobInvoicePdf(invoiceId: string): Promise<{ pdf: Buffer; f
   } else {
     line(account?.account_name || company, 12)
     if (account?.account_number) line([`Account ${account.account_number}`, account.ifsc && `IFSC ${account.ifsc}`, account.bank_name].filter(Boolean).join("  ·  "))
-    if (account?.upi_id) line(`UPI ${account.upi_id}`)
+    // Where online payment is on, UPI goes through it, with its own fee.
+    if (account?.upi_id && !canPayOnline()) line(`UPI ${account.upi_id}`)
     if (!account) line(`Bank details: contact ${LEGAL.email} or ${LEGAL.phone}`)
     line(`Please quote ${j.number} with your payment.`, 9.5, SOFT)
   }

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { buttonClass } from "@/components/button"
 import { LEGAL } from "@/lib/legal"
 import { canPayOnline, clientPhone, invoiceByToken, refreshJobPayments } from "@/lib/server/job-payments"
-import { collectionAccount, companyName, round2 } from "@/lib/server/settings"
+import { collectionAccount, companyName, jobOnlineQuote, round2 } from "@/lib/server/settings"
 import { PayButton } from "./pay-button"
 
 // Where the Pay button in an invoice email goes: one half of a booking, for the client. Opening it never starts a
@@ -29,6 +29,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const account = collectionAccount()
   const cancelled = i.status === "void" || i.status === "refunded" || (j.status === "cancelled" && i.status === "unpaid")
   const paid = i.status === "held" || i.status === "paid_out"
+  const due = round2(i.amount + i.artist_gst)
+  const q = jobOnlineQuote(due)
+  const online = canPayOnline()
   const facts = [
     ["Invoice", i.number],
     ["Job", j.number],
@@ -37,7 +40,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
     ["Performance", [j.artist_name, day(j.event_date)].join(", ")],
     ["Venue", [j.venue, j.city].filter(Boolean).join(", ")],
     ["For", `${i.part === 1 ? "First" : "Second"} 50% of the ${rs(j.fee)} fee${i.artist_gst > 0 ? `, plus ${rs(i.artist_gst)} GST` : ""}`],
-  ].filter(([, v]) => v)
+  ] as [string, string][]
 
   return (
     <main className="min-h-screen bg-[#070709] px-5 py-12 text-[#F4EFE6]">
@@ -53,35 +56,45 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           </p>
         )}
 
-        {!cancelled && !paid && canPayOnline() && <PayButton token={token} needsPhone={!clientPhone(j.enquiry_id)} />}
+        {!cancelled && !paid && account?.account_number && (
+          <section className="mt-8">
+            <h2 className="text-lg font-medium">Pay by bank transfer</h2>
+            <Rows
+              rows={[
+                ["Transfer", rs(due)],
+                ["Account name", account.account_name || company],
+                ["Account number", account.account_number],
+                ["IFSC", account.ifsc],
+                ["Bank", account.bank_name],
+                ["UPI", !online && account.upi_id],
+                ["Quote", j.number],
+              ]}
+            />
+            <p className="mt-3 text-[14px] text-[#F4EFE6]/80">Deducting TDS? Pay this way: online payment is for the full amount.</p>
+          </section>
+        )}
+        {!cancelled && !paid && online && (
+          <section className="mt-9">
+            <h2 className="text-lg font-medium">{account?.account_number ? "Or pay" : "Pay"} online by UPI, card or netbanking</h2>
+            <Rows
+              rows={[
+                ["Invoice amount", rs(due)],
+                [`Platform fee (${q.percent}%)`, q.fee > 0 && rs(q.fee)],
+                ["To pay", rs(q.total)],
+              ]}
+            />
+            <PayButton token={token} amount={rs(q.total)} needsPhone={!clientPhone(j.enquiry_id)} />
+          </section>
+        )}
 
-        <dl className="mt-8 divide-y divide-white/10 border-y border-white/10 text-[15px]">
-          {facts.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-6 py-3">
-              <dt className="shrink-0 text-[#F4EFE6]/70">{k}</dt>
-              <dd className="text-right">{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <h2 className="mt-9 text-lg font-medium">Booking details</h2>
+        <Rows rows={facts} />
         {i.status !== "void" && (
           <a href={`/api/invoice-pay/${token}/pdf`} className={buttonClass({ variant: "secondary" }, "mt-6 w-full justify-center")}>
             Download the invoice
           </a>
         )}
 
-        {!cancelled && !paid && account && (
-          <section className="mt-8 text-[15px]">
-            <h2 className="font-medium">Or pay by bank transfer</h2>
-            <p className="mt-2 leading-relaxed text-[#F4EFE6]/80">
-              {account.account_name || company}
-              {account.account_number && <span className="block">Account {account.account_number}</span>}
-              {account.ifsc && <span className="block">IFSC {account.ifsc}</span>}
-              {account.bank_name && <span className="block">{account.bank_name}</span>}
-              {account.upi_id && <span className="block">UPI {account.upi_id}</span>}
-            </p>
-            <p className="mt-3 text-[#F4EFE6]/80">Quote {j.number}. Deducting TDS? Pay by bank transfer, as online payment is for the full amount.</p>
-          </section>
-        )}
         {!cancelled && !paid && (
           <p className="mt-8 text-[14px] text-[#F4EFE6]/70">{company} holds your payment in escrow for the artist. Please don&apos;t pay the artist directly.</p>
         )}
@@ -91,5 +104,21 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         </p>
       </div>
     </main>
+  )
+}
+
+/** Label and value lines; an empty value is left out, and what there is to pay stands out. */
+function Rows({ rows }: { rows: [string, string | null | false | undefined][] }) {
+  return (
+    <dl className="mt-3 divide-y divide-white/10 border-y border-white/10 text-[15px]">
+      {rows
+        .filter(([, v]) => v)
+        .map(([k, v]) => (
+          <div key={k} className={`flex justify-between gap-6 py-3 ${k === "Transfer" || k === "To pay" ? "font-semibold" : ""}`}>
+            <dt className={k === "Transfer" || k === "To pay" ? "" : "text-[#F4EFE6]/75"}>{k}</dt>
+            <dd className="text-right [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+    </dl>
   )
 }

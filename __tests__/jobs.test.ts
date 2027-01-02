@@ -260,6 +260,8 @@ describe("blocked days", () => {
     expect(mail.to).toBe("events@leela.in, accounts@leela.in")
     expect(mail.subject).toContain(one.number)
     expect(mail.text).toContain("000111222333")
+    // Bank transfer comes first, with nothing added; online has the 3% platform fee.
+    expect(mail.text).toMatch(/Transfer: ₹25,000\.50[\s\S]*Platform fee \(3%\): ₹750\.02[\s\S]*To pay: ₹25,750\.52/)
     const token = get<{ t: string }>("SELECT pay_token AS t FROM job_invoices WHERE id = ?", one.id)!.t
     expect(mail.html).toContain(`/invoice/${token}"`)
     expect(mail.text + mail.html).not.toMatch(/commission|20%/i)
@@ -288,7 +290,7 @@ describe("blocked days", () => {
     const start = await pay.startJobPayment(token(one.id), "", "http://x")
     expect(await pay.startJobPayment(token(one.id), "", "http://x")).toEqual(start)
     const order = mockMade[mockMade.length - 1]
-    expect(order).toMatchObject({ amountInr: 20000, customer: { phone: "9000000020" } })
+    expect(order).toMatchObject({ amountInr: 20600, customer: { phone: "9000000020" } })
 
     // Nothing changes until Cashfree says it's paid, and hearing it twice counts once.
     await pay.refreshJobPayments(one.id)
@@ -297,7 +299,7 @@ describe("blocked days", () => {
     await pay.refreshJobPayments(one.id)
     expect(pay.settleJobPayment(order.linkId, "PAID")).toBe("paid")
     expect(pay.settleJobPayment(order.linkId, "EXPIRED")).toBe("paid")
-    expect(invoices(job.id)[0]).toMatchObject({ status: "held", received_ref: `Cashfree ${order.linkId}`, amount_received: 20000, artist_gets: 16000, extra_payments: null })
+    expect(invoices(job.id)[0]).toMatchObject({ status: "held", received_ref: `Cashfree ${order.linkId}`, amount_received: 20000, fee_received: 600, artist_gets: 16000, extra_payments: null })
     expect(await pay.startJobPayment(token(one.id), "", "http://x")).toMatchObject({ ok: false, status: 409 })
 
     // The second half: the client opens Cashfree, then pays by bank. The order is closed; if it was paid anyway, admins see it.
@@ -309,7 +311,7 @@ describe("blocked days", () => {
     expect(mockClosed).toContain(second)
     jest.spyOn(console, "error").mockImplementationOnce(() => {})
     pay.settleJobPayment(second, "PAID")
-    expect(invoices(job.id)[1]).toMatchObject({ received_ref: "UTR99999999", extra_payments: second })
+    expect(invoices(job.id)[1]).toMatchObject({ received_ref: "UTR99999999", amount_received: 20000, fee_received: 0, artist_gets: 16000, extra_payments: second })
     expect(JSON.stringify(jobs.teamJobs(false))).not.toContain("extra_payments")
     expect(pay.settleJobPayment("nope", "PAID")).toBeNull()
   })

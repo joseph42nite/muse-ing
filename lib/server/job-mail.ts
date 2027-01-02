@@ -9,7 +9,7 @@ import { canPayOnline, invoicePayUrl } from "./job-payments"
 import { jobInvoicePdf } from "./job-pdf"
 import { jobInvoice } from "./jobs"
 import { mailConfigured, sendMail } from "./mail"
-import { collectionAccount, companyName, round2 } from "./settings"
+import { collectionAccount, companyName, jobOnlineQuote, round2 } from "./settings"
 
 const MAX_TO = 5
 const bad = (error: string, status: 400 | 404 | 409 = 400) => ({ ok: false as const, status, error })
@@ -45,18 +45,34 @@ export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>, payU
     ["Date", day(j.event_date)],
     ["Venue", [j.venue, j.city].filter(Boolean).join(", ")],
   ].filter(([, v]) => v)
-  const bank = paid || !account
+  const q = jobOnlineQuote(round2(i.amount + i.artist_gst))
+  // Bank transfer first. A UPI ID is left out when UPI can go through the payment page, which has its own fee.
+  const bank = paid || !account?.account_number
     ? []
-    : [["Account name", account.account_name || company], ["Account number", account.account_number], ["IFSC", account.ifsc], ["Bank", account.bank_name], ["UPI", account.upi_id]].filter(([, v]) => v)
-  const ask = paid ? "" : `Please quote ${j.number} if you pay by bank transfer. ${company} holds your payment in escrow for the artist, so please don't pay the artist directly.`
+    : [
+        ["Transfer", total],
+        ["Account name", account.account_name || company], ["Account number", account.account_number], ["IFSC", account.ifsc], ["Bank", account.bank_name],
+        ["UPI", payUrl ? "" : account.upi_id], ["Quote", j.number],
+      ].filter(([, v]) => v)
+  const online = payUrl
+    ? [["Invoice amount", total], ...(q.fee > 0 ? [[`Platform fee (${q.percent}%)`, inr(q.fee)]] : []), ["To pay", inr(q.total)]]
+    : []
+  const ask = paid ? "" : `${company} holds your payment in escrow for the artist, so please don't pay the artist directly.`
   const help = `Questions? Reply to this email, or contact ${LEGAL.email} or ${LEGAL.phone}.`
   const text = [
     "Hello,", "", intro, "",
-    ...(payUrl ? [`Pay ${total} online by UPI, card or netbanking: ${payUrl}`, ""] : []),
-    [paid ? "Total" : "To pay", total].join(": "), ...(paid ? [] : [`Due: ${day(i.due_on)}`]), ...[...details, ...bank].map(([k, v]) => `${k}: ${v}`), "", ...(ask ? [ask, ""] : []), help, "", "Muse-ing",
+    `${paid ? "Total" : "To pay"}: ${total}`, ...(paid ? [] : [`Due: ${day(i.due_on)}`]), "",
+    ...(bank.length ? ["PAY BY BANK TRANSFER", ...bank.map(([k, v]) => `${k}: ${v}`), ""] : []),
+    ...(payUrl ? [`${bank.length ? "OR PAY" : "PAY"} ONLINE BY UPI, CARD OR NETBANKING`, ...online.map(([k, v]) => `${k}: ${v}`), payUrl, ""] : []),
+    ...details.map(([k, v]) => `${k}: ${v}`), "", ...(ask ? [ask, ""] : []), help, "", "Muse-ing",
   ].join("\n")
-  const row = ([k, v]: string[]) =>
-    `<tr><td valign="top" style="padding:10px 16px 10px 0;border-bottom:1px solid #e4ddd0;color:#5d564c;white-space:nowrap">${esc(k)}</td><td align="right" style="padding:10px 0;border-bottom:1px solid #e4ddd0">${esc(v)}</td></tr>`
+  const row = ([k, v]: string[]) => {
+    const sum = k === "Transfer" || k === "To pay" ? ";font-weight:bold;color:#14100a" : ""
+    return `<tr><td valign="top" style="padding:10px 16px 10px 0;border-bottom:1px solid #e4ddd0;color:#5d564c${sum}">${esc(k)}</td><td align="right" style="padding:10px 0;border-bottom:1px solid #e4ddd0${sum}">${esc(v)}</td></tr>`
+  }
+  const table = (rows: string[][]) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;border-top:1px solid #e4ddd0;font-size:14px">${rows.map(row).join("")}</table>`
+  const title = (t: string) => `<p style="margin:28px 0 0;font-size:16px;font-weight:bold">${t}</p>`
   // Light, unlike the ticket emails: it's for an accounts team to file and print.
   const html = `<!doctype html><html><head><meta name="color-scheme" content="light"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;background:#f4f1ea;font-family:Helvetica,Arial,sans-serif;color:#14100a">
@@ -67,11 +83,11 @@ export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>, payU
 <p style="margin:26px 0 0">Hello,</p><p style="margin:12px 0 0">${esc(intro)}</p>
 <p style="margin:26px 0 0;color:#5d564c">${paid ? "Paid" : `To pay by ${esc(day(i.due_on))}`}</p>
 <p style="margin:2px 0 0;font-family:'Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:34px;line-height:1.15">${esc(total)}</p>
-${payUrl ? `<p style="margin:20px 0 0"><a href="${esc(payUrl)}" style="display:inline-block;background:#c8141f;color:#ffffff;text-decoration:none;padding:14px 34px;border-radius:999px;font-size:16px;font-weight:bold">Pay now</a></p>
-<p style="margin:10px 0 0;font-size:13px;color:#5d564c">UPI, card or netbanking, secured by Cashfree</p>` : ""}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:26px;border-top:1px solid #e4ddd0;font-size:14px">${details.map(row).join("")}</table>
-${bank.length ? `<p style="margin:26px 0 0;font-weight:bold">${payUrl ? "Or pay by bank transfer" : "Pay by bank transfer"}</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;border-top:1px solid #e4ddd0;font-size:14px">${bank.map(row).join("")}</table>` : ""}
+${bank.length ? title("Pay by bank transfer") + table(bank) : ""}
+${payUrl ? `${title(`${bank.length ? "Or pay" : "Pay"} online by UPI, card or netbanking`)}${table(online)}
+<p style="margin:18px 0 0"><a href="${esc(payUrl)}" style="display:inline-block;background:#c8141f;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:999px;font-size:15px;font-weight:bold">Pay ${esc(inr(q.total))} online</a></p>
+<p style="margin:10px 0 0;font-size:13px;color:#5d564c">Secured by Cashfree</p>` : ""}
+${title("Booking details")}${table(details)}
 ${ask ? `<p style="margin:22px 0 0;font-size:14px">${esc(ask)}</p>` : ""}
 <p style="margin:22px 0 0;font-size:14px;color:#5d564c">${esc(help)}</p>
 </td></tr></table>

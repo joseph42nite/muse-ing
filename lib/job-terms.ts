@@ -6,6 +6,7 @@ export const DEFAULT_JOB_TERMS = [
   "This invoice is from the Artist to the Client for the performance it describes. Muse-ing, operated by Hyphening, arranges the booking and collects payment for the Artist.",
   "The fee is paid in two equal parts. The first 50% confirms the date. The second 50% is due on the date shown on its invoice and must be paid before the performance starts.",
   "All payments are made to Hyphening, which holds them in escrow for the Artist and passes them on to the Artist. Payment to Hyphening settles this invoice. Please do not pay the Artist directly.",
+  "Paying online adds a platform fee, shown to the Client before they pay. It goes to Hyphening and is not part of the Artist's fee. Nothing is added to a bank transfer.",
   "The date is held for the Client once the first payment has been received. Until then the Artist may accept another booking.",
   "Travel, accommodation, local transport and meals are included only where agreed in writing.",
   "The Client provides a safe stage, power, and the sound and lights in the Artist's tech rider, ready in time for the sound check.",

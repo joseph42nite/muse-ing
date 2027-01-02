@@ -33,6 +33,7 @@ interface JobInvoice {
   paid_out_at?: string | null
   payout_ref?: string | null
   extra_payments?: string | null
+  fee_received?: number
 }
 interface Job {
   id: string
@@ -304,6 +305,7 @@ function Jobs() {
                     <div className="min-w-[170px] flex-1">
                       <p className={s.late ? "font-medium text-[#ff9a9a]" : undefined}>{s.text}</p>
                       {i.received_ref && <p className="text-[14px] text-[#F4EFE6]/78">Client&apos;s ref {i.received_ref}</p>}
+                      {!!i.fee_received && <p className="text-[14px] text-[#F4EFE6]/78">Platform fee on top {rs(i.fee_received)}</p>}
                       {!!i.tds && <p className="text-[14px] text-[#F4EFE6]/78">TDS {rs(i.tds)}</p>}
                       {i.payout_ref && <p className="text-[14px] text-[#F4EFE6]/78">Payout ref {i.payout_ref}</p>}
                       <SentLine invoice={i} />

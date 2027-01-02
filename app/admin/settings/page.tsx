@@ -30,6 +30,7 @@ interface Settings {
   gateway_fee_label: string
   cancel_policy: { full_hours: number; late_fee_percent: number; close_hours: number }
   cancel_policy_text: string
+  job_platform_percent: number
   job_terms: string
   job_cancellation: string
 }
@@ -78,6 +79,7 @@ export default function SettingsPage() {
   const [company, setCompany] = useState("")
   const [account, setAccount] = useState<Account>(EMPTY)
   const [gstin, setGstin] = useState("")
+  const [jobPlatform, setJobPlatform] = useState("")
   const [jobTerms, setJobTerms] = useState("")
   const [jobCancellation, setJobCancellation] = useState("")
   const [saving, setSaving] = useState(false)
@@ -98,6 +100,7 @@ export default function SettingsPage() {
       setCompany(data.company_name)
       setAccount({ ...EMPTY, ...(data.collection_account ?? {}) })
       setGstin(data.gstin ?? "")
+      setJobPlatform(String(data.job_platform_percent))
       setJobTerms(data.job_terms)
       setJobCancellation(data.job_cancellation)
     }
@@ -117,6 +120,7 @@ export default function SettingsPage() {
         company_name: company.trim(),
         collection_account: account,
         gstin: gstin.trim(),
+        job_platform_percent: jobPlatform.trim(),
         job_terms: jobTerms,
         job_cancellation: jobCancellation,
       })
@@ -224,6 +228,12 @@ export default function SettingsPage() {
               Printed on both invoices of every job, one point per line. Jobs already made keep the wording they have. Get it checked by your
               lawyer before sending invoices. Empty goes back to the standard wording.
             </p>
+            <PercentField
+              label="Platform fee for paying online (%)"
+              hint="The client pays this on top of the invoice when they pay by UPI, card or netbanking. It's ours, and Cashfree's own fee comes out of it. Bank transfers have nothing added."
+              value={jobPlatform}
+              onChange={setJobPlatform}
+            />
             <Field label="Terms and conditions">
               <textarea className="admin-field min-h-[220px] resize-y" value={jobTerms} onChange={(e) => setJobTerms(e.target.value)} maxLength={8000} />
             </Field>

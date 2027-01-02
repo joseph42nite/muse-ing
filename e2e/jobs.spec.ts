@@ -10,7 +10,7 @@ const ADMIN = "http://admin.localhost:3100"
 const PASSWORD = "artist123" // the demo logins' password
 const FIRST_LOAD = { timeout: 120_000 }
 const WARM = [
-  "/api/public/events", "/login", "/admin-login", "/admin/today", "/admin/inquiries", "/admin/jobs", "/admin/calendar", "/artist", "/api/auth/login",
+  "/api/public/events", "/login", "/admin-login", "/admin", "/admin/today", "/admin/inquiries", "/admin/jobs", "/admin/calendar", "/artist", "/api/auth/login",
   "/api/auth/me", "/api/artist/dashboard", "/api/artist/playlists", "/api/admin/inquiries", "/api/admin/inquiries/x/job", "/api/admin/jobs",
   "/api/admin/jobs/x", "/api/admin/calendar", "/api/admin/pickers", "/api/admin/activity", "/api/job-invoices/x/pdf", "/api/job-invoices/x/send", "/invoice/x", "/api/invoice-pay/x", "/api/invoice-pay/x/pdf", "/api/payments/x/dev-pay",
 ]
@@ -34,6 +34,8 @@ const signIn = async (page: Page, url: string, email: string) => {
     await page.getByRole("button", { name: /sign in/i }).click()
     expect((await signedIn).ok()).toBe(true)
   }).toPass({ timeout: 180_000 })
+  // Let it land first: a page opened while it's still redirecting gets cancelled.
+  await page.waitForURL((u) => !u.pathname.endsWith("/login"), FIRST_LOAD)
 }
 
 /** A day next month, so the whole trip is on one page of the calendar. */
@@ -119,7 +121,8 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
 
   const admin = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
   await signIn(admin, `${ADMIN}/login`, "e2e-jobs-admin@museing.com")
-  await admin.goto(`${ADMIN}/admin/jobs`)
+  // The dev server can reload the tab while it compiles the dashboard, which cancels this.
+  await expect(() => admin.goto(`${ADMIN}/admin/jobs`)).toPass({ timeout: 120_000 })
   const mine = admin.getByRole("listitem", { name: "JOB-0001" })
   await expect(mine).toContainText("Our commission (20%)", FIRST_LOAD)
   await expect(mine).toContainText("₹80,000")
@@ -173,15 +176,17 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   again.close()
   const client = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
   await client.goto(`${MAIN}/invoice/${token}`)
-  await expect(client.getByText("₹50,000", { exact: true })).toBeVisible(FIRST_LOAD)
+  await expect(client.getByText("₹50,000", { exact: true }).first()).toBeVisible(FIRST_LOAD)
   await expect(client.locator("main")).not.toContainText(/commission|15%/i)
   await client.screenshot({ path: info.outputPath("pay-page.png"), fullPage: true })
   await expect(async () => {
-    if (await client.getByRole("button", { name: "Pay now" }).isVisible()) await client.getByRole("button", { name: "Pay now" }).click()
+    const pay = client.getByRole("button", { name: "Pay ₹51,500 online" })
+    if (await pay.isVisible()) await pay.click()
     await expect(client.getByRole("heading", { name: "Paid. Thank you." })).toBeVisible({ timeout: 15_000 })
   }).toPass({ timeout: 120_000 })
   await admin.reload()
   await expect(mine).toContainText("Client's ref Cashfree jip_", FIRST_LOAD)
+  await expect(mine).toContainText("Platform fee on top ₹1,500")
   await expect(mine.getByRole("button", { name: "Pay artist ₹42,500" })).toBeVisible()
 
   // Paid, so it's off her list.

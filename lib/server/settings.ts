@@ -110,6 +110,19 @@ export function setCollectionAccount(a: Partial<CollectionAccount>) {
   setSetting("collection_account", JSON.stringify(clean))
 }
 
+/* A client who pays a booking job's invoice online pays this on top. It's ours, never the artist's. */
+export const MAX_JOB_PLATFORM_PERCENT = 10
+/** Percent of the invoice, for paying online (UPI, card or netbanking). Cashfree's own fee comes out of it. */
+export const jobPlatformPercent = () => Math.min(percentSetting("job_platform_percent", 3), MAX_JOB_PLATFORM_PERCENT)
+export const setJobPlatformPercent = (n: number) => setSetting("job_platform_percent", String(n))
+
+/** What paying an invoice online costs. A bank transfer is the invoice amount and nothing else. */
+export function jobOnlineQuote(invoiceTotal: number) {
+  const percent = jobPlatformPercent()
+  const fee = round2((invoiceTotal * percent) / 100)
+  return { percent, fee, total: round2(invoiceTotal + fee) }
+}
+
 /** The terms and cancellation policy printed on booking job invoices (jobs.ts), one clause per line. A job keeps the ones it was made with. */
 export const jobTerms = () => setting("job_terms") || DEFAULT_JOB_TERMS
 export const setJobTerms = (s: string) => setSetting("job_terms", s)

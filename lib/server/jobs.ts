@@ -73,6 +73,7 @@ export interface JobInvoice {
   received_at: string | null
   received_ref: string | null
   amount_received: number | null
+  fee_received: number
   commission_invoice_number: string | null
   paid_out_at: string | null
   payout_ref: string | null
@@ -301,12 +302,12 @@ export function setJobCommission(id: string, percentIn: unknown): WriteResult {
 }
 
 /** Marks an unpaid half received and raises our commission invoice. Callers hold a transaction and have checked the status. */
-export function markJobInvoiceReceived(j: JobRow, i: JobInvoice, reference: string, tds: number) {
+export function markJobInvoiceReceived(j: JobRow, i: JobInvoice, reference: string, tds: number, fee = 0) {
   const s = resplit(j, i, j.commission_percent, tds)
   run(
     `UPDATE job_invoices SET status = 'held', received_at = ?, received_ref = ?, tds_amount = ?, amount_received = ?, net_payout = ?,
-                             commission_invoice_number = ? WHERE id = ?`,
-    new Date().toISOString(), reference, tds, round2(i.amount + i.artist_gst - tds), s.net_payout, nextCommissionNumber(financialYear(istToday())), i.id,
+                             commission_invoice_number = ?, fee_received = ? WHERE id = ?`,
+    new Date().toISOString(), reference, tds, round2(i.amount + i.artist_gst - tds), s.net_payout, nextCommissionNumber(financialYear(istToday())), fee, i.id,
   )
 }
 
@@ -456,7 +457,7 @@ export function teamJobs(full: boolean) {
       refund_amount: i.refund_amount,
       sent_at: i.sent_at,
       sent_to: i.sent_to,
-      ...(full ? { tds: i.tds_amount, artist_gets: i.net_payout, paid_out_at: i.paid_out_at, payout_ref: i.payout_ref, commission_invoice_number: i.commission_invoice_number, extra_payments: extra.get(i.id) ?? null } : {}),
+      ...(full ? { tds: i.tds_amount, artist_gets: i.net_payout, paid_out_at: i.paid_out_at, payout_ref: i.payout_ref, commission_invoice_number: i.commission_invoice_number, extra_payments: extra.get(i.id) ?? null, fee_received: i.fee_received } : {}),
     })),
     money: full ? moneyOf(j, inv) : null,
   }))

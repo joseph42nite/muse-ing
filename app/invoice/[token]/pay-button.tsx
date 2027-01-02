@@ -5,7 +5,7 @@ import { useState } from "react"
 import { Button } from "@/components/button"
 
 /** Starts the Cashfree payment and goes to it. Asks for a mobile number only when we don't have one. */
-export function PayButton({ token, needsPhone }: { token: string; needsPhone: boolean }) {
+export function PayButton({ token, amount, needsPhone }: { token: string; amount: string; needsPhone: boolean }) {
   const [phone, setPhone] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +24,7 @@ export function PayButton({ token, needsPhone }: { token: string; needsPhone: bo
     }
   }
   return (
-    <form onSubmit={pay} className="mt-7">
+    <form onSubmit={pay} className="mt-5">
       {needsPhone && (
         <label className="mb-5 block text-[15px]">
           Your mobile number
@@ -32,10 +32,10 @@ export function PayButton({ token, needsPhone }: { token: string; needsPhone: bo
         </label>
       )}
       <Button type="submit" disabled={busy} className="w-full justify-center">
-        {busy ? "Opening…" : "Pay now"}
+        {busy ? "Opening…" : `Pay ${amount} online`}
       </Button>
       {error && <p role="alert" className="mt-3 text-[15px] text-[#ff9a9a]">{error}</p>}
-      <p className="mt-3 text-center text-[14px] text-[#F4EFE6]/70">UPI, card or netbanking, secured by Cashfree</p>
+      <p className="mt-3 text-center text-[14px] text-[#F4EFE6]/70">Secured by Cashfree</p>
     </form>
   )
 }
