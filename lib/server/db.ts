@@ -472,6 +472,18 @@ CREATE TABLE IF NOT EXISTS job_invoices (
   UNIQUE (artist_id, number)
 );
 
+-- A client paying one half online through Cashfree (lib/server/job-payments.ts). id is the Cashfree order.
+CREATE TABLE IF NOT EXISTS job_payments (
+  id TEXT PRIMARY KEY,
+  invoice_id TEXT NOT NULL REFERENCES job_invoices(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,
+  link_url TEXT,
+  status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'cancelled')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  settled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS job_payments_invoice_idx ON job_payments (invoice_id, status);
+
 -- Days an artist can't be booked (lib/server/artist-calendar.ts), as India days, both ends included. Travel for a
 -- job carries its job_id and is changed from the job.
 CREATE TABLE IF NOT EXISTS artist_blocks (
@@ -821,10 +833,12 @@ const ADDED_COLUMNS = [
   // The artist's Google Drive links to their portfolio and tech rider, on their public page (lib/drive-link.ts).
   "ALTER TABLE users ADD COLUMN portfolio_link TEXT",
   "ALTER TABLE users ADD COLUMN tech_rider_link TEXT",
+  // The secret in the address of an invoice's payment page (job-payments.ts).
+  "ALTER TABLE job_invoices ADD COLUMN pay_token TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 53
+const SCHEMA_VERSION = 54
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

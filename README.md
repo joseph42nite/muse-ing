@@ -65,7 +65,7 @@ checkout with a local link that marks the payment paid, so the flow can be tried
 invoice downloads as a PDF with the terms and cancellation policy from Admin → Settings. The client pays us; a full
 admin marks each half received (until then it's on Admin → Today from 3 days before it's due), and then pays the artist less our commission (20% unless set in Settings, on the
 artist, or on the job). Enquiries-only logins make and download invoices but never get the commission or the
-artist's share from the server; they can also email an invoice to the client with its PDF (**Send**, `lib/server/job-mail.ts`); the artist sees all of it under Money. Cancelling a job voids what's unpaid and
+artist's share from the server; they can also email an invoice to the client with its PDF (**Send**, `lib/server/job-mail.ts`), with a link to pay it through Cashfree (`lib/server/job-payments.ts`); the artist sees all of it under Money. Cancelling a job voids what's unpaid and
 leaves money received to be refunded or paid out. The code is in `lib/server/jobs.ts` and `lib/server/job-pdf.ts`.
 
 **Artist calendars.** Admin → Events → Artist calendars (Calendar for an Enquiries-only login) shows gigs, travel and

@@ -1,4 +1,4 @@
-// Every few minutes: sends ticket, gig-change and enquiry thank-you emails that failed, and asks Cashfree about bookings still
+// Every few minutes: sends ticket, gig-change and enquiry thank-you emails that failed, and asks Cashfree about bookings and job invoices still
 // waiting for a payment, in case its webhook never reached us and the buyer has closed the page.
 // What it can't fix is listed for admins on the Overview (stuckBookings).
 import { cancelStateOf, ticketVoided } from "./audience"
@@ -8,6 +8,7 @@ import { all, run } from "./db"
 import { refreshBookingPayment } from "./door"
 import { retryEnquiryThanks } from "./enquiry-thanks"
 import { CHANGE_TRIES, sendChangeNotice, sendChangeNotices } from "./gig-changes"
+import { sweepJobPayments } from "./job-payments"
 import { mailConfigured } from "./mail"
 
 export const TICKET_TRIES = 6
@@ -48,7 +49,7 @@ async function checkPayments() {
 
 export async function sweepTickets(): Promise<void> {
   // Payments first: one found now sends its ticket straight away. One part failing doesn't stop the others.
-  for (const step of [checkPayments, retryTickets, () => sendChangeNotices(), retryEnquiryThanks])
+  for (const step of [checkPayments, retryTickets, () => sendChangeNotices(), retryEnquiryThanks, sweepJobPayments])
     await step().catch((e) => console.error("Ticket sweep failed", e instanceof Error ? e.message : e))
 }
 

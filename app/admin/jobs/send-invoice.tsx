@@ -42,7 +42,7 @@ export function SendInvoiceDialog({
       open={!!target}
       onClose={onClose}
       title={target?.invoice.sent_at ? "Send the invoice again" : "Send the invoice"}
-      description={target ? `Emails ${target.invoice.number} to ${target.client}, with the PDF, terms and cancellation policy attached.` : undefined}
+      description={target ? `Emails ${target.invoice.number} to ${target.client}, with the PDF attached and a link to pay online.` : undefined}
       submitLabel="Send"
       savingLabel="Sending…"
       onSubmit={async () => {

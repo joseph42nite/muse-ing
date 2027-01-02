@@ -20,6 +20,20 @@ const mockSend = jest.fn(async (_m: { to: string; subject: string; text: string;
 let mockMailOn = true
 jest.mock("../lib/server/mail", () => ({ mailConfigured: () => mockMailOn, sendMail: mockSend }))
 
+// Cashfree, as far as these tests go: orders can be made, closed, and say what mockOrder says.
+let mockOnline = true
+let mockOrder = "ACTIVE"
+const mockClosed: string[] = []
+const mockMade: { linkId: string; amountInr: number; customer: { phone: string } }[] = []
+jest.mock("../lib/server/gateway-payments", () => ({ ...(jest.requireActual("../lib/server/gateway-payments") as object), devSimulation: () => false }))
+jest.mock("../lib/server/cashfree", () => ({
+  ...(jest.requireActual("../lib/server/cashfree") as object),
+  cashfreeConfigured: () => mockOnline,
+  createPaymentLink: async (i: (typeof mockMade)[number]) => (mockMade.push(i), { link_id: i.linkId, link_url: `https://pay/${i.linkId}`, link_status: "ACTIVE" }),
+  fetchPaymentLink: async (id: string) => ({ link_id: id, link_url: "", link_status: mockOrder }),
+  terminateOrder: async (id: string) => void mockClosed.push(id),
+}))
+
 const { all, get, run } = require("../lib/server/db") as typeof import("../lib/server/db")
 const jobs = require("../lib/server/jobs") as typeof import("../lib/server/jobs")
 const cal = require("../lib/server/artist-calendar") as typeof import("../lib/server/artist-calendar")
@@ -31,6 +45,7 @@ const { setCollectionAccount, setJobTerms } = require("../lib/server/settings") 
 const { GET: listJobs } = require("../app/api/admin/jobs/route") as typeof import("../app/api/admin/jobs/route")
 const { PATCH: editJob, POST: actOnJob } = require("../app/api/admin/jobs/[id]/route") as typeof import("../app/api/admin/jobs/[id]/route")
 const { POST: sendRoute } = require("../app/api/job-invoices/[id]/send/route") as typeof import("../app/api/job-invoices/[id]/send/route")
+const pay = require("../lib/server/job-payments") as typeof import("../lib/server/job-payments")
 const { GET: pdfRoute } = require("../app/api/job-invoices/[id]/pdf/route") as typeof import("../app/api/job-invoices/[id]/pdf/route")
 
 const ARJUN = "artist-arjun-01"
@@ -230,9 +245,11 @@ describe("blocked days", () => {
     expect((await send(one.id, "a@b.in")).status).toBe(403)
     mockUser = STUTI
     setCollectionAccount({})
+    mockOnline = false
     expect((await send(one.id, "a@b.in")).body.error).toMatch(/bank account/)
     setCollectionAccount({ account_name: "Hyphening", account_number: "000111222333", ifsc: "HDFC0000142", bank_name: "HDFC Bank", upi_id: "" } as Parameters<typeof setCollectionAccount>[0])
     for (const wrong of ["", "nope", "a@b.in, <x>@y.in"]) expect((await send(one.id, wrong)).status).toBe(400)
+    mockOnline = true
     mockMailOn = false
     expect((await send(one.id, "a@b.in")).body.error).toMatch(/isn't set up/)
     mockMailOn = true
@@ -243,6 +260,8 @@ describe("blocked days", () => {
     expect(mail.to).toBe("events@leela.in, accounts@leela.in")
     expect(mail.subject).toContain(one.number)
     expect(mail.text).toContain("000111222333")
+    const token = get<{ t: string }>("SELECT pay_token AS t FROM job_invoices WHERE id = ?", one.id)!.t
+    expect(mail.html).toContain(`/invoice/${token}"`)
     expect(mail.text + mail.html).not.toMatch(/commission|20%/i)
     expect(mail.attachments![0].filename).toMatch(/^JOB-.*\.pdf$/)
     expect(mail.attachments![0].content.subarray(0, 4).toString()).toBe("%PDF")
@@ -256,5 +275,42 @@ describe("blocked days", () => {
     expect(row().invoices[1].sent_at).toBeNull()
     jobs.cancelJob(job.id, "Boss")
     expect((await send(two.id, "events@leela.in")).body.error).toMatch(/cancelled/)
+  })
+
+  it("takes an online payment once, and tells admins about one nothing was due for", async () => {
+    const job = make(enquiry("online"), { fee: "40000", event_date: "2027-09-20", due_first: "2027-09-01" })
+    const token = (id: string) => pay.invoicePayUrl(id).split("/").pop()!
+    const [one, two] = invoices(job.id)
+    expect(token(one.id)).toBe(token(one.id))
+    expect(token(one.id)).not.toBe(token(two.id))
+    expect(pay.invoiceByToken("x".repeat(32))).toBeNull()
+
+    const start = await pay.startJobPayment(token(one.id), "", "http://x")
+    expect(await pay.startJobPayment(token(one.id), "", "http://x")).toEqual(start)
+    const order = mockMade[mockMade.length - 1]
+    expect(order).toMatchObject({ amountInr: 20000, customer: { phone: "9000000020" } })
+
+    // Nothing changes until Cashfree says it's paid, and hearing it twice counts once.
+    await pay.refreshJobPayments(one.id)
+    expect(invoices(job.id)[0].status).toBe("unpaid")
+    mockOrder = "PAID"
+    await pay.refreshJobPayments(one.id)
+    expect(pay.settleJobPayment(order.linkId, "PAID")).toBe("paid")
+    expect(pay.settleJobPayment(order.linkId, "EXPIRED")).toBe("paid")
+    expect(invoices(job.id)[0]).toMatchObject({ status: "held", received_ref: `Cashfree ${order.linkId}`, amount_received: 20000, artist_gets: 16000, extra_payments: null })
+    expect(await pay.startJobPayment(token(one.id), "", "http://x")).toMatchObject({ ok: false, status: 409 })
+
+    // The second half: the client opens Cashfree, then pays by bank. The order is closed; if it was paid anyway, admins see it.
+    mockOrder = "ACTIVE"
+    await pay.startJobPayment(token(two.id), "", "http://x")
+    const second = mockMade[mockMade.length - 1].linkId
+    mockUser = ADMIN
+    expect((await post(job.id, { action: "receive", invoice_id: two.id, reference: "UTR99999999" })).status).toBe(200)
+    expect(mockClosed).toContain(second)
+    jest.spyOn(console, "error").mockImplementationOnce(() => {})
+    pay.settleJobPayment(second, "PAID")
+    expect(invoices(job.id)[1]).toMatchObject({ received_ref: "UTR99999999", extra_payments: second })
+    expect(JSON.stringify(jobs.teamJobs(false))).not.toContain("extra_payments")
+    expect(pay.settleJobPayment("nope", "PAID")).toBeNull()
   })
 })

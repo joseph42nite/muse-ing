@@ -32,6 +32,7 @@ interface JobInvoice {
   artist_gets?: number
   paid_out_at?: string | null
   payout_ref?: string | null
+  extra_payments?: string | null
 }
 interface Job {
   id: string
@@ -306,6 +307,9 @@ function Jobs() {
                       {!!i.tds && <p className="text-[14px] text-[#F4EFE6]/78">TDS {rs(i.tds)}</p>}
                       {i.payout_ref && <p className="text-[14px] text-[#F4EFE6]/78">Payout ref {i.payout_ref}</p>}
                       <SentLine invoice={i} />
+                      {i.extra_payments && (
+                        <p className="text-[14px] text-[#ff9a9a] [overflow-wrap:anywhere]">Also paid online when nothing was due. Refund it in Cashfree: {i.extra_payments}</p>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {i.status !== "void" && (

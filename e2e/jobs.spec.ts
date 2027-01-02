@@ -12,7 +12,7 @@ const FIRST_LOAD = { timeout: 120_000 }
 const WARM = [
   "/api/public/events", "/login", "/admin-login", "/admin/today", "/admin/inquiries", "/admin/jobs", "/admin/calendar", "/artist", "/api/auth/login",
   "/api/auth/me", "/api/artist/dashboard", "/api/artist/playlists", "/api/admin/inquiries", "/api/admin/inquiries/x/job", "/api/admin/jobs",
-  "/api/admin/jobs/x", "/api/admin/calendar", "/api/admin/pickers", "/api/admin/activity", "/api/job-invoices/x/pdf", "/api/job-invoices/x/send",
+  "/api/admin/jobs/x", "/api/admin/calendar", "/api/admin/pickers", "/api/admin/activity", "/api/job-invoices/x/pdf", "/api/job-invoices/x/send", "/invoice/x", "/api/invoice-pay/x", "/api/invoice-pay/x/pdf", "/api/payments/x/dev-pay",
 ]
 
 test.use({ actionTimeout: 60_000 })
@@ -82,12 +82,12 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   const [download] = await Promise.all([stuti.waitForEvent("download"), job.getByRole("link", { name: /Download invoice/ }).first().click()])
   expect(download.suggestedFilename()).toMatch(/^JOB-0001-invoice-1-MI-.*\.pdf$/)
   await download.saveAs(info.outputPath("invoice.pdf"))
-  // Send opens with the client's address, and won't email an invoice that doesn't say where to pay.
+  // Send opens with the client's address, and says so when nothing was sent: no email is set up here.
   await job.getByRole("button", { name: /^Send invoice/ }).first().click()
   const send = stuti.getByRole("dialog")
   await expect(send.getByLabel("Client's email")).toHaveValue("events@taj.example")
   await send.getByRole("button", { name: "Send", exact: true }).click()
-  await expect(send).toContainText("doesn't say which bank account to pay")
+  await expect(send).toContainText("nothing was sent")
   await stuti.screenshot({ path: info.outputPath("send.png") })
   await send.getByRole("button", { name: "Cancel" }).click()
   await stuti.screenshot({ path: info.outputPath("stuti-jobs.png"), fullPage: true })
@@ -164,6 +164,25 @@ test("a converted enquiry is invoiced, paid and shown to the artist", async ({ b
   await artist.screenshot({ path: info.outputPath("artist-calendar.png"), fullPage: true })
   await artist.setViewportSize({ width: 390, height: 844 })
   await artist.screenshot({ path: info.outputPath("artist-calendar-phone.png"), fullPage: true })
+
+  // The client opens the link from the email and pays the second half online (the dev server stands in for Cashfree).
+  const token = "e2e_".padEnd(32, "x")
+  const again = new DatabaseSync(DB_PATH)
+  again.exec("PRAGMA busy_timeout = 5000")
+  again.prepare("UPDATE job_invoices SET pay_token = ? WHERE part = 2").run(token)
+  again.close()
+  const client = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+  await client.goto(`${MAIN}/invoice/${token}`)
+  await expect(client.getByText("₹50,000", { exact: true })).toBeVisible(FIRST_LOAD)
+  await expect(client.locator("main")).not.toContainText(/commission|15%/i)
+  await client.screenshot({ path: info.outputPath("pay-page.png"), fullPage: true })
+  await expect(async () => {
+    if (await client.getByRole("button", { name: "Pay now" }).isVisible()) await client.getByRole("button", { name: "Pay now" }).click()
+    await expect(client.getByRole("heading", { name: "Paid. Thank you." })).toBeVisible({ timeout: 15_000 })
+  }).toPass({ timeout: 120_000 })
+  await admin.reload()
+  await expect(mine).toContainText("Client's ref Cashfree jip_", FIRST_LOAD)
+  await expect(mine.getByRole("button", { name: "Pay artist ₹42,500" })).toBeVisible()
 
   // Paid, so it's off her list.
   await stuti.goto(`${ADMIN}/admin/today`)

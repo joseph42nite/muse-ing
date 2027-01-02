@@ -5,6 +5,7 @@ import type { WriteResult } from "./admin"
 import { isEmail } from "./audience"
 import { run } from "./db"
 import { logEnquiry } from "./enquiries"
+import { canPayOnline, invoicePayUrl } from "./job-payments"
 import { jobInvoicePdf } from "./job-pdf"
 import { jobInvoice } from "./jobs"
 import { mailConfigured, sendMail } from "./mail"
@@ -25,7 +26,8 @@ export function recipients(v: unknown) {
   return wrong ? bad(`${wrong} isn't a valid email address.`) : { ok: true as const, list }
 }
 
-export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>) {
+/** `payUrl`: the invoice's payment page, when clients can pay online. */
+export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>, payUrl: string | null) {
   const { job: j, invoice: i } = d
   const company = companyName()
   const account = collectionAccount()
@@ -36,30 +38,45 @@ export function invoiceEmail(d: NonNullable<ReturnType<typeof jobInvoice>>) {
   const intro = paid
     ? `Thank you for your payment. The invoice for the ${half} 50% of ${j.artist_name}'s booking fee, marked paid, is attached.`
     : `The invoice for the ${half} 50% of ${j.artist_name}'s booking fee is attached, with the terms and cancellation policy.`
-  const facts = [
+  const details = [
     ["Invoice", i.number],
     ["Job", j.number],
-    ["Performance", [j.artist_name, day(j.event_date), j.venue, j.city].filter(Boolean).join(", ")],
-    [paid ? "Total" : "To pay", total],
-    !paid && ["Due", day(i.due_on)],
-    !paid && account?.account_number && ["Pay to", [account.account_name || company, `Account ${account.account_number}`, account.ifsc && `IFSC ${account.ifsc}`, account.bank_name].filter(Boolean).join(", ")],
-    !paid && account?.upi_id && ["UPI", account.upi_id],
-  ].filter((f): f is string[] => !!f)
-  const ask = paid ? "" : `Please quote ${j.number} with your payment. ${company} holds it in escrow for the artist, so please don't pay the artist directly.`
+    ["Artist", j.artist_name],
+    ["Date", day(j.event_date)],
+    ["Venue", [j.venue, j.city].filter(Boolean).join(", ")],
+  ].filter(([, v]) => v)
+  const bank = paid || !account
+    ? []
+    : [["Account name", account.account_name || company], ["Account number", account.account_number], ["IFSC", account.ifsc], ["Bank", account.bank_name], ["UPI", account.upi_id]].filter(([, v]) => v)
+  const ask = paid ? "" : `Please quote ${j.number} if you pay by bank transfer. ${company} holds your payment in escrow for the artist, so please don't pay the artist directly.`
   const help = `Questions? Reply to this email, or contact ${LEGAL.email} or ${LEGAL.phone}.`
-  const text = ["Hello,", "", intro, "", ...facts.map(([k, v]) => `${k}: ${v}`), "", ...(ask ? [ask, ""] : []), help, "", "Muse-ing"].join("\n")
-  // Plain and light, as it's for an accounts team to file and print.
-  const html = `<!doctype html><html><body style="margin:0;background:#f4f1ea;font-family:Helvetica,Arial,sans-serif;color:#14100a">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:560px;background:#ffffff;border-radius:16px">
-<tr><td style="padding:30px;font-size:15px;line-height:1.55">
-<p style="margin:0 0 14px">Hello,</p><p style="margin:0 0 20px">${esc(intro)}</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #d9d2c5">
-${facts.map(([k, v]) => `<tr><td valign="top" style="padding:10px 16px 10px 0;border-bottom:1px solid #d9d2c5;color:#5d564c">${esc(k)}</td><td style="padding:10px 0;border-bottom:1px solid #d9d2c5">${esc(v)}</td></tr>`).join("\n")}
-</table>
-${ask ? `<p style="margin:20px 0 0">${esc(ask)}</p>` : ""}
-<p style="margin:20px 0 0;color:#5d564c">${esc(help)}</p><p style="margin:20px 0 0">Muse-ing</p>
-</td></tr></table></td></tr></table></body></html>`
+  const text = [
+    "Hello,", "", intro, "",
+    ...(payUrl ? [`Pay ${total} online by UPI, card or netbanking: ${payUrl}`, ""] : []),
+    [paid ? "Total" : "To pay", total].join(": "), ...(paid ? [] : [`Due: ${day(i.due_on)}`]), ...[...details, ...bank].map(([k, v]) => `${k}: ${v}`), "", ...(ask ? [ask, ""] : []), help, "", "Muse-ing",
+  ].join("\n")
+  const row = ([k, v]: string[]) =>
+    `<tr><td valign="top" style="padding:10px 16px 10px 0;border-bottom:1px solid #e4ddd0;color:#5d564c;white-space:nowrap">${esc(k)}</td><td align="right" style="padding:10px 0;border-bottom:1px solid #e4ddd0">${esc(v)}</td></tr>`
+  // Light, unlike the ticket emails: it's for an accounts team to file and print.
+  const html = `<!doctype html><html><head><meta name="color-scheme" content="light"><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0;background:#f4f1ea;font-family:Helvetica,Arial,sans-serif;color:#14100a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f1ea" style="padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:540px;background:#ffffff;border-radius:20px">
+<tr><td style="padding:32px;font-size:15px;line-height:1.55">
+<p style="margin:0;font-family:'Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:28px;letter-spacing:-1px;line-height:1">M-</p>
+<p style="margin:26px 0 0">Hello,</p><p style="margin:12px 0 0">${esc(intro)}</p>
+<p style="margin:26px 0 0;color:#5d564c">${paid ? "Paid" : `To pay by ${esc(day(i.due_on))}`}</p>
+<p style="margin:2px 0 0;font-family:'Arial Black',Helvetica,Arial,sans-serif;font-weight:900;font-size:34px;line-height:1.15">${esc(total)}</p>
+${payUrl ? `<p style="margin:20px 0 0"><a href="${esc(payUrl)}" style="display:inline-block;background:#c8141f;color:#ffffff;text-decoration:none;padding:14px 34px;border-radius:999px;font-size:16px;font-weight:bold">Pay now</a></p>
+<p style="margin:10px 0 0;font-size:13px;color:#5d564c">UPI, card or netbanking, secured by Cashfree</p>` : ""}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:26px;border-top:1px solid #e4ddd0;font-size:14px">${details.map(row).join("")}</table>
+${bank.length ? `<p style="margin:26px 0 0;font-weight:bold">${payUrl ? "Or pay by bank transfer" : "Pay by bank transfer"}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;border-top:1px solid #e4ddd0;font-size:14px">${bank.map(row).join("")}</table>` : ""}
+${ask ? `<p style="margin:22px 0 0;font-size:14px">${esc(ask)}</p>` : ""}
+<p style="margin:22px 0 0;font-size:14px;color:#5d564c">${esc(help)}</p>
+</td></tr></table>
+<p style="margin:16px 0 0;font-size:12px;color:#5d564c">Sent by ${esc(company)} for Muse-ing</p>
+</td></tr></table></body></html>`
   return { subject, text, html }
 }
 
@@ -71,13 +88,13 @@ export async function sendJobInvoice(invoiceId: string, to: unknown, by: string)
   if (i.status === "void" || i.status === "refunded" || (j.status === "cancelled" && i.status === "unpaid")) return bad("This invoice is cancelled.", 409)
   const r = recipients(to)
   if (!r.ok) return r
-  if (i.status === "unpaid" && !collectionAccount()) return bad("The invoice doesn't say which bank account to pay yet. An admin has to add it in Settings first.", 409)
+  if (i.status === "unpaid" && !collectionAccount() && !canPayOnline()) return bad("The invoice doesn't say which bank account to pay yet. An admin has to add it in Settings first.", 409)
   if (!mailConfigured()) return bad("Email isn't set up on this server, so nothing was sent. Download the PDF and send it yourself.", 409)
   const pdf = await jobInvoicePdf(invoiceId)
   if (!pdf) return bad("Invoice not found.", 404)
   const sentTo = r.list.join(", ")
   try {
-    await sendMail({ to: sentTo, ...invoiceEmail(d), attachments: [{ filename: pdf.filename, content: pdf.pdf, contentType: "application/pdf" }] })
+    await sendMail({ to: sentTo, ...invoiceEmail(d, i.status === "unpaid" && canPayOnline() ? invoicePayUrl(i.id) : null), attachments: [{ filename: pdf.filename, content: pdf.pdf, contentType: "application/pdf" }] })
   } catch (e) {
     console.error(`Invoice ${invoiceId}: email failed`, e)
     return bad("The email didn't go out. Check the address and try again, or download the PDF and send it yourself.", 409)

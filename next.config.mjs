@@ -41,7 +41,7 @@ const nextConfig = {
       },
       // These addresses hold a ticket code or a booking id, which open the ticket. The next page (and any Meta
       // Pixel on it) is told only that the visitor came from this site, not the address.
-      ...["/t/:path*", "/pay/:path*", "/my-tickets", "/book/:eventId/thanks", "/book/:eventId/invoice"].map((source) => ({
+      ...["/t/:path*", "/pay/:path*", "/invoice/:path*", "/my-tickets", "/book/:eventId/thanks", "/book/:eventId/invoice"].map((source) => ({
         source,
         headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
       })),

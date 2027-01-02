@@ -11,7 +11,7 @@ import { usePathname } from "next/navigation"
 export function TrackView() {
   const pathname = usePathname()
   useEffect(() => {
-    if (!pathname || /^\/(admin|artist|venue|promoter|login|auth|api)(\/|$)/.test(pathname)) return
+    if (!pathname || /^\/(admin|artist|venue|promoter|login|auth|api|invoice)(\/|$)/.test(pathname)) return
     let first = false
     try {
       const today = new Date().toDateString()

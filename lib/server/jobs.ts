@@ -300,6 +300,16 @@ export function setJobCommission(id: string, percentIn: unknown): WriteResult {
   })
 }
 
+/** Marks an unpaid half received and raises our commission invoice. Callers hold a transaction and have checked the status. */
+export function markJobInvoiceReceived(j: JobRow, i: JobInvoice, reference: string, tds: number) {
+  const s = resplit(j, i, j.commission_percent, tds)
+  run(
+    `UPDATE job_invoices SET status = 'held', received_at = ?, received_ref = ?, tds_amount = ?, amount_received = ?, net_payout = ?,
+                             commission_invoice_number = ? WHERE id = ?`,
+    new Date().toISOString(), reference, tds, round2(i.amount + i.artist_gst - tds), s.net_payout, nextCommissionNumber(financialYear(istToday())), i.id,
+  )
+}
+
 /** Full admins only: the client's payment for one half is in our account. We hold it for the artist. */
 export function receiveJobPayment(id: string, b: Record<string, unknown>): WriteResult {
   return transaction(() => {
@@ -312,12 +322,7 @@ export function receiveJobPayment(id: string, b: Record<string, unknown>): Write
     const tds = b.tds_amount === "" || b.tds_amount == null ? 0 : round2(Number(b.tds_amount))
     if (!Number.isFinite(tds) || tds < 0) return bad("Enter the TDS as an amount in rupees, or leave it empty.")
     if (tds > round2(i.amount * 0.2)) return bad(`That's more than 20% of this half. TDS is usually 10% (₹${round2(i.amount * 0.1)}) or 2%.`)
-    const s = resplit(j, i, j.commission_percent, tds)
-    run(
-      `UPDATE job_invoices SET status = 'held', received_at = ?, received_ref = ?, tds_amount = ?, amount_received = ?, net_payout = ?,
-                               commission_invoice_number = ? WHERE id = ?`,
-      new Date().toISOString(), r, tds, round2(i.amount + i.artist_gst - tds), s.net_payout, nextCommissionNumber(financialYear(istToday())), i.id,
-    )
+    markJobInvoiceReceived(j, i, r, tds)
     return { ok: true as const, id }
   })
 }
@@ -407,6 +412,16 @@ function moneyOf(j: JobRow, inv: JobInvoice[]) {
  * their payouts are left out altogether, and a half is just paid or not.
  */
 export function teamJobs(full: boolean) {
+  // Online payments that no invoice was waiting for: paid twice, or after the job was cancelled.
+  const extra = new Map(
+    (full
+      ? all<{ invoice_id: string; ids: string }>(
+          `SELECT p.invoice_id, group_concat(p.id, ', ') AS ids FROM job_payments p JOIN job_invoices i ON i.id = p.invoice_id
+            WHERE p.status = 'paid' AND COALESCE(i.received_ref, '') <> 'Cashfree ' || p.id GROUP BY p.invoice_id`,
+        )
+      : []
+    ).map((r) => [r.invoice_id, r.ids]),
+  )
   return withInvoices(all<JobRow>(`${JOB_SELECT} ORDER BY j.created_at DESC, j.number DESC`)).map(({ j, inv }) => ({
     id: j.id,
     number: j.number,
@@ -441,7 +456,7 @@ export function teamJobs(full: boolean) {
       refund_amount: i.refund_amount,
       sent_at: i.sent_at,
       sent_to: i.sent_to,
-      ...(full ? { tds: i.tds_amount, artist_gets: i.net_payout, paid_out_at: i.paid_out_at, payout_ref: i.payout_ref, commission_invoice_number: i.commission_invoice_number } : {}),
+      ...(full ? { tds: i.tds_amount, artist_gets: i.net_payout, paid_out_at: i.paid_out_at, payout_ref: i.payout_ref, commission_invoice_number: i.commission_invoice_number, extra_payments: extra.get(i.id) ?? null } : {}),
     })),
     money: full ? moneyOf(j, inv) : null,
   }))
