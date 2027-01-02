@@ -11,7 +11,7 @@ export const LEGAL = {
   legalName: env(process.env.NEXT_PUBLIC_LEGAL_NAME, "Hyphening Marketing LLP"),
   /** Registered / operating address, one line */
   address: env(process.env.NEXT_PUBLIC_LEGAL_ADDRESS, "No. 10, K No. 569/456/10, Brundavan Layout, Kodogehalli Village, Kempegowda International Airport Road, Chikkajala, Bengaluru Urban, Bengaluru, Karnataka 562157"),
-  email: env(process.env.NEXT_PUBLIC_SUPPORT_EMAIL, "omkar@hypheningmedia.com"),
+  email: env(process.env.NEXT_PUBLIC_SUPPORT_EMAIL, "deepanjan@hypheningmedia.com"),
   phone: env(process.env.NEXT_PUBLIC_SUPPORT_PHONE, "+91 72781 78402"),
   /** City whose courts have jurisdiction */
   jurisdiction: env(process.env.NEXT_PUBLIC_LEGAL_JURISDICTION, "Bengaluru, Karnataka"),

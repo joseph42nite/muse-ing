@@ -1,4 +1,5 @@
 // Settings the admin changes from the panel, stored in app_settings.
+import { DEFAULT_JOB_CANCELLATION, DEFAULT_JOB_TERMS } from "@/lib/job-terms"
 import { get, run } from "./db"
 
 export const DEFAULT_PLATFORM_FEE_PERCENT = 10
@@ -108,3 +109,26 @@ export function setCollectionAccount(a: Partial<CollectionAccount>) {
   clean.ifsc = clean.ifsc.toUpperCase()
   setSetting("collection_account", JSON.stringify(clean))
 }
+
+/* A client who pays a booking job's invoice online pays this on top. It's ours, never the artist's. */
+export const MAX_JOB_PLATFORM_PERCENT = 10
+/** Percent of the invoice, for paying online (UPI, card or netbanking). Cashfree's own fee comes out of it. */
+export const jobPlatformPercent = () => Math.min(percentSetting("job_platform_percent", 3), MAX_JOB_PLATFORM_PERCENT)
+export const setJobPlatformPercent = (n: number) => setSetting("job_platform_percent", String(n))
+
+/** Whether our own booking invoices go to Hyphening's accounts (hyphening-accounts.ts), which then gives them their numbers. */
+export const accountsLinked = () => !!process.env.HYPHENING_ACCOUNTS_URL?.trim() && !!process.env.HYPHENING_LEADS_KEY?.trim() && !!gstin()
+
+/** What paying an invoice online costs, with GST on our fee once our GSTIN is set. A bank transfer is the invoice amount and nothing else. */
+export function jobOnlineQuote(invoiceTotal: number) {
+  const percent = jobPlatformPercent()
+  const fee = round2((invoiceTotal * percent) / 100)
+  const gst = gstOn(fee)
+  return { percent, fee, gst, total: round2(invoiceTotal + fee + gst) }
+}
+
+/** The terms and cancellation policy printed on booking job invoices (jobs.ts), one clause per line. A job keeps the ones it was made with. */
+export const jobTerms = () => setting("job_terms") || DEFAULT_JOB_TERMS
+export const setJobTerms = (s: string) => setSetting("job_terms", s)
+export const jobCancellation = () => setting("job_cancellation") || DEFAULT_JOB_CANCELLATION
+export const setJobCancellation = (s: string) => setSetting("job_cancellation", s)

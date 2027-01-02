@@ -9,6 +9,8 @@ import { extractYouTubeId } from "@/lib/youtube"
 import { needsPayoutDetails, payoutSummary, savePayoutDetails } from "@/lib/server/payout-details"
 import { artistEarnings, artistInvoices, invoiceableGigs, raiseInvoice } from "@/lib/server/invoices"
 import { companyName, tipFeePercent } from "@/lib/server/settings"
+import { artistJobs } from "@/lib/server/jobs"
+import { addBlock, artistBlocks, removeBlock } from "@/lib/server/artist-calendar"
 import { kycSummary, submitKyc } from "@/lib/server/kyc"
 import { googleEnabled } from "@/lib/server/google"
 import { mapUrl } from "@/lib/server/directions"
@@ -262,10 +264,14 @@ const artistMoney = (artistId: string) => ({
   kyc: kycSummary(artistId),
   // Booking enquiries from their page or added by them (no client contact details or budget).
   enquiries: artistEnquiries(artistId),
+  // Enquiries that became bookings: the fee, what the client has paid us, our commission and the artist's share.
+  jobs: artistJobs(artistId),
+  // Days they're travelling or have blocked.
+  blocks: artistBlocks(artistId),
 })
 
-// Artists add their payout details before anything else; until then only those and their profile save.
-const OPEN_WITHOUT_PAYOUT = new Set(["update_bank_details", "update_profile", "set_instagram"])
+// Artists add their payout details before anything else; until then only those, their profile and their days off save.
+const OPEN_WITHOUT_PAYOUT = new Set(["update_bank_details", "update_profile", "set_instagram", "block_days", "unblock_days"])
 function payoutGate(user: { id: string; role: string }, action: string) {
   if (user.role !== "artist" || OPEN_WITHOUT_PAYOUT.has(action) || !needsPayoutDetails(user.id)) return null
   return NextResponse.json(
@@ -471,6 +477,16 @@ export async function POST(req: Request) {
     if (sessionUser.role !== "artist") return NextResponse.json({ error: "Only an artist can add an enquiry here." }, { status: 403 })
     const error = addArtistEnquiry(sessionUser.id, body)
     return error ? NextResponse.json({ error }, { status: 400 }) : NextResponse.json({ ok: true })
+  }
+
+  // 6c. Days the artist can't be booked. Our team sees them on its calendar.
+  if (action === "block_days" || action === "unblock_days") {
+    if (sessionUser.role !== "artist") return NextResponse.json({ error: "Only an artist can block days here." }, { status: 403 })
+    const r =
+      action === "block_days"
+        ? addBlock(sessionUser.id, body, { artist: true, name: sessionUser.name })
+        : removeBlock(String(body.block_id ?? ""), sessionUser.id)
+    return r.ok ? NextResponse.json({ ok: true, id: r.id }) : NextResponse.json({ error: r.error }, { status: r.status })
   }
 
   // 6b. Ask to become an official partner: we run their ads and manage them. Lands in the admin's Enquiries.

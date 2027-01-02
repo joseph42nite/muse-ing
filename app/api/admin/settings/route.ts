@@ -7,12 +7,19 @@ import {
   GST_PERCENT,
   gstin,
   isValidGstin,
+  jobCancellation,
+  jobPlatformPercent,
+  jobTerms,
+  MAX_JOB_PLATFORM_PERCENT,
   MAX_PLATFORM_FEE_PERCENT,
   platformFeePercent,
   setCollectionAccount,
   setCommissionPercent,
   setCompanyName,
   setGstin,
+  setJobCancellation,
+  setJobPlatformPercent,
+  setJobTerms,
   setPlatformFeePercent,
   setTipFeePercent,
   tipFeePercent,
@@ -32,6 +39,9 @@ const current = () => ({
   gst_percent: GST_PERCENT,
   gateway_fee_percent: gatewayFeePercent(),
   gateway_fee_label: gatewayFeeLabel(gatewayFeePercent()),
+  job_platform_percent: jobPlatformPercent(),
+  job_terms: jobTerms(),
+  job_cancellation: jobCancellation(),
   cancel_policy: cancelPolicy(),
   cancel_policy_text: policyText(cancelPolicy()),
 })
@@ -57,6 +67,12 @@ export async function PATCH(req: Request) {
     const n = Number(b[key])
     if (b[key] === "" || b[key] == null || !Number.isFinite(n) || n < 0 || n > MAX_PLATFORM_FEE_PERCENT) {
       return Response.json({ error: `Enter a ${label} between 0 and ${MAX_PLATFORM_FEE_PERCENT}%.` }, { status: 400 })
+    }
+  }
+  if (b.job_platform_percent !== undefined) {
+    const n = Number(b.job_platform_percent)
+    if (b.job_platform_percent === "" || b.job_platform_percent == null || !Number.isFinite(n) || n < 0 || n > MAX_JOB_PLATFORM_PERCENT) {
+      return Response.json({ error: `Enter a platform fee for paying online between 0 and ${MAX_JOB_PLATFORM_PERCENT}%.` }, { status: 400 })
     }
   }
   let nextGatewayFee: number | undefined
@@ -91,10 +107,14 @@ export async function PATCH(req: Request) {
   for (const [key, { set }] of Object.entries(PERCENTS)) {
     if (b[key] !== undefined) set(Math.round(Number(b[key]) * 100) / 100)
   }
+  if (b.job_platform_percent !== undefined) setJobPlatformPercent(Math.round(Number(b.job_platform_percent) * 100) / 100)
   if (nextGstin !== undefined) setGstin(nextGstin)
   if (nextGatewayFee !== undefined) setGatewayFeePercent(nextGatewayFee)
   if (policy && typeof policy === "object") setCancelPolicy(policy)
   if (typeof b.company_name === "string" && b.company_name.trim()) setCompanyName(b.company_name.trim().slice(0, 120))
   if (account && typeof account === "object") setCollectionAccount(account)
+  // Printed on booking job invoices made from now on. Empty goes back to the standard wording.
+  if (typeof b.job_terms === "string") setJobTerms(b.job_terms.trim().slice(0, 8000))
+  if (typeof b.job_cancellation === "string") setJobCancellation(b.job_cancellation.trim().slice(0, 8000))
   return Response.json(current())
 }

@@ -139,7 +139,7 @@ describe("invoice flow", () => {
 
     const c = inv.confirmVenuePayment(id)
     expect(c).toMatchObject({ ok: true })
-    if (c.ok) expect(c.commission_invoice_number).toMatch(/^HYP\/\d{4}-\d{2}\/0001$/)
+    if (c.ok) expect(c.commission_invoice_number).toMatch(/^MUS\/\d{4}-\d{2}\/0001$/)
     expect(inv.artistEarnings(ARJUN.id)).toMatchObject({ gig_due: 8000, gig_awaiting_venue: 0 })
     expect(inv.venueMoney(VENUE)).toMatchObject({ to_pay: 0, paid_total: 10000 })
   })
@@ -222,7 +222,7 @@ describe("commission per artist and per gig, GST, and ticketed gigs", () => {
     const row = get("SELECT * FROM gig_invoices WHERE id = ?", r.id)
     // Already collected by us: straight to payout, our commission invoice raised, no artist GST on tickets.
     expect(row).toMatchObject({ kind: "ticketed", status: "venue_paid", gross_amount: 2097, artist_gst: 0, tickets_sold: 3 })
-    expect(row.commission_invoice_number).toMatch(/^HYP\//)
+    expect(row.commission_invoice_number).toMatch(/^MUS\//)
     expect(inv.venueInvoices(VENUE).some((i) => i.id === r.id)).toBe(false)
     expect(inv.settleInvoice(r.id, "PAYOUT5678").ok).toBe(true)
   })
@@ -362,7 +362,7 @@ describe("venues paying invoices online", () => {
     expect(online.settleInvoicePayment(p.id, "PAID")).toBe("paid")
     const row = get("SELECT * FROM gig_invoices WHERE id = ?", r.id)
     expect(row.status).toBe("venue_paid")
-    expect(row.commission_invoice_number).toMatch(/^HYP\//)
+    expect(row.commission_invoice_number).toMatch(/^MUS\//)
     expect(row.venue_payment_ref).toBe(`Cashfree ${p.id}`)
     expect(inv.venueInvoices(VENUE).find((i) => i.id === r.id)).toMatchObject({ status: "paid", paid_online: true, amount: 5000 })
     expect(online.paidOnline([r.id]).get(r.id)).toEqual({ total: 5100, fee: 100 })

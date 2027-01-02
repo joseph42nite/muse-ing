@@ -298,10 +298,13 @@ export function artistEnquiries(artistId: string) {
     message: string | null
     added_by: "artist" | null
     status: string
+    /** The job it became, whose money is on their Money page (jobs.ts). */
+    job_number: string | null
     created_at: string
   }>(
     `SELECT id, TRIM(SUBSTR(TRIM(name) || ' ', 1, INSTR(TRIM(name) || ' ', ' '))) AS first_name, booking_type, city,
-            event_date, guests, venue, message, added_by, COALESCE(status, 'pending') AS status, created_at
+            event_date, guests, venue, message, added_by, COALESCE(status, 'pending') AS status,
+            (SELECT j.number FROM booking_jobs j WHERE j.enquiry_id = booking_enquiries.id AND j.status = 'active') AS job_number, created_at
        FROM booking_enquiries WHERE artist_id = ? ORDER BY created_at DESC LIMIT 500`,
     artistId,
   )

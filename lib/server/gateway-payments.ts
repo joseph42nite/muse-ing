@@ -54,7 +54,7 @@ export type StartResult = { ok: true; id: string; payment_url: string } | { ok: 
  * Without Cashfree keys a development server hands out a local link that marks the payment paid,
  * so the whole flow can be tried. Production never does this.
  */
-const devSimulation = () => process.env.NODE_ENV !== "production"
+export const devSimulation = () => process.env.NODE_ENV !== "production"
 
 export async function startGatewayPayment(i: StartInput): Promise<StartResult> {
   // A dedication that already has an unexpired link for the same amount reuses it, so a double tap can't charge twice.

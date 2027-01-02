@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { CalendarPlus, Phone, Plus } from "lucide-react"
+import Link from "next/link"
+import { CalendarPlus, FileText, Phone, Plus } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonClass } from "@/components/button"
 import { AdminTable, Muted, PageHeader, type Column } from "../admin-table"
@@ -10,9 +11,10 @@ import { adminWrite } from "../admin-form"
 import { EventDialog } from "../event-dialog"
 import { useAdminAccess } from "../admin-shell"
 import {
-  AddEnquiryDialog, ContactLinks, EnquiryDialog, followUpDue, followUpLabel, inProgress, nextStep, STATUSES, statusOf, StatusPill,
+  AddEnquiryDialog, canInvoice, ContactLinks, EnquiryDialog, followUpDue, followUpLabel, inProgress, nextStep, STATUSES, statusOf, StatusPill,
   type BookingEnquiry, type EnquiryData, type EnquiryStatus,
 } from "./enquiry"
+import { JobDialog } from "./job-dialog"
 
 interface InquiryRow {
   id: string
@@ -96,6 +98,7 @@ export default function InquiriesPage() {
   const [q, setQ] = useState("")
   const [editing, setEditing] = useState<BookingEnquiry | null>(null)
   const [converting, setConverting] = useState<BookingEnquiry | null>(null)
+  const [invoicing, setInvoicing] = useState<BookingEnquiry | null>(null)
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const canCreateEvent = useAdminAccess() === "full"
@@ -187,9 +190,18 @@ export default function InquiriesPage() {
       className: "min-w-[190px]",
       cardClassName: "@max-4xl:order-last @max-lg:col-span-2",
       cell: (e) => {
-        const step = nextStep(e, canCreateEvent)
+        const step = nextStep(e)
         const open = e.status === "pending" || inProgress(e)
         const busy = busyId === e.id
+        if (e.job_number)
+          return (
+            <div onClick={(ev) => ev.stopPropagation()}>
+              Invoiced as{" "}
+              <Link href={`/admin/jobs?q=${e.job_number}`} className="font-medium underline underline-offset-4">
+                {e.job_number}
+              </Link>
+            </div>
+          )
         if (!step) return <Muted>Nothing left to do</Muted>
         return (
           // The row opens the enquiry; these buttons act on it without opening it.
@@ -217,8 +229,13 @@ export default function InquiriesPage() {
                   </Button>
                 </>
               )}
-              {!open && canCreateEvent && (
-                <Button size="sm" type="button" onClick={() => setConverting(e)}>
+              {canInvoice(e) && (
+                <Button size="sm" type="button" onClick={() => setInvoicing(e)}>
+                  <FileText className="h-3.5 w-3.5" /> Make invoices
+                </Button>
+              )}
+              {!open && canCreateEvent && !e.event_id && (
+                <Button variant="secondary" size="sm" type="button" onClick={() => setConverting(e)}>
                   <CalendarPlus className="h-3.5 w-3.5" /> Create event
                 </Button>
               )}
@@ -266,7 +283,7 @@ export default function InquiriesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Enquiries"
-        subtitle={<span className="max-sm:hidden">{`Booking enquiries from each artist's page, ad forms, and ones artists or our team add. Next step says what to do: call the client, quote, then mark it converted or not${canCreateEvent ? "; a converted one becomes an event" : ""}. Click a row for the artist, quote, follow-up date notes and history. Contact-form messages are below.`}</span>}
+        subtitle={<span className="max-sm:hidden">{`Booking enquiries from each artist's page, ad forms, and ones artists or our team add. Next step says what to do: call the client, quote, then mark it converted or not. A converted one becomes a job with two invoices. Click a row for the artist, quote, follow-up date notes and history. Contact-form messages are below.`}</span>}
         actions={
           <Button size="sm" type="button" onClick={() => setAdding(true)}>
             <Plus className="h-3.5 w-3.5" /> Add enquiry
@@ -405,6 +422,15 @@ export default function InquiriesPage() {
         stack
       />
 
+      <JobDialog
+        enquiry={invoicing}
+        artists={pickers?.artists ?? []}
+        onClose={() => setInvoicing(null)}
+        onMade={(number) => {
+          setNotice(`${number} is ready: download both invoices from Invoices.`)
+          void reload()
+        }}
+      />
       <EnquiryDialog
         enquiry={editing}
         artists={pickers?.artists ?? []}
@@ -415,6 +441,11 @@ export default function InquiriesPage() {
           void reload()
         }}
         canCreateEvent={canCreateEvent}
+        onMakeInvoices={(e) => {
+          setEditing(null)
+          void reload()
+          setInvoicing(e)
+        }}
         onCreateEvent={(e) => {
           setEditing(null)
           setConverting(e)

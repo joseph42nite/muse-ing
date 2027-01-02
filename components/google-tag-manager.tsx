@@ -17,6 +17,8 @@ declare global {
 export function GoogleTagManager() {
   useEffect(() => {
     if (!LIVE_HOST.test(window.location.hostname)) return
+    // A client's invoice link is private: its address isn't for Google.
+    if (window.location.pathname.startsWith("/invoice/")) return
     if (document.querySelector(`script[src*="gtm.js?id=${GTM_ID}"]`)) return
     window.dataLayer = window.dataLayer || []
     // Google's own snippet pushes the `arguments` object itself, not an array: Tag Manager reads it that way.

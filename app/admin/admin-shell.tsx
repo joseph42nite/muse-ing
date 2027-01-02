@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { createContext, useContext } from "react"
-import { Activity, Building2, CalendarCheck, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
+import { Activity, Building2, CalendarCheck, CalendarDays, FileText, Inbox, LayoutDashboard, Mic2, Settings, Ticket, Users, Wallet } from "lucide-react"
 import PortalShell, { type PortalNavItem } from "@/components/portal-shell"
 import { ActivityToasts, useAdminActivity } from "./admin-activity"
 
@@ -18,7 +18,7 @@ export interface AdminMenuCounts {
 
 const count = (n: number) => (n ? String(n) : null)
 
-/** "enquiries": a login limited to Today and Enquiries. */
+/** "enquiries": a login limited to Today, Enquiries, its job invoices (without our commission) and the calendar. */
 export type AdminAccess = "full" | "enquiries"
 const AccessContext = createContext<AdminAccess>("full")
 export const useAdminAccess = () => useContext(AccessContext)
@@ -48,7 +48,8 @@ export default function AdminShell({
       icon: Ticket,
       tabs: [
         { href: "/admin/events", label: "List" },
-        { href: "/admin/schedule", label: "Calendar" },
+        { href: "/admin/schedule", label: "Schedule" },
+        { href: "/admin/calendar", label: "Artist calendars" },
       ],
     },
     { href: "/admin/artists", label: "Artists", icon: Mic2, badge: count(counts.kyc) },
@@ -60,7 +61,8 @@ export default function AdminShell({
       icon: Wallet,
       badge: count(counts.invoices + counts.refunds),
       tabs: [
-        { href: "/admin/invoices", label: "Invoices", badge: count(counts.invoices) },
+        { href: "/admin/jobs", label: "Job invoices" },
+        { href: "/admin/invoices", label: "Gig invoices", badge: count(counts.invoices) },
         { href: "/admin/transactions", label: "Transactions" },
         { href: "/admin/refunds", label: "Refunds", badge: count(counts.refunds) },
         { href: "/admin/coupons", label: "Coupons" },
@@ -82,6 +84,8 @@ export default function AdminShell({
   const enquiriesNav: PortalNavItem[] = [
     { href: "/admin/today", label: "Today", icon: CalendarCheck },
     { href: "/admin/inquiries", label: "Enquiries", icon: Inbox, badge: count(counts.enquiries) },
+    { href: "/admin/jobs", label: "Invoices", icon: FileText },
+    { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
   ]
   return (
     <AccessContext.Provider value={access}>

@@ -15,7 +15,7 @@ const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "")
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + "/")
 
-/** The page's path, for the admin layout (it keeps an Enquiries-only login on Today and Enquiries). */
+/** The page's path, for the admin layout (it keeps an Enquiries-only login on its own pages). */
 function withPath(req: NextRequest) {
   const headers = new Headers(req.headers)
   headers.set("x-muse-path", req.nextUrl.pathname)

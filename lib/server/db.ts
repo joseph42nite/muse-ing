@@ -399,6 +399,111 @@ CREATE TABLE IF NOT EXISTS enquiry_log (
 );
 CREATE INDEX IF NOT EXISTS enquiry_log_enquiry_idx ON enquiry_log (enquiry_id, created_at);
 
+-- A confirmed enquiry turned into a booking we invoice for the artist (lib/server/jobs.ts). The client's fee is
+-- billed in two halves (job_invoices), paid to us, and passed on to the artist less our commission. The artist's
+-- billing details (seller_*), terms and cancellation policy are kept as they were when it was made; seller_* is
+-- NULL if the artist wasn't verified yet.
+CREATE TABLE IF NOT EXISTS booking_jobs (
+  id TEXT PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  enquiry_id TEXT REFERENCES booking_enquiries(id) ON DELETE SET NULL,
+  event_id TEXT REFERENCES events(id) ON DELETE SET NULL,
+  -- 1 when converting made the event, so cancelling the job cancels it too.
+  event_created INTEGER NOT NULL DEFAULT 0,
+  artist_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_date TEXT NOT NULL,
+  event_type TEXT,
+  venue TEXT,
+  city TEXT,
+  bill_name TEXT NOT NULL,
+  bill_address TEXT,
+  bill_gstin TEXT,
+  -- Where invoices are emailed: the enquiry's address, then whatever was last used.
+  bill_email TEXT,
+  fee REAL NOT NULL,
+  commission_percent REAL NOT NULL,
+  commission_gst INTEGER NOT NULL DEFAULT 0,
+  seller_name TEXT,
+  seller_address TEXT,
+  seller_gstin TEXT,
+  terms TEXT NOT NULL,
+  cancellation TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  cancelled_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS booking_jobs_live_enquiry_idx ON booking_jobs (enquiry_id) WHERE status = 'active';
+CREATE UNIQUE INDEX IF NOT EXISTS booking_jobs_live_event_idx ON booking_jobs (event_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS booking_jobs_artist_idx ON booking_jobs (artist_id, event_date);
+
+-- The two halves of a job's fee. unpaid -> held (the client paid us) -> paid_out (we paid the artist). A cancelled
+-- job's unpaid halves are void, and money held can be refunded.
+CREATE TABLE IF NOT EXISTS job_invoices (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES booking_jobs(id) ON DELETE CASCADE,
+  artist_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  part INTEGER NOT NULL CHECK (part IN (1, 2)),
+  number TEXT NOT NULL,
+  amount REAL NOT NULL,
+  artist_gst REAL NOT NULL DEFAULT 0,
+  due_on TEXT NOT NULL,
+  issued_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  commission REAL NOT NULL,
+  commission_gst REAL NOT NULL DEFAULT 0,
+  tds_amount REAL NOT NULL DEFAULT 0,
+  net_payout REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'held', 'paid_out', 'refunded', 'void')),
+  received_at TEXT,
+  received_ref TEXT,
+  amount_received REAL,
+  commission_invoice_number TEXT UNIQUE,
+  paid_out_at TEXT,
+  payout_ref TEXT,
+  -- What went back to the client: less than they paid when non-refundable travel or stay was kept.
+  refunded_at TEXT,
+  refund_ref TEXT,
+  refund_amount REAL,
+  -- The last time it was emailed to the client, to whom and by whom.
+  sent_at TEXT,
+  sent_to TEXT,
+  sent_by TEXT,
+  UNIQUE (job_id, part),
+  UNIQUE (artist_id, number)
+);
+
+-- A client paying one half online through Cashfree (lib/server/job-payments.ts). id is the Cashfree order.
+CREATE TABLE IF NOT EXISTS job_payments (
+  id TEXT PRIMARY KEY,
+  invoice_id TEXT NOT NULL REFERENCES job_invoices(id) ON DELETE CASCADE,
+  -- What the client is charged: the invoice with our fee on top.
+  amount REAL NOT NULL,
+  platform_fee REAL NOT NULL DEFAULT 0,
+  platform_fee_gst REAL NOT NULL DEFAULT 0,
+  link_url TEXT,
+  status TEXT NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'cancelled')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  settled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS job_payments_invoice_idx ON job_payments (invoice_id, status);
+
+-- Days an artist can't be booked (lib/server/artist-calendar.ts), as India days, both ends included. Travel for a
+-- job carries its job_id and is changed from the job.
+CREATE TABLE IF NOT EXISTS artist_blocks (
+  id TEXT PRIMARY KEY,
+  artist_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  starts_on TEXT NOT NULL,
+  ends_on TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('travel', 'unavailable')),
+  note TEXT,
+  job_id TEXT REFERENCES booking_jobs(id) ON DELETE CASCADE,
+  added_by TEXT NOT NULL CHECK (added_by IN ('artist', 'team')),
+  by_name TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS artist_blocks_artist_idx ON artist_blocks (artist_id, starts_on);
+CREATE UNIQUE INDEX IF NOT EXISTS artist_blocks_job_idx ON artist_blocks (job_id);
+
 -- Meta leads an admin deleted, so Hyphening sending one again doesn't bring it back.
 CREATE TABLE IF NOT EXISTS deleted_meta_leads (
   meta_lead_id TEXT PRIMARY KEY,
@@ -731,10 +836,21 @@ const ADDED_COLUMNS = [
   // The artist's Google Drive links to their portfolio and tech rider, on their public page (lib/drive-link.ts).
   "ALTER TABLE users ADD COLUMN portfolio_link TEXT",
   "ALTER TABLE users ADD COLUMN tech_rider_link TEXT",
+  // The secret in the address of an invoice's payment page (job-payments.ts).
+  "ALTER TABLE job_invoices ADD COLUMN pay_token TEXT",
+  // What the client paid on top of the invoice for paying online. Ours, not the artist's.
+  "ALTER TABLE job_invoices ADD COLUMN fee_received REAL NOT NULL DEFAULT 0",
+  // GST on that fee, and the number of our invoice for it (our-invoices.ts).
+  "ALTER TABLE job_payments ADD COLUMN platform_fee_gst REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE job_invoices ADD COLUMN fee_gst REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE job_invoices ADD COLUMN fee_invoice_number TEXT",
+  // What Hyphening's accounts last took of this half, and why it was refused if it was (hyphening-accounts.ts).
+  "ALTER TABLE job_invoices ADD COLUMN accounts_hash TEXT",
+  "ALTER TABLE job_invoices ADD COLUMN accounts_error TEXT",
 ]
 
 // Bump when SCHEMA or ADDED_COLUMNS change so a dev server's cached connection re-migrates.
-const SCHEMA_VERSION = 51
+const SCHEMA_VERSION = 56
 
 // One-time data fixes, each applied once per database and recorded in app_migrations.
 const DATA_MIGRATIONS: { id: string; sql: string }[] = [

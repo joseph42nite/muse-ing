@@ -3,7 +3,8 @@
 // What the Today and Enquiries pages share: an enquiry's shape, its stages, and the dialogs to add and update one.
 import type React from "react"
 import { useEffect, useState } from "react"
-import { CalendarPlus, MessageCircle, Phone, Trash2 } from "lucide-react"
+import Link from "next/link"
+import { CalendarPlus, FileText, MessageCircle, Phone, Trash2 } from "lucide-react"
 import { Button } from "@/components/button"
 import { ENQUIRY_EVENT_TYPES, ENQUIRY_SOURCES, ENQUIRY_STATUS_LABELS } from "@/lib/booking"
 import { dateTime, shortDate, useAdminData } from "../use-admin-data"
@@ -36,6 +37,8 @@ export interface BookingEnquiry {
   event_id: string | null
   event_title: string | null
   event_date_at: string | null
+  /** The job it's invoiced as, once its two invoices are made. */
+  job_number: string | null
   last_worked_at: string | null
 }
 
@@ -74,13 +77,16 @@ export interface EnquiryData<Contact = unknown> {
 /** Called or quoted, with no answer yet. */
 export const inProgress = (e: { status: EnquiryStatus }) => e.status === "contacted" || e.status === "quoted"
 
-/** What the team does next for an enquiry, until it's converted into an event or not converted. */
-export function nextStep(e: BookingEnquiry, canCreateEvent: boolean) {
+/** Converted and ready for its two invoices: not invoiced yet, and not a gig that was already played. */
+export const canInvoice = (e: BookingEnquiry) =>
+  e.status === "confirmed" && !e.job_number && !(e.event_date_at && Date.parse(e.event_date_at) < Date.now())
+
+/** What the team does next for an enquiry, until it's invoiced or not converted. */
+export function nextStep(e: BookingEnquiry) {
   if (e.status === "pending") return `${e.phone ? "Call" : "Email"} ${e.name.split(/\s+/)[0]}`
   if (e.status === "contacted") return "Send a quote"
   if (e.status === "quoted") return "Get their answer"
-  if (e.status === "lost" || e.event_id) return null
-  return canCreateEvent ? "Create the event" : "Ask an admin to create the event"
+  return canInvoice(e) ? "Make the two invoices" : null
 }
 
 /** Today in India as YYYY-MM-DD, to compare with follow-up dates. */
@@ -193,6 +199,7 @@ export function EnquiryDialog({
   onDeleted,
   onCreateEvent,
   canCreateEvent,
+  onMakeInvoices,
 }: {
   enquiry: BookingEnquiry | null
   artists: { id: string; name: string }[]
@@ -201,6 +208,7 @@ export function EnquiryDialog({
   onDeleted: (name: string) => void
   onCreateEvent: (e: BookingEnquiry) => void
   canCreateEvent: boolean
+  onMakeInvoices: (e: BookingEnquiry) => void
 }) {
   const [f, setF] = useState({ artist_id: "", status: "pending", quoted_amount: "", follow_up_on: "", admin_notes: "" })
   useEffect(() => {
@@ -237,7 +245,19 @@ export function EnquiryDialog({
       setDeleting(false)
     }
   }
-  const canConvert = canCreateEvent && !!enquiry && !enquiry.event_id && f.status === "confirmed"
+  const invoiced = enquiry?.job_number ?? null
+  const ready = !!enquiry && canInvoice({ ...enquiry, status: f.status as EnquiryStatus })
+  const canConvert = canCreateEvent && !!enquiry && !enquiry.event_id && !invoiced && f.status === "confirmed"
+  /** Saves what's typed, then hands the enquiry on to the invoice or event form. */
+  const saveThen = (next: (e: BookingEnquiry) => void) => async () => {
+    try {
+      await save()
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Couldn't save the enquiry.")
+      return
+    }
+    next({ ...enquiry!, status: f.status as EnquiryStatus, artist_id: f.artist_id || null, quoted_amount: f.quoted_amount === "" ? null : Number(f.quoted_amount) })
+  }
 
   return (
     <FormDialog
@@ -255,28 +275,33 @@ export function EnquiryDialog({
       submitLabel="Save"
       onSubmit={save}
       extra={
-        canConvert ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            type="button"
-            onClick={async () => {
-              try {
-                await save()
-              } catch (err) {
-                window.alert(err instanceof Error ? err.message : "Couldn't save the enquiry.")
-                return
-              }
-              onCreateEvent({ ...enquiry!, artist_id: f.artist_id || null, quoted_amount: f.quoted_amount === "" ? null : Number(f.quoted_amount) })
-            }}
-          >
-            <CalendarPlus className="h-3.5 w-3.5" /> Save and create event
-          </Button>
+        ready || canConvert ? (
+          <div className="flex flex-wrap gap-2">
+            {ready && (
+              <Button variant="secondary" size="sm" type="button" onClick={saveThen(onMakeInvoices)}>
+                <FileText className="h-3.5 w-3.5" /> Save and make invoices
+              </Button>
+            )}
+            {canConvert && (
+              <Button variant="secondary" size="sm" type="button" onClick={saveThen(onCreateEvent)}>
+                <CalendarPlus className="h-3.5 w-3.5" /> Save and create event
+              </Button>
+            )}
+          </div>
         ) : undefined
       }
     >
+      {invoiced && (
+        <p className="rounded-xl border border-white/10 px-3 py-2 text-[15px]">
+          Invoiced as{" "}
+          <Link href={`/admin/jobs?q=${invoiced}`} className="font-medium underline underline-offset-4">
+            {invoiced}
+          </Link>
+          . Its artist, status and amount are fixed unless an admin cancels the job.
+        </p>
+      )}
       <Field label="Artist" hint="Who the client wants. Set it for a general enquiry.">
-        <select className="admin-field" value={f.artist_id} onChange={set("artist_id")}>
+        <select className="admin-field" disabled={!!invoiced} value={f.artist_id} onChange={set("artist_id")}>
           <option value="">No artist yet</option>
           {artists.map((a) => (
             <option key={a.id} value={a.id}>
@@ -287,7 +312,7 @@ export function EnquiryDialog({
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Status">
-          <select className="admin-field" value={f.status} onChange={set("status")}>
+          <select className="admin-field" disabled={!!invoiced} value={f.status} onChange={set("status")}>
             {STATUSES.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
@@ -296,7 +321,7 @@ export function EnquiryDialog({
           </select>
         </Field>
         <Field label="Amount we quoted (₹)" hint="What the client pays. Becomes the gig's fee.">
-          <input type="number" min="0" step="1" className="admin-field" value={f.quoted_amount} onChange={set("quoted_amount")} placeholder="0" />
+          <input type="number" min="0" step="1" className="admin-field" disabled={!!invoiced} value={f.quoted_amount} onChange={set("quoted_amount")} placeholder="0" />
         </Field>
       </div>
       <Field label="Follow-up date" hint="When to call the client back. It shows on the list, and turns red once it's due.">
@@ -319,8 +344,8 @@ export function EnquiryDialog({
           {enquiry.event_date_at && ` · ${dateTime(enquiry.event_date_at)}`}
         </p>
       )}
-      {canCreateEvent && f.status === "confirmed" && !enquiry?.event_id && (
-        <p className="text-[14px] text-[#F4EFE6]/78">Converted: use “Save and create event” to add the gig, filled in from this enquiry.</p>
+      {ready && (
+        <p className="text-[14px] text-[#F4EFE6]/78">Converted: “Save and make invoices” bills the fee in two halves and puts the gig on the calendar.</p>
       )}
       {enquiry && <History key={enquiry.id} id={enquiry.id} />}
       {canDelete && (
