@@ -15,13 +15,19 @@ export function leadsKeyState(header: string | null): "off" | "wrong" | "ok" {
 
 const words = (s: string) => ` ${s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `
 
+// Artists with two profiles, by page slug: leads naming the first go to the second. Anjana Issar's ads and
+// website enquiries use her Collective's page, so her form leads belong there too.
+const LEADS_GO_TO: Record<string, string> = { "anjana-issar": "anjana-issar-s-collective" }
+
 /** The one artist whose name is in the campaign or ad name. None, or more than one: null, for the team to pick. */
 export function artistNamedIn(...names: string[]): string | null {
   const text = names.map(words).join("|")
-  const hits = all<{ id: string; name: string }>("SELECT id, name FROM users WHERE role = 'artist'").filter(
-    (a) => words(a.name).trim().length >= 4 && text.includes(words(a.name)),
-  )
-  return hits.length === 1 ? hits[0].id : null
+  const artists = all<{ id: string; name: string; slug: string | null }>("SELECT id, name, slug FROM users WHERE role = 'artist'")
+  const hits = artists
+    .filter((a) => words(a.name).trim().length >= 4 && text.includes(words(a.name)))
+    .map((a) => artists.find((b) => a.slug && b.slug === LEADS_GO_TO[a.slug])?.id ?? a.id)
+  const ids = new Set(hits)
+  return ids.size === 1 ? hits[0] : null
 }
 
 export type MetaLeadResult = { ok: true; id: string; duplicate: boolean } | { ok: false; error: string }
